@@ -1,0 +1,247 @@
+# Full and FOSS build flavors (F-Droid)
+
+## Goal
+
+ThystTV builds in two versions from one source tree:
+
+- **full**: today's app, unchanged for users. It keeps ML Kit chat translation,
+  experimental Google Cast, `play-services-cronet` and the opt-in in-app updater.
+  It is the only APK on GitHub Releases, so Obtainium and IzzyOnDroid get it too.
+- **foss**: the same app without those four non-free or F-Droid-incompatible
+  parts. Only F-Droid builds it, from source, and F-Droid signs it. It is never
+  attached to a GitHub release.
+
+When this is done, `fdroiddata` can carry a recipe that builds the foss version
+with no source patches.
+
+## Non-goals
+
+- No change to what full users see, other than build metadata in the APK.
+- No new applicationId: both versions stay `com.tzii.thysttv` (see Decisions).
+- No reproducible-build work. F-Droid signs the foss APK with its own key.
+- No replacement for translation or Cast in foss. The features are hidden there.
+- No release in this plan. The first release that ships the split gets its own
+  release plan.
+- No upstream Xtra sync. Upstream's `upstream/fdroid` branch is a reference only.
+
+## Current context
+
+Checked on `master` `54ea0a1bd` (2026-11-29).
+
+Non-free parts in `app/build.gradle.kts`:
+
+| Dependency | Used by |
+|---|---|
+| `com.google.android.gms:play-services-cronet:18.1.0` | Runtime-only Cronet provider. `di/ThystTVModule.kt` already falls back to `HttpEngine` (API 34+) or OkHttp when `CronetProvider.getAllProviders` finds no enabled provider. `org.chromium.net:cronet-api` is FOSS and stays. |
+| `com.google.mlkit:language-id:17.0.6`, `com.google.mlkit:translate:17.0.3` | `ui/chat/ChatFragment.kt`, `MessageClickedDialog.kt`, `ReplyClickedDialog.kt`, `ui/settings/SettingsActivity.kt` (model manager), `proguard-rules.pro` keep rules, the `JobInfoSchedulerService` removal and the `packaging.jniLibs.excludes` list. |
+| `libs.media3.cast` (pulls `play-services-cast-framework`) | `PlayerCastBridge`, `PlayerCastUi`, `CastReceiverLoad`, `CastReceiverMedia` and `settings/CastSessionPreference` import Cast classes. `CastPlaybackHandoff` and `CastStopRestart` are plain Kotlin. Shared hooks: `PlaybackService` (nullable `castBridge`), `PlaybackSessionOwner.register(player, castBridge)`, `Media3Fragment` (`PlayerCastUi`, cast strings), `SettingsActivity`, `res/xml/player_preferences.xml`, the manifest `OPTIONS_PROVIDER_CLASS_NAME` meta-data. |
+
+The updater is not non-free, but F-Droid expects no self-installer:
+
+- `util/update/{UpdateManager,UpdateDownloader,UpdateInstallIntents,UpdateInstallReceiver}.kt`
+- `UpdateDialogController`, plus `MainViewModel` and `SettingsViewModel`, which inject `UpdateManager`
+- `res/xml/update_preferences.xml` and the `root_preferences.xml` rows
+- manifest `REQUEST_INSTALL_PACKAGES`, the install `<queries>` and the receiver
+- `scripts/check-updater-contracts.py`
+
+Transitive Firebase and datatransport (CCT) components come only from ML Kit and
+Cast, so foss loses them with those two.
+
+Build and CI assume a single variant:
+
+- `ci.yml` runs `assembleDebug`, `test` and `lintDebug`, and reads
+  `app/build/outputs/apk/debug/app-debug.apk`.
+- `debug-build.yml` uploads `app/build/outputs/apk/debug/*.apk`.
+- `release.yml` runs `test lintDebug` and `assembleRelease`, then requires exactly
+  one APK under `app/build/outputs/apk/release`.
+- The `:baselineprofile` test module targets `:app`. The generated profiles in
+  `app/src/main/generated/baselineProfiles/` mention Cast, ML Kit and updater
+  classes. Rules for classes that are missing from foss are ignored.
+- AGP adds an encrypted dependency-info block and `META-INF/version-control-info.textproto`;
+  IzzyOnDroid flags the first.
+
+Upstream Xtra (`upstream/fdroid`) removes ML Kit and `REQUEST_INSTALL_PACKAGES`
+on a hand-maintained branch. We use flavors instead, so one branch builds both.
+
+## Files likely involved
+
+- `app/build.gradle.kts`, `baselineprofile/build.gradle.kts`, `gradle/libs.versions.toml`
+- `app/src/main/AndroidManifest.xml`, new `app/src/full/AndroidManifest.xml`
+- `app/proguard-rules.pro` (ML Kit rules move to `app/proguard-full.pro`, or become harmless)
+- New seams in `app/src/main`:
+  - `ui/chat/ChatTranslator.kt`
+  - `ui/player/CastSupport.kt`
+  - `util/update/AppUpdater.kt`
+- `app/src/full/java/...`:
+  - the ML Kit translator
+  - `PlayerCastBridge`, `PlayerCastUi`, `CastReceiverLoad`, `CastReceiverMedia`, `CastSessionPreference`
+  - the updater classes and the Hilt module that provides them
+- `app/src/foss/java/...`: no-op providers and a Hilt module
+- `ChatFragment`, `MessageClickedDialog`, `ReplyClickedDialog`, `SettingsActivity`,
+  `Media3Fragment`, `PlaybackService`, `PlaybackSessionOwner`, `MainViewModel`,
+  `SettingsViewModel`, `UpdateDialogController`
+- Tests: the Cast and updater tests move to `app/src/testFull`. Add foss
+  wiring tests in `app/src/testFoss`.
+- `.github/workflows/{ci,debug-build,release}.yml`, `scripts/check-updater-contracts.py`,
+  `scripts/release/*` if they hardcode output paths
+- Docs: `AGENTS.md`, `docs/TESTING.md`, `docs/RELEASE_PROCESS.md`, `docs/DISTRIBUTION.md`,
+  `README.md` (build commands), `docs/MANUAL_QA.md`
+
+## Risks
+
+- **Player regression (high).** Moving Cast behind a seam touches `PlaybackService`
+  session setup and teardown, `PlaybackSessionOwner` and `Media3Fragment`. A wrong
+  null path can leave a stale session or break local playback when Cast is off.
+- **Release regression (high).** Task and output paths change in `release.yml`.
+  The signed-candidate flow must still produce exactly one full APK with the
+  pinned certificate.
+- **Silent behaviour drift in full (medium).** Hilt modules per flavor can wire
+  a no-op into full by mistake, so tests must cover full's real bindings.
+- **Build time and CI memory (medium).** `test` would run both flavors and double
+  the unit-test time. CI should run full tests plus a foss compile and its small
+  test set. Local runs keep tests and lint in separate invocations.
+- **Cross-install confusion (low).** The F-Droid foss APK and the GitHub full APK
+  share an applicationId but not a signature. Android refuses to install one over
+  the other, so switching stores needs an uninstall, as with upstream Xtra.
+- **Baseline profile module (medium).** The `com.android.test` module needs a
+  flavor match (`missingDimensionStrategy` or matching flavors) or Gradle sync fails.
+
+Risk level: high
+
+## Human approval
+
+Required before implementation: yes
+
+Reason: this changes player session wiring and the release workflow
+(AGENTS.md and `.agent/PLANS.md` require approval for both).
+
+## Implementation steps
+
+Three PRs, each reviewable and green on its own.
+
+### PR 1: seams in `main`, still one variant (refactor, full behaviour unchanged)
+
+1. Add `ChatTranslator` (identify language, translate, list languages, download,
+   delete and list models, close). Move the ML Kit code out of `ChatFragment`,
+   both dialogs and `SettingsActivity` into `MlKitChatTranslator`. Callers check
+   `translator != null` alongside the existing arm64 check, so the existing hide
+   path covers "unavailable".
+2. Add a `CastSupport` factory that returns `PlayerCastBridge?` and the Cast UI
+   and settings attachments. `PlaybackService` and `Media3Fragment` already treat
+   the bridge as nullable. The settings screen hides `player_cast` and
+   `player_cast_keep_on_exit` when the factory says Cast is unsupported.
+3. Add an `AppUpdater` interface over `UpdateManager` for `MainViewModel`,
+   `SettingsViewModel` and `UpdateDialogController`, with an `isAvailable` flag
+   that hides the updater rows and skips the startup check.
+4. Turn off `dependenciesInfo` (APK and bundle) and `vcsInfo`. This is the only
+   change in full's output; check it with `apkanalyzer`.
+5. Run the checks. Run player QA on the debug build before merging, because
+   the Cast wiring moved.
+
+### PR 2: flavors, foss no-ops, CI and release paths
+
+1. Add `flavorDimensions += "distribution"`, with `full` as the default flavor
+   (`isDefault = true`) and `foss`. No applicationId or versionName suffix.
+2. Use `fullImplementation` for `play-services-cronet`, ML Kit and `media3-cast`.
+   Move the manifest Cast meta-data, `REQUEST_INSTALL_PACKAGES`, the install
+   queries, the receiver and the ML Kit service removal into
+   `src/full/AndroidManifest.xml`. Move the ML Kit proguard rules to a
+   full-only file.
+3. Move the full implementations to `src/full`. Add `src/foss` Hilt modules that
+   bind `null` or no-op providers.
+4. Make `:baselineprofile` resolve against `full`.
+5. CI (`ci.yml`):
+   - `assembleFullDebug` (signature check on `apk/full/debug/app-full-debug.apk`)
+   - `assembleFossDebug`
+   - `testFullDebugUnitTest` and `testFossDebugUnitTest` as separate steps
+   - `lintFullDebug`
+   - A **foss dependency guard**: fail if `:app:dependencies --configuration
+     fossReleaseRuntimeClasspath` lists `com.google.android.gms`, `com.google.mlkit`,
+     `com.google.firebase` or `com.google.android.datatransport`. Also fail if the
+     merged foss manifest has `REQUEST_INSTALL_PACKAGES`.
+6. `debug-build.yml`: upload only the full debug APK.
+7. `release.yml`: `testFullReleaseUnitTest lintFullDebug` (or the debug test
+   task it uses now), then `assembleFullRelease`, with the APK search path
+   `app/build/outputs/apk/full/release`. Keep the exactly-one-APK rule.
+8. Update `check-updater-contracts.py` for the new manifest location.
+9. Update the build commands in `AGENTS.md`, `docs/TESTING.md`,
+   `docs/RELEASE_PROCESS.md` and `README.md`.
+
+### PR 3: distribution docs and F-Droid recipe draft
+
+1. Rewrite `docs/DISTRIBUTION.md`:
+   - channel matrix (GitHub, Obtainium and IzzyOnDroid get full; F-Droid gets foss)
+   - the cross-install note
+   - drop the per-ABI split and `cronet-embedded` advice, which were wrong
+   - correct the publish step: `publish-release.mjs`, run locally
+2. Draft the `fdroiddata` metadata in `docs/fdroid/com.tzii.thysttv.yml`:
+   - `gradle: [foss]`
+   - `AutoUpdateMode` on tags
+   - prebuild steps, only if a scan finds something
+3. After the next release: submit to IzzyOnDroid with the size note (full is
+   ~34 MB, over the ~30 MB guideline; expect `NonFreeComp`), then open the
+   `fdroiddata` MR. Both are outward-facing and need the maintainer's go-ahead.
+
+## Verification
+
+Automated checks (per PR):
+
+- [ ] `.\gradlew.bat assembleDebug` (PR 1), then `assembleFullDebug` and `assembleFossDebug` (PR 2)
+- [ ] unit tests: `test` (PR 1), then `testFullDebugUnitTest` and `testFossDebugUnitTest` in separate runs (PR 2)
+- [ ] `lintDebug`, then `lintFullDebug`
+- [ ] `assembleRelease`, then `assembleFullRelease` and `assembleFossRelease` (unsigned)
+- [ ] the foss dependency guard passes, and a deliberately added `fossImplementation` of a GMS library makes it fail
+- [ ] `apkanalyzer` or `aapt2 dump`: the foss APK has no `com.google.android.gms`, `com.google.mlkit` or firebase classes, no `libtranslate_jni.so`, and no `REQUEST_INSTALL_PACKAGES`
+- [ ] the full APK manifest and permissions match 1.7.1 exactly (diff of `aapt2 dump badging` and `dump permissions`)
+
+Human QA required:
+
+- [ ] full: live playback, VoD playback, stream switching, minimize/restore, close/reopen, PiP and background audio, speed and quality controls, gestures, floating chat
+- [ ] full: Cast enabled — the button appears, casting a live stream works, stop and play here works, keep-on-exit works; Cast disabled — no button and nothing changes
+- [ ] full: chat translation for one message and "translate all", model download and delete in Settings
+- [ ] full: updater check, the dialog with rendered notes, and download and install over an older build
+- [ ] foss: no Cast rows or button, no translation rows or menu items, no updater rows, and no startup update check
+- [ ] foss: live, VoD, minimize/restore, PiP and floating chat sanity pass
+- [ ] foss: the network library setting still works and falls back cleanly when "Cronet" was saved
+
+Human QA completed:
+
+- [ ] none yet
+
+## Progress log
+
+- 2026-11-29: Created plan. The maintainer chose to keep translation and Cast,
+  so the app gets two versions. Gemini 4 Neon's research was checked against
+  the repo (non-free dependency list, `upstream/fdroid`, missing
+  `dependenciesInfo`/`vcsInfo`). Waiting for approval to start PR 1.
+
+## Decisions
+
+- Decision: two flavors (`full`, `foss`) on one branch.
+  Reason: keeps translation and Cast for full users, and F-Droid can build foss
+  without a patched fork.
+  Alternatives considered: make the whole app FOSS (loses translation and Cast);
+  a hand-maintained fdroid branch like upstream (drifts, doubles merge work).
+- Decision: same applicationId `com.tzii.thysttv` for both, and only full on GitHub.
+  Reason: one APK per GitHub release keeps the updater, Obtainium and IzzyOnDroid
+  simple. F-Droid users get the expected package name. Android refuses a signature
+  mismatch, so there's no silent swap between versions.
+  Alternatives considered: a `.foss` suffix published next to full on
+  GitHub/IzzyOnDroid (two APKs per release, updater asset picking, IzzyOnDroid
+  carries two apps).
+- Decision: F-Droid signs foss; no reproducible-build target for now.
+  Reason: with different code in the two versions, F-Droid could never reproduce
+  the GitHub APK anyway.
+  Alternatives considered: reproducible foss builds published to GitHub too.
+  Revisit only if users ask for cross-store updates.
+- Decision: hide translation, Cast and updater UI in foss rather than offering
+  FOSS replacements.
+  Reason: smallest change. Replacements (for example a LibreTranslate server
+  option) can come later as their own features.
+
+## Final PR summary draft
+
+Summary: (per PR)
+Tests:
+Human QA:
+Risks:
