@@ -145,7 +145,7 @@ test("structured APK verification always runs after pinned Java 21 setup", () =>
   const ciJava = ciWorkflow.indexOf("      - name: Set up Java");
   const ciContracts = ciWorkflow.indexOf("      - name: Run repository contract tests");
   assert.ok(ciJava > -1 && ciJava < ciContracts, "CI must set up Java before structured verifier tests");
-  const ciBuild = ciWorkflow.indexOf("      - name: Build debug");
+  const ciBuild = ciWorkflow.indexOf("      - name: Build full debug");
   const ciStructuredIntegration = ciWorkflow.indexOf("      - name: Verify structured APK signer integration");
   assert.ok(
     ciBuild > -1 && ciBuild < ciStructuredIntegration,

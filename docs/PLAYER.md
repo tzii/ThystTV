@@ -842,8 +842,10 @@ They do not establish actual Twitch availability, touch timing or playback.
 Run:
 
 ```bash
-./gradlew assembleDebug
-./gradlew testFullDebugUnitTest testFossDebugUnitTest
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
 ```
 
 Also run when resources/UI are touched:

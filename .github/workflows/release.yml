@@ -90,7 +90,12 @@ jobs:
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
       - name: Run unit tests and lint
-        run: ./gradlew testFullReleaseUnitTest testFossReleaseUnitTest lintFullDebug --no-daemon --console=plain
+        # One Gradle run per version: compiling both in one run exhausts the Kotlin daemon's heap.
+        run: |
+          set -euo pipefail
+          ./gradlew testFullReleaseUnitTest --no-daemon --console=plain
+          ./gradlew testFossReleaseUnitTest --no-daemon --console=plain
+          ./gradlew lintFullDebug --no-daemon --console=plain
 
       - name: Decode release keystore and build signed APK
         env:

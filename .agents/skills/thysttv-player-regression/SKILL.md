@@ -51,8 +51,10 @@ In interactive workflows, wait for approval before editing when risk is high. In
 Normal player change:
 
 ```bash
-./gradlew assembleDebug
-./gradlew testFullDebugUnitTest testFossDebugUnitTest
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
 ```
 
 If layouts/resources changed:

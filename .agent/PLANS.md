@@ -122,8 +122,8 @@ Reason:
 
 Automated checks:
 
-- [ ] `./gradlew assembleDebug`
-- [ ] `./gradlew testFullDebugUnitTest testFossDebugUnitTest`
+- [ ] `./gradlew assembleFullDebug`, then `./gradlew assembleFossDebug`
+- [ ] `./gradlew testFullDebugUnitTest`, then `./gradlew testFossDebugUnitTest`
 - [ ] `./gradlew lintFullDebug`, if relevant
 - [ ] `./gradlew assembleFullRelease`, if release-risk
 

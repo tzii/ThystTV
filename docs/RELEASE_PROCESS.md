@@ -13,8 +13,12 @@ from the release tag.
 Before any release work is merged:
 
 ```powershell
-.\gradlew.bat testFullDebugUnitTest testFossDebugUnitTest --no-daemon --console=plain
-.\gradlew.bat lintFullDebug assembleDebug assembleFullRelease --no-daemon --console=plain
+.\gradlew.bat testFullDebugUnitTest --no-daemon --console=plain
+.\gradlew.bat testFossDebugUnitTest --no-daemon --console=plain
+.\gradlew.bat lintFullDebug --no-daemon --console=plain
+.\gradlew.bat assembleFullDebug --no-daemon --console=plain
+.\gradlew.bat assembleFossDebug --no-daemon --console=plain
+.\gradlew.bat assembleFullRelease --no-daemon --console=plain
 node --test docs/site.test.js
 node --test .github/workflows/release.test.mjs scripts/release/*.test.mjs
 ```

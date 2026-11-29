@@ -28,13 +28,15 @@ but are not part of a website-only verification pass.
 ### Android changes
 
 The app has two versions, `full` (GitHub) and `foss` (F-Droid); see
-`AGENTS.md`. `assembleDebug` builds both. Run both test tasks: shared tests
-must pass in each, and `app/src/testFull` / `app/src/testFoss` hold the tests
-for one version only.
+`AGENTS.md`. Build and test both, one Gradle invocation per version: one run
+that compiles both runs out of memory. Shared tests must pass in each, and
+`app/src/testFull` / `app/src/testFoss` hold the tests for one version only.
 
 ```bash
-./gradlew assembleDebug
-./gradlew testFullDebugUnitTest testFossDebugUnitTest
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
 ```
 
 For release-related work also run:
@@ -463,7 +465,12 @@ the platform's double-tap timing or actual playback.
 python3 scripts/check-updater-contracts.py
 bash scripts/check-updater-core.sh
 node --test docs/site.test.js .github/workflows/release.test.mjs scripts/release/*.test.mjs
-./gradlew testFullDebugUnitTest testFossDebugUnitTest lintFullDebug assembleDebug assembleFullRelease
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
+./gradlew lintFullDebug
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew assembleFullRelease
 ```
 
 The standalone Kotlin runner uses kotlinc and a compatible coroutines JVM jar;

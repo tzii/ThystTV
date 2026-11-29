@@ -41,13 +41,17 @@ The app builds in two versions with the same package name:
 
 Code that needs a Google library lives in `app/src/full`, with a no-op in
 `app/src/foss`; shared code checks `util/BuildFeatures`. CI fails if a Google
-library reaches foss (`scripts/check-foss-build.sh`).
+library reaches foss (`scripts/check-foss-build.sh`). Give each version its own
+Gradle invocation: compiling both in one run exhausts the Kotlin daemon's 2 GB
+heap, locally and on CI.
 
 Minimum checks for normal Android code changes:
 
 ```bash
-./gradlew assembleDebug
-./gradlew testFullDebugUnitTest testFossDebugUnitTest
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
 ```
 
 For UI/resources/player/release-risk changes:
@@ -65,8 +69,10 @@ For release-related changes:
 On Windows PowerShell, use:
 
 ```powershell
-.\gradlew.bat assembleDebug
-.\gradlew.bat testFullDebugUnitTest testFossDebugUnitTest
+.\gradlew.bat assembleFullDebug
+.\gradlew.bat assembleFossDebug
+.\gradlew.bat testFullDebugUnitTest
+.\gradlew.bat testFossDebugUnitTest
 .\gradlew.bat lintFullDebug
 .\gradlew.bat assembleFullRelease
 ```

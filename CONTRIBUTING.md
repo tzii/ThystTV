@@ -21,8 +21,10 @@ Recommended:
 Basic commands:
 
 ```bash
-./gradlew assembleDebug
-./gradlew testFullDebugUnitTest testFossDebugUnitTest
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
 ./gradlew assembleFullRelease
 ```
 

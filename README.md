@@ -150,16 +150,20 @@ Recommended local setup:
 - Android SDK matching the project configuration
 
 ```bash
-./gradlew assembleDebug
-./gradlew testFullDebugUnitTest testFossDebugUnitTest
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
 ./gradlew assembleFullRelease
 ```
 
 On Windows:
 
 ```powershell
-.\gradlew.bat assembleDebug
-.\gradlew.bat testFullDebugUnitTest testFossDebugUnitTest
+.\gradlew.bat assembleFullDebug
+.\gradlew.bat assembleFossDebug
+.\gradlew.bat testFullDebugUnitTest
+.\gradlew.bat testFossDebugUnitTest
 .\gradlew.bat assembleFullRelease
 ```
 

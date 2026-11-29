@@ -60,8 +60,10 @@ Do not cherry-pick before producing this plan unless explicitly instructed.
 At minimum:
 
 ```bash
-./gradlew assembleDebug
-./gradlew testFullDebugUnitTest testFossDebugUnitTest
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
 ```
 
 For UI/resources/player changes:

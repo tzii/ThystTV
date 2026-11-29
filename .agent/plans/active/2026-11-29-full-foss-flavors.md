@@ -281,6 +281,13 @@ Human QA completed:
   A JDK 21 update (21.0.13.102 to .103) mid-run killed one test daemon; the
   rerun passed.
 
+- 2026-11-29: #141 merged (`1f52cf661`); #142 retargeted to master. Its
+  first CI run failed in `assembleFullDebug assembleFossDebug` with "Not
+  enough memory to run compilation": one Gradle run compiles both versions
+  concurrently in the Kotlin daemon's 2 GB heap (the same failure as the first
+  local build). CI, the release workflow and the docs now run one Gradle
+  invocation per version instead of raising memory limits.
+
 ## Decisions
 
 - Decision: two flavors (`full`, `foss`) on one branch.

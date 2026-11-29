@@ -50,8 +50,12 @@ jobs:
             -keypass 123456 \
             -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Build debug (full and foss)
-        run: ./gradlew assembleFullDebug assembleFossDebug
+      # One Gradle run per version: compiling both in one run exhausts the Kotlin daemon's heap.
+      - name: Build full debug
+        run: ./gradlew assembleFullDebug
+
+      - name: Build foss debug
+        run: ./gradlew assembleFossDebug
 
       - name: Verify structured APK signer integration
         run: |

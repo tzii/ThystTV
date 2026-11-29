@@ -47,8 +47,10 @@ Release publishing, signing, tagging, and final release upload require human app
 ## Required Commands
 
 ```bash
-./gradlew testFullDebugUnitTest testFossDebugUnitTest
-./gradlew assembleDebug
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
 ./gradlew lintFullDebug
 ./gradlew assembleFullRelease
 ```
