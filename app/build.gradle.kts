@@ -53,6 +53,23 @@ android {
         buildConfigField("boolean", "SELF_UPDATER", "true")
     }
 
+    // Two versions of the app with the same package name. The release workflow publishes only
+    // full; F-Droid builds foss from source and signs it with its own key.
+    flavorDimensions += "distribution"
+    productFlavors {
+        // Every feature, including the Google libraries: ML Kit translation, Cast and Cronet.
+        create("full") {
+            dimension = "distribution"
+            isDefault = true
+            proguardFile("proguard-full.pro")
+        }
+        // No Google libraries and no in-app updater, for F-Droid.
+        create("foss") {
+            dimension = "distribution"
+            buildConfigField("boolean", "SELF_UPDATER", "false")
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -92,6 +109,8 @@ android {
     lint {
         disable += "ContentDescription"
     }
+    // ML Kit's translation libraries only run on arm64 (see BuildFeatures.chatTranslation).
+    // Foss has none of them, so these patterns match nothing there.
     packaging.jniLibs.excludes.addAll(listOf(
         "lib/x86/libtranslate_jni.so",
         "lib/x86/liblanguage_id_l2c_jni.so",
@@ -103,9 +122,11 @@ android {
 }
 
 dependencies {
-    implementation("com.google.android.gms:play-services-cronet:18.1.0")
-    implementation("com.google.mlkit:language-id:17.0.6")
-    implementation("com.google.mlkit:translate:17.0.3")
+    // Google libraries, full only. CI fails if one of them reaches foss's runtime classpath.
+    "fullImplementation"("com.google.android.gms:play-services-cronet:18.1.0")
+    "fullImplementation"("com.google.mlkit:language-id:17.0.6")
+    "fullImplementation"("com.google.mlkit:translate:17.0.3")
+    "fullImplementation"(libs.media3.cast)
 
     implementation(libs.material)
     implementation(libs.zxing.core)
@@ -144,7 +165,6 @@ dependencies {
 
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
-    implementation(libs.media3.cast)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
 

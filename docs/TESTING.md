@@ -27,18 +27,25 @@ but are not part of a website-only verification pass.
 
 ### Android changes
 
+The app has two versions, `full` (GitHub) and `foss` (F-Droid); see
+`AGENTS.md`. Build and test both, one Gradle invocation per version: one run
+that compiles both runs out of memory. Shared tests must pass in each, and
+`app/src/testFull` / `app/src/testFoss` hold the tests for one version only.
+
 ```bash
-./gradlew assembleDebug
-./gradlew test
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
 ```
 
 For release-related work also run:
 
 ```bash
-./gradlew assembleRelease
+./gradlew assembleFullRelease
 ```
 
-For UI/resources/player work, also run `./gradlew lintDebug`.
+For UI/resources/player work, also run `./gradlew lintFullDebug`.
 
 ### Large-font and emulator regression coverage
 
@@ -258,7 +265,7 @@ Back, search/settings/dialogs, playback controls/popups and mini-player restore.
 Physical-TV remote implementations and hardware codecs are a separate validation
 limit; the maintainer has no TV available for this update.
 
-September 27 validation: `assembleDebug`, `test` and `lintDebug` passed, with **558 tests,
+September 27 validation: `assembleDebug`, `test` and `lintFullDebug` passed, with **558 tests,
 no failures/errors/skips, and lint 0 errors / 343 warnings**, including 38 new TV
 and view-lifecycle test cases. Native previews were visually checked in both
 themes. On the Windows host, builds and the emulator were run sequentially to
@@ -325,7 +332,7 @@ moderator permissions; native renders do not certify playback or device gestures
 The September 25 pass in `MANUAL_QA.md` remains required.
 
 Final Windows validation on September 25 (reports rechecked September 27):
-`assembleDebug test lintDebug` passed, with **520 tests, no failures/errors/skips,
+`assembleDebug test lintFullDebug` passed, with **520 tests, no failures/errors/skips,
 and lint 0 errors / 342 existing warnings**. Native previews were visually checked
 for tablet brightness/volume, compact, narrow and short player surfaces. Independent
 regression review found no actionable issues. On September 27 the maintainer
@@ -458,7 +465,12 @@ the platform's double-tap timing or actual playback.
 python3 scripts/check-updater-contracts.py
 bash scripts/check-updater-core.sh
 node --test docs/site.test.js .github/workflows/release.test.mjs scripts/release/*.test.mjs
-./gradlew test lintDebug assembleDebug assembleRelease
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
+./gradlew lintFullDebug
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew assembleFullRelease
 ```
 
 The standalone Kotlin runner uses kotlinc and a compatible coroutines JVM jar;

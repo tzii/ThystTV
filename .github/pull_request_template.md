@@ -20,8 +20,8 @@ Why is this needed?
 
 ## Testing
 
-- [ ] `./gradlew assembleDebug`
-- [ ] `./gradlew test`
+- [ ] `./gradlew assembleFullDebug`, then `./gradlew assembleFossDebug`
+- [ ] `./gradlew testFullDebugUnitTest`, then `./gradlew testFossDebugUnitTest`
 - [ ] live playback tested if applicable
 - [ ] VoD playback tested if applicable
 - [ ] rotate tested if applicable

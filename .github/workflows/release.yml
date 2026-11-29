@@ -90,7 +90,12 @@ jobs:
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
       - name: Run unit tests and lint
-        run: ./gradlew test lintDebug --no-daemon --console=plain
+        # One Gradle run per version: compiling both in one run exhausts the Kotlin daemon's heap.
+        run: |
+          set -euo pipefail
+          ./gradlew testFullReleaseUnitTest --no-daemon --console=plain
+          ./gradlew testFossReleaseUnitTest --no-daemon --console=plain
+          ./gradlew lintFullDebug --no-daemon --console=plain
 
       - name: Decode release keystore and build signed APK
         env:
@@ -104,7 +109,8 @@ jobs:
           trap cleanup EXIT
           umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > app/release-keystore.jks
-          ./gradlew assembleRelease --no-daemon --console=plain
+          # Only the full version is released here; F-Droid builds and signs foss itself.
+          ./gradlew assembleFullRelease --no-daemon --console=plain
           cleanup
           trap - EXIT
 
@@ -123,8 +129,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-bundle
-          apk="$(find app/build/outputs/apk/release -name '*.apk' -type f | sort | head -n 1)"
-          apk_count="$(find app/build/outputs/apk/release -name '*.apk' -type f | wc -l)"
+          apk="$(find app/build/outputs/apk/full/release -name '*.apk' -type f | sort | head -n 1)"
+          apk_count="$(find app/build/outputs/apk/full/release -name '*.apk' -type f | wc -l)"
           if [[ "$apk_count" != "1" ]]; then
             echo "expected exactly one release APK" >&2
             exit 1

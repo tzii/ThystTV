@@ -33,32 +33,48 @@ Task-specific docs:
 
 ## Build And Test Commands
 
+The app builds in two versions with the same package name:
+
+- `full`: every feature (ML Kit chat translation, Google Cast, Cronet, the in-app
+  updater). It is the only APK on GitHub Releases.
+- `foss`: no Google libraries and no in-app updater. Only F-Droid builds it.
+
+Code that needs a Google library lives in `app/src/full`, with a no-op in
+`app/src/foss`; shared code checks `util/BuildFeatures`. CI fails if a Google
+library reaches foss (`scripts/check-foss-build.sh`). Give each version its own
+Gradle invocation: compiling both in one run exhausts the Kotlin daemon's 2 GB
+heap, locally and on CI.
+
 Minimum checks for normal Android code changes:
 
 ```bash
-./gradlew assembleDebug
-./gradlew test
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
 ```
 
 For UI/resources/player/release-risk changes:
 
 ```bash
-./gradlew lintDebug
+./gradlew lintFullDebug
 ```
 
 For release-related changes:
 
 ```bash
-./gradlew assembleRelease
+./gradlew assembleFullRelease
 ```
 
 On Windows PowerShell, use:
 
 ```powershell
-.\gradlew.bat assembleDebug
-.\gradlew.bat test
-.\gradlew.bat lintDebug
-.\gradlew.bat assembleRelease
+.\gradlew.bat assembleFullDebug
+.\gradlew.bat assembleFossDebug
+.\gradlew.bat testFullDebugUnitTest
+.\gradlew.bat testFossDebugUnitTest
+.\gradlew.bat lintFullDebug
+.\gradlew.bat assembleFullRelease
 ```
 
 ## Work Rules

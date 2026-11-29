@@ -842,20 +842,22 @@ They do not establish actual Twitch availability, touch timing or playback.
 Run:
 
 ```bash
-./gradlew assembleDebug
-./gradlew test
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
 ```
 
 Also run when resources/UI are touched:
 
 ```bash
-./gradlew lintDebug
+./gradlew lintFullDebug
 ```
 
 For release-risk player work, also verify:
 
 ```bash
-./gradlew assembleRelease
+./gradlew assembleFullRelease
 ```
 
 ## Spoiler Shield in the player

@@ -67,6 +67,10 @@ If more code-style rules are needed later, add `docs/CONVENTIONS.md` in a separa
   dedicated Spoilers screen, Player Live category, category-aware search and wide section selection.
 - Stats area: `app/src/main/java/com/github/andreyasadchy/xtra/ui/stats/`
 - Android resources: `app/src/main/res/`
+- Build versions: `full` (GitHub) and `foss` (F-Droid) flavors in `app/build.gradle.kts`.
+  Google-library code (ML Kit translation, Cast) is in `app/src/full/`, with no-ops in
+  `app/src/foss/`; shared switches are in `util/BuildFeatures.kt`. Full-only manifest
+  entries (updater permission and receiver, Cast metadata) are in `app/src/full/AndroidManifest.xml`.
 - In-app updater/changelog UI: search under `app/src/main/java/com/github/andreyasadchy/xtra/ui/common/`, `app/src/main/java/com/github/andreyasadchy/xtra/ui/settings/`, and `app/src/main/res/layout/`
 
 ### Release

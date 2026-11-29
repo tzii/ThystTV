@@ -51,20 +51,22 @@ In interactive workflows, wait for approval before editing when risk is high. In
 Normal player change:
 
 ```bash
-./gradlew assembleDebug
-./gradlew test
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
 ```
 
 If layouts/resources changed:
 
 ```bash
-./gradlew lintDebug
+./gradlew lintFullDebug
 ```
 
 If release-risk:
 
 ```bash
-./gradlew assembleRelease
+./gradlew assembleFullRelease
 ```
 
 ## Required Human QA Handoff

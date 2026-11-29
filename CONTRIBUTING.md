@@ -21,9 +21,11 @@ Recommended:
 Basic commands:
 
 ```bash
-./gradlew assembleDebug
-./gradlew test
-./gradlew assembleRelease
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
+./gradlew assembleFullRelease
 ```
 
 ## Branch naming

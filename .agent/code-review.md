@@ -57,10 +57,10 @@ For activity/fragment/player work:
 
 ## Tests
 
-- [ ] `./gradlew assembleDebug`
-- [ ] `./gradlew test`
-- [ ] `./gradlew lintDebug`, if relevant
-- [ ] `./gradlew assembleRelease`, if release-risk
+- [ ] `./gradlew assembleFullDebug`, then `./gradlew assembleFossDebug`
+- [ ] `./gradlew testFullDebugUnitTest`, then `./gradlew testFossDebugUnitTest`
+- [ ] `./gradlew lintFullDebug`, if relevant
+- [ ] `./gradlew assembleFullRelease`, if release-risk
 
 ## Human QA
 

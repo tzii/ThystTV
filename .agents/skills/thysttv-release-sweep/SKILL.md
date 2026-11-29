@@ -47,10 +47,12 @@ Release publishing, signing, tagging, and final release upload require human app
 ## Required Commands
 
 ```bash
-./gradlew test
-./gradlew assembleDebug
-./gradlew lintDebug
-./gradlew assembleRelease
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew lintFullDebug
+./gradlew assembleFullRelease
 ```
 
 If a command cannot run locally, explain why and list the CI job that should cover it.

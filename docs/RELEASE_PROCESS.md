@@ -6,16 +6,24 @@ then promotes those exact bytes without rebuilding or re-signing anything.
 
 ## Branch gate
 
+Releases ship only the `full` version (`assembleFullRelease`, from
+`app/build/outputs/apk/full/release`). F-Droid builds and signs `foss` itself
+from the release tag.
+
 Before any release work is merged:
 
 ```powershell
-.\gradlew.bat test --no-daemon --console=plain
-.\gradlew.bat lintDebug assembleDebug assembleRelease --no-daemon --console=plain
+.\gradlew.bat testFullDebugUnitTest --no-daemon --console=plain
+.\gradlew.bat testFossDebugUnitTest --no-daemon --console=plain
+.\gradlew.bat lintFullDebug --no-daemon --console=plain
+.\gradlew.bat assembleFullDebug --no-daemon --console=plain
+.\gradlew.bat assembleFossDebug --no-daemon --console=plain
+.\gradlew.bat assembleFullRelease --no-daemon --console=plain
 node --test docs/site.test.js
 node --test .github/workflows/release.test.mjs scripts/release/*.test.mjs
 ```
 
-Local `assembleRelease` must stay unsigned unless `app/release-keystore.jks` and every
+Local `assembleFullRelease` must stay unsigned unless `app/release-keystore.jks` and every
 credential (`KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) are present; Gradle never
 falls back to the debug key. Complete the branch-level manual smoke suite and record the
 evidence in the release PR.

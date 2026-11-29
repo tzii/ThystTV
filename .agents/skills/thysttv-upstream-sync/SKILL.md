@@ -60,20 +60,22 @@ Do not cherry-pick before producing this plan unless explicitly instructed.
 At minimum:
 
 ```bash
-./gradlew assembleDebug
-./gradlew test
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew testFullDebugUnitTest
+./gradlew testFossDebugUnitTest
 ```
 
 For UI/resources/player changes:
 
 ```bash
-./gradlew lintDebug
+./gradlew lintFullDebug
 ```
 
 For release-risk dependency changes:
 
 ```bash
-./gradlew assembleRelease
+./gradlew assembleFullRelease
 ```
 
 ## Required Final Output

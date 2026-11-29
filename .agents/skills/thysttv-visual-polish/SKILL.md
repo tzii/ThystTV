@@ -65,8 +65,9 @@ For docs/images only:
 For Android resources/icon changes:
 
 ```bash
-./gradlew assembleDebug
-./gradlew lintDebug
+./gradlew assembleFullDebug
+./gradlew assembleFossDebug
+./gradlew lintFullDebug
 ```
 
 ## Final Output
