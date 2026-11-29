@@ -30,6 +30,7 @@ jobs:
           node --test docs/site.test.js .github/workflows/release.test.mjs scripts/release/*.test.mjs
           python3 scripts/check-updater-contracts.py
           bash -n scripts/release/verify-apk.sh
+          bash -n scripts/check-foss-build.sh
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
@@ -49,24 +50,34 @@ jobs:
             -keypass 123456 \
             -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Build debug
-        run: ./gradlew assembleDebug
+      - name: Build debug (full and foss)
+        run: ./gradlew assembleFullDebug assembleFossDebug
 
       - name: Verify structured APK signer integration
         run: |
           set -euo pipefail
           apksigner_jar="$(find "$ANDROID_HOME/build-tools" -type f -path '*/lib/apksigner.jar' | sort -V | tail -n 1)"
-          signer_digest="$(java --class-path "$apksigner_jar" --source 21 scripts/release/VerifyApkSigner.java app/build/outputs/apk/debug/app-debug.apk)"
+          signer_digest="$(java --class-path "$apksigner_jar" --source 21 scripts/release/VerifyApkSigner.java app/build/outputs/apk/full/debug/app-full-debug.apk)"
           if [[ ! "$signer_digest" =~ ^[0-9a-f]{64}$ ]]; then
             echo "structured APK signer did not return one SHA-256 digest" >&2
             exit 1
           fi
 
-      - name: Run unit tests
-        run: ./gradlew test
+      # F-Droid builds foss from source; it must never pick up a Google library or the updater.
+      - name: Check the foss build has no Google libraries
+        run: |
+          set -euo pipefail
+          ./gradlew -q :app:dependencies --configuration fossReleaseRuntimeClasspath > foss-dependencies.txt
+          bash scripts/check-foss-build.sh foss-dependencies.txt app/build/outputs/apk/foss/debug/app-foss-debug.apk
+
+      - name: Run full unit tests
+        run: ./gradlew testFullDebugUnitTest
+
+      - name: Run foss unit tests
+        run: ./gradlew testFossDebugUnitTest
 
       - name: Run lint
-        run: ./gradlew lintDebug
+        run: ./gradlew lintFullDebug
 
       - name: Upload reports
         if: always()

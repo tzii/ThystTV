@@ -13,6 +13,7 @@ import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.ui.UiTestRender
+import com.github.andreyasadchy.xtra.util.BuildFeatures
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,7 +92,9 @@ class SettingsStructureTest {
 
     @Test fun `search covers every settings screen`() {
         val searched = settingsSearchScreens(context).map { it.xml }
-        for (xml in screens) {
+        // A build without the in-app updater has no update screen to search.
+        val expected = if (BuildFeatures.selfUpdater) screens else screens - R.xml.update_preferences
+        for (xml in expected) {
             assertTrue("${context.resources.getResourceEntryName(xml)} is not searched", xml in searched)
         }
     }

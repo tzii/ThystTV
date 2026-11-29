@@ -1,7 +1,6 @@
 package com.github.andreyasadchy.xtra.util
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BuildFeaturesTest {
@@ -15,8 +14,4 @@ class BuildFeaturesTest {
         assertEquals(BuildFeatures.UPDATER_KEYS, BuildFeatures.hiddenPreferenceKeys(translation = true, cast = true, selfUpdater = false))
     }
 
-    @Test fun `this build ships Cast and the in-app updater`() {
-        assertTrue(BuildFeatures.cast)
-        assertTrue(BuildFeatures.selfUpdater)
-    }
 }

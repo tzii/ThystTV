@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = ROOT / "app/src/main"
+FULL = ROOT / "app/src/full"
 CODE = MAIN / "java/com/github/andreyasadchy/xtra"
 NS = "{http://schemas.android.com/apk/res/android}"
 
@@ -25,7 +26,17 @@ def main() -> None:
     for path in xmls:
         ET.parse(path)
     require(bool(xmls), f"{len(xmls)} source XML files parse")
-    manifest = ET.parse(MAIN / "AndroidManifest.xml").getroot()
+    # The updater ships only in the full flavor; F-Droid's foss build must not declare it.
+    main_manifest = ET.parse(MAIN / "AndroidManifest.xml").getroot()
+    main_permissions = {node.get(NS + "name") for node in main_manifest.findall("./uses-permission")}
+    require("android.permission.REQUEST_INSTALL_PACKAGES" not in main_permissions
+            and not main_manifest.findall("./queries")
+            and not [node for node in main_manifest.findall("./application/receiver")
+                     if node.get(NS + "name") == ".util.update.UpdateInstallReceiver"],
+            "shared manifest leaves the installer permission, queries and receiver to full")
+    manifest = ET.parse(FULL / "AndroidManifest.xml").getroot()
+    full_permissions = {node.get(NS + "name") for node in manifest.findall("./uses-permission")}
+    require("android.permission.REQUEST_INSTALL_PACKAGES" in full_permissions, "full manifest requests package installs")
     receivers = [node for node in manifest.findall("./application/receiver")
                  if node.get(NS + "name") == ".util.update.UpdateInstallReceiver"]
     require(len(receivers) == 1 and receivers[0].get(NS + "exported") == "false"

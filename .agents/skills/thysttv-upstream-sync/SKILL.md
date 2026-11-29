@@ -61,19 +61,19 @@ At minimum:
 
 ```bash
 ./gradlew assembleDebug
-./gradlew test
+./gradlew testFullDebugUnitTest testFossDebugUnitTest
 ```
 
 For UI/resources/player changes:
 
 ```bash
-./gradlew lintDebug
+./gradlew lintFullDebug
 ```
 
 For release-risk dependency changes:
 
 ```bash
-./gradlew assembleRelease
+./gradlew assembleFullRelease
 ```
 
 ## Required Final Output

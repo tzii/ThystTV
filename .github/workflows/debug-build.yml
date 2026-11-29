@@ -42,11 +42,12 @@ jobs:
             -keypass 123456 \
             -dname "CN=Android Debug,O=Android,C=US"
 
+      # Only the GitHub (full) version is published; F-Droid builds foss itself.
       - name: Build debug APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleFullDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: thysttv-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/full/debug/*.apk

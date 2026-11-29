@@ -843,19 +843,19 @@ Run:
 
 ```bash
 ./gradlew assembleDebug
-./gradlew test
+./gradlew testFullDebugUnitTest testFossDebugUnitTest
 ```
 
 Also run when resources/UI are touched:
 
 ```bash
-./gradlew lintDebug
+./gradlew lintFullDebug
 ```
 
 For release-risk player work, also verify:
 
 ```bash
-./gradlew assembleRelease
+./gradlew assembleFullRelease
 ```
 
 ## Spoiler Shield in the player

@@ -214,11 +214,25 @@ test("keystore handling is guarded and cleaned up", () => {
   assert.match(workflow, /if:\s*always\(\)/);
   // Test and lint must run before the keystore is decoded.
   const keystoreDecode = workflow.indexOf("base64 --decode > app/release-keystore.jks");
-  const unitTest = workflow.search(/gradlew(\.bat)? test /);
-  const lint = workflow.search(/gradlew(\.bat)?[^\n]*lintDebug/);
+  const unitTest = workflow.search(/gradlew(\.bat)? testFullReleaseUnitTest /);
+  const lint = workflow.search(/gradlew(\.bat)?[^\n]*lintFullDebug/);
   assert.ok(keystoreDecode > -1);
   assert.ok(unitTest > -1 && unitTest < keystoreDecode, "unit tests must precede the keystore decode");
   assert.ok(lint > -1 && lint < keystoreDecode, "lint must precede the keystore decode");
+});
+
+test("the release builds and ships only the full version", () => {
+  const build = workflow.split(/^\s{2}build_signed_rc:\s*$/m)[1]?.split(/^\s{2}verify_release_tag:\s*$/m)[0] ?? "";
+  assert.match(build, /gradlew[^\n]*assembleFullRelease/);
+  assert.doesNotMatch(build, /gradlew[^\n]*assemble(Foss)?Release\b/);
+  assert.match(build, /find app\/build\/outputs\/apk\/full\/release -name '\*\.apk'/);
+  assert.match(build, /expected exactly one release APK/);
+});
+
+test("PR CI keeps Google libraries and the updater out of foss", () => {
+  assert.match(ciWorkflow, /--configuration fossReleaseRuntimeClasspath/);
+  assert.match(ciWorkflow, /bash scripts\/check-foss-build\.sh foss-dependencies\.txt app\/build\/outputs\/apk\/foss\/debug\/app-foss-debug\.apk/);
+  assert.match(ciWorkflow, /gradlew testFossDebugUnitTest/);
 });
 
 test("RC binds run ID and manifest digest through tag metadata", () => {

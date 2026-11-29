@@ -52,19 +52,19 @@ Normal player change:
 
 ```bash
 ./gradlew assembleDebug
-./gradlew test
+./gradlew testFullDebugUnitTest testFossDebugUnitTest
 ```
 
 If layouts/resources changed:
 
 ```bash
-./gradlew lintDebug
+./gradlew lintFullDebug
 ```
 
 If release-risk:
 
 ```bash
-./gradlew assembleRelease
+./gradlew assembleFullRelease
 ```
 
 ## Required Human QA Handoff

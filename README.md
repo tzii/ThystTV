@@ -151,16 +151,16 @@ Recommended local setup:
 
 ```bash
 ./gradlew assembleDebug
-./gradlew test
-./gradlew assembleRelease
+./gradlew testFullDebugUnitTest testFossDebugUnitTest
+./gradlew assembleFullRelease
 ```
 
 On Windows:
 
 ```powershell
 .\gradlew.bat assembleDebug
-.\gradlew.bat test
-.\gradlew.bat assembleRelease
+.\gradlew.bat testFullDebugUnitTest testFossDebugUnitTest
+.\gradlew.bat assembleFullRelease
 ```
 
 ## Download and install

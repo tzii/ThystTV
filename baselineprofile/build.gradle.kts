@@ -13,6 +13,8 @@ android {
         minSdk = 28
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Profiles are generated against the GitHub build, which has every class foss has.
+        missingDimensionStrategy("distribution", "full")
     }
     experimentalProperties["android.experimental.self-instrumenting"] = true
 }

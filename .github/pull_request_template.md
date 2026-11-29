@@ -21,7 +21,7 @@ Why is this needed?
 ## Testing
 
 - [ ] `./gradlew assembleDebug`
-- [ ] `./gradlew test`
+- [ ] `./gradlew testFullDebugUnitTest testFossDebugUnitTest`
 - [ ] live playback tested if applicable
 - [ ] VoD playback tested if applicable
 - [ ] rotate tested if applicable
