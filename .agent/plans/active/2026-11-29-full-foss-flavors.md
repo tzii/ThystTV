@@ -68,15 +68,14 @@ on a hand-maintained branch. We use flavors instead, so one branch builds both.
 - `app/build.gradle.kts`, `baselineprofile/build.gradle.kts`, `gradle/libs.versions.toml`
 - `app/src/main/AndroidManifest.xml`, new `app/src/full/AndroidManifest.xml`
 - `app/proguard-rules.pro` (ML Kit rules move to `app/proguard-full.pro`, or become harmless)
-- New seams in `app/src/main`:
-  - `ui/chat/ChatTranslator.kt`
+- New seams in `app/src/main` (PR 1):
+  - `ui/chat/translation/ChatTranslation.kt`
   - `ui/player/CastSupport.kt`
-  - `util/update/AppUpdater.kt`
-- `app/src/full/java/...`:
-  - the ML Kit translator
-  - `PlayerCastBridge`, `PlayerCastUi`, `CastReceiverLoad`, `CastReceiverMedia`, `CastSessionPreference`
-  - the updater classes and the Hilt module that provides them
-- `app/src/foss/java/...`: no-op providers and a Hilt module
+  - `util/BuildFeatures.kt` and the `SELF_UPDATER` BuildConfig flag
+- `app/src/full/java/...` (moved in PR 2):
+  - `ui/chat/translation/MlKitChatTranslation.kt`
+  - `CastSdk`, `PlayerCastUi`, `CastReceiverLoad`, `CastReceiverMediaItemConverter`, `CastSessionPreference`
+- `app/src/foss/java/...`: a null translation backend and a `CastSdk` with no-op methods
 - `ChatFragment`, `MessageClickedDialog`, `ReplyClickedDialog`, `SettingsActivity`,
   `Media3Fragment`, `PlaybackService`, `PlaybackSessionOwner`, `MainViewModel`,
   `SettingsViewModel`, `UpdateDialogController`
@@ -232,6 +231,33 @@ Human QA completed:
   - Cast rows in Player settings and updater rows in settings search
 
   Translation can't be tested on x86_64: it is hidden there before and after.
+- 2026-11-29: PR #141 opened. The maintainer asked for Grok 4.7 (xhigh, with
+  the emulator available) and GLM 5.4 (max) reviews of a detached snapshot at
+  `ff23b36ea`. Both found no behaviour change for the current build.
+
+  Fixed:
+  - Both lanes: `CastSdk`'s doc said a build without Cast never reaches its
+    methods. `PlayerCastBridge` calls `receiverLoader()` on creation and
+    `endCurrentSession()` on close for every local session, so foss must make
+    them no-ops. The doc now says so, and PR 2's stub does that.
+  - GLM: a translation callback after `onDestroyView` could hit `binding!!`
+    (pre-existing). `showTranslation` now reads `_binding`.
+  - GLM: this plan's file list named seams that were never created.
+
+  Taken into PR 2:
+  - GLM: shared tests assert full-only facts (`BuildFeatures` true, updater
+    rows in search). Foss unit tests would fail.
+  - Grok: the update screen's own rows leave search only because the whole
+    screen is dropped. PR 2 adds a foss test that searches for them.
+
+  Not changed:
+  - GLM: foss's changelog shows only the bundled notes, not the GitHub release
+    list. This is intended (see Decisions).
+  - GLM: on non-arm64 devices search no longer lists the translation rows. They
+    were already hidden on those screens, so search now matches them.
+  - GLM: translation has no automated coverage and needs an arm64 device. It
+    stays in the PR's human QA.
+  - GLM nits on layering, and a no-argument `hideUnavailablePreferences`.
 
 ## Decisions
 
@@ -266,6 +292,12 @@ Human QA completed:
   have had to cover about a dozen `UpdateManager` calls for no gain.
   Alternatives considered: an `AppUpdater` interface with full-only
   implementations (the original step 3).
+
+- Decision: a build without the updater shows only the bundled changelog.
+  Reason: F-Droid builds from tags, so the bundled notes always match the
+  installed version. The GitHub release list can describe releases F-Droid
+  hasn't built yet, and loading it would add a GitHub request for nothing.
+  Alternatives considered: keep loading the release history in foss.
 
 ## Final PR summary draft
 

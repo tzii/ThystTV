@@ -14,7 +14,10 @@ import com.google.android.gms.cast.framework.CastContext
 
 /**
  * Every Google Cast SDK entry point the shared player and settings code uses. Builds without
- * Cast provide a version of this object with [AVAILABLE] false whose methods are never reached.
+ * Cast provide a version of this object with [AVAILABLE] false. There, [endCurrentSession] and
+ * [receiverLoader] still run for every local playback session (PlayerCastBridge calls them when
+ * it is created and closed), so they must be no-ops, not errors. The other methods are reached
+ * only when [AVAILABLE] is true.
  */
 @OptIn(UnstableApi::class)
 internal object CastSdk {

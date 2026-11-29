@@ -1247,7 +1247,8 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
             synchronized(viewModel.chatMessages) {
                 viewModel.chatMessages.indexOf(chatMessage).takeIf { it != -1 }
             }?.let {
-                (binding.recyclerView.layoutManager?.findViewByPosition(it) as? TextView)?.let {
+                // A translation can finish after the view is gone.
+                (_binding?.recyclerView?.layoutManager?.findViewByPosition(it) as? TextView)?.let {
                     adapter.updateTranslation(chatMessage, it, previousTranslation)
                 } ?: adapter.notifyItemChanged(it)
             }
