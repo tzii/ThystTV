@@ -130,9 +130,10 @@ Three PRs, each reviewable and green on its own.
    and settings attachments. `PlaybackService` and `Media3Fragment` already treat
    the bridge as nullable. The settings screen hides `player_cast` and
    `player_cast_keep_on_exit` when the factory says Cast is unsupported.
-3. Add an `AppUpdater` interface over `UpdateManager` for `MainViewModel`,
-   `SettingsViewModel` and `UpdateDialogController`, with an `isAvailable` flag
-   that hides the updater rows and skips the startup check.
+3. Gate the updater with a `SELF_UPDATER` BuildConfig flag (read through
+   `BuildFeatures.selfUpdater`). It hides the updater rows, the changelog's
+   updater and latest-release cards, and skips the startup check. (Done this
+   way instead of an `AppUpdater` interface; see Decisions.)
 4. Turn off `dependenciesInfo` (APK and bundle) and `vcsInfo`. This is the only
    change in full's output; check it with `apkanalyzer`.
 5. Run the checks. Run player QA on the debug build before merging, because
@@ -214,6 +215,23 @@ Human QA completed:
   so the app gets two versions. Gemini 4 Neon's research was checked against
   the repo (non-free dependency list, `upstream/fdroid`, missing
   `dependenciesInfo`/`vcsInfo`). Waiting for approval to start PR 1.
+- 2026-11-29: Approved. PR 1 (`refactor/foss-seams`) implemented:
+  - `ChatTranslation`/`MlKitChatTranslation` and `CastSdk` (plus the `CastSupport` interfaces)
+  - `BuildFeatures` with `SELF_UPDATER`, and `dependenciesInfo`/`vcsInfo` off
+  - The updater stays in main behind the flag: its code is AOSP-only, and PR 2 drops the permission and receiver from foss.
+
+  Checks:
+  - `assembleDebug`, `test` (1,654 passed), `lintDebug` (0 errors) and `assembleRelease` passed.
+  - The release APK's badging and permissions are identical to the published 1.7.1 APK. Its entries differ only by the removed `version-control-info.textproto`.
+  - The debug APK has no dependency-info signing block (`0x504b4453`).
+
+  Emulator smoke test (fold AVD, API 36, full debug build):
+  - live playback and a stream switch with Cast on
+  - Cast button and route chooser (no receiver available)
+  - minimize/restore, swipe-close (session `NONE`) and reopen
+  - Cast rows in Player settings and updater rows in settings search
+
+  Translation can't be tested on x86_64: it is hidden there before and after.
 
 ## Decisions
 
@@ -238,6 +256,16 @@ Human QA completed:
   FOSS replacements.
   Reason: smallest change. Replacements (for example a LibreTranslate server
   option) can come later as their own features.
+
+- Decision: gate the in-app updater with a build flag instead of moving it
+  behind an interface.
+  Reason: the updater uses only AOSP `PackageInstaller` and our own code, so
+  nothing non-free has to leave the build. F-Droid's concern is a live
+  self-installer. Foss hides every entry point and, in PR 2, drops
+  `REQUEST_INSTALL_PACKAGES` and the install receiver. An interface would
+  have had to cover about a dozen `UpdateManager` calls for no gain.
+  Alternatives considered: an `AppUpdater` interface with full-only
+  implementations (the original step 3).
 
 ## Final PR summary draft
 
