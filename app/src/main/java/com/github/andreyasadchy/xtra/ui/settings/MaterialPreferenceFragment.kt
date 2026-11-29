@@ -9,6 +9,7 @@ import androidx.preference.ListPreference
 import androidx.preference.MultiSelectListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import com.github.andreyasadchy.xtra.util.BuildFeatures
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.prefs
 
@@ -22,6 +23,11 @@ abstract class MaterialPreferenceFragment : PreferenceFragmentCompat() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         view.settingsMotionGroup()
+    }
+
+    /** Hides rows for features this build or device lacks; see [BuildFeatures.hiddenPreferenceKeys]. */
+    protected fun hideUnavailablePreferences() {
+        BuildFeatures.hiddenPreferenceKeys().forEach { findPreference<Preference>(it)?.isVisible = false }
     }
 
     override fun onDisplayPreferenceDialog(preference: Preference) {

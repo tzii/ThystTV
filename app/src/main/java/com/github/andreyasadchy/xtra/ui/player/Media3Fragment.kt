@@ -85,7 +85,7 @@ class Media3Fragment : PlayerFragment() {
     private var pendingSourceStart: (() -> Unit)? = null
     /** A PiP Audio only tap waiting for this screen's start to be accepted and its qualities loaded. */
     private var audioOnlyPending = false
-    private var castUi: PlayerCastUi? = null
+    private var castUi: CastButton? = null
     private var castUiRequest = 0
     private val updateProgressAction = Runnable { if (view != null) updateProgress() }
 
@@ -844,7 +844,7 @@ class Media3Fragment : PlayerFragment() {
             val response = runCatching { result.get() }.getOrNull()
             val visible = videoType != OFFLINE_VIDEO && response?.resultCode == SessionResult.RESULT_SUCCESS &&
                 response.extras.getBoolean(PlaybackService.RESULT)
-            if (visible && castUi == null) castUi = PlayerCastUi(binding.playerControls.castButtonStub)
+            if (visible && castUi == null) castUi = CastSdk.createButton(binding.playerControls.castButtonStub)
             castUi?.setVisible(visible)
         }, ContextCompat.getMainExecutor(requireContext()))
     }

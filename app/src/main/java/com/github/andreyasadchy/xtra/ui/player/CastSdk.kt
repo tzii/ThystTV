@@ -1,0 +1,45 @@
+package com.github.andreyasadchy.xtra.ui.player
+
+import android.content.Context
+import android.view.ViewStub
+import androidx.annotation.OptIn
+import androidx.media3.cast.CastPlayer
+import androidx.media3.cast.RemoteCastPlayer
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.preference.PreferenceScreen
+import com.github.andreyasadchy.xtra.ui.settings.CastSessionPreference
+import com.google.android.gms.cast.framework.CastContext
+
+/**
+ * Every Google Cast SDK entry point the shared player and settings code uses. Builds without
+ * Cast provide a version of this object with [AVAILABLE] false whose methods are never reached.
+ */
+@OptIn(UnstableApi::class)
+internal object CastSdk {
+    const val AVAILABLE = true
+
+    fun endCurrentSession() {
+        // This accessor does not initialize Cast for default-off playback.
+        @Suppress("DEPRECATION")
+        CastContext.getSharedInstance()?.sessionManager?.endCurrentSession(true)
+    }
+
+    fun createPlayer(context: Context, local: ExoPlayer, transfer: CastTransfer): Player =
+        CastPlayer.Builder(context).setLocalPlayer(local)
+            .setRemotePlayer(RemoteCastPlayer.Builder(context)
+                .setMediaItemConverter(CastReceiverMediaItemConverter())
+                .setSeekBackIncrementMs(local.seekBackIncrement)
+                .setSeekForwardIncrementMs(local.seekForwardIncrement).build())
+            .setTransferCallback { source, target -> transfer.transferState(source, target) }.build()
+
+    fun receiverLoader(): ReceiverLoader = CastReceiverLoad(client = {
+        @Suppress("DEPRECATION")
+        CastContext.getSharedInstance()?.sessionManager?.currentCastSession?.remoteMediaClient
+    })::start
+
+    fun createButton(stub: ViewStub): CastButton = PlayerCastUi(stub)
+
+    fun attachStopPreference(screen: PreferenceScreen): CastSessionControl = CastSessionPreference.attach(screen)
+}

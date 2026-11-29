@@ -62,6 +62,7 @@ import com.github.andreyasadchy.xtra.player.lowlatency.OkHttpDataSource
 import com.github.andreyasadchy.xtra.repository.OfflineRepository
 import com.github.andreyasadchy.xtra.repository.PlayerRepository
 import com.github.andreyasadchy.xtra.ui.main.MainActivity
+import com.github.andreyasadchy.xtra.util.BuildFeatures
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.prefs
 import com.google.common.util.concurrent.Futures
@@ -140,10 +141,13 @@ class PlaybackService : MediaSessionService() {
     private var savePositionTimer: Timer? = null
     private var sourceRequest: String? = null
 
+    /** A Cast setting restored from another build must not switch Cast on in one without it. */
+    private fun castEnabled() = BuildFeatures.cast && prefs().getBoolean(C.PLAYER_CAST, false)
+
     override fun onCreate() {
         super.onCreate()
         val sourceFactory = ConfiguredMediaSourceFactory(DefaultMediaSourceFactory(this))
-        val bridge = PlayerCastBridge(this, enabled = prefs().getBoolean(C.PLAYER_CAST, false),
+        val bridge = PlayerCastBridge(this, enabled = castEnabled(),
             sourceFactoryChanged = sourceFactory::configure, createLocal = {
             ExoPlayer.Builder(this).apply {
                 setMediaSourceFactory(sourceFactory)
@@ -266,7 +270,7 @@ class PlaybackService : MediaSessionService() {
                 object : PlaybackSessionCallback() {
                     override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
                         if (customCommand.customAction in SOURCE_START_COMMANDS) {
-                            bridge.configure(prefs().getBoolean(C.PLAYER_CAST, false))
+                            bridge.configure(castEnabled())
                             val item = MediaItem.Builder().setUri(customCommand.customExtras.getString(URI)).build()
                             if (player.deviceInfo.playbackType == androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE &&
                                 // VoDs stay local. Live items gain their live configuration in

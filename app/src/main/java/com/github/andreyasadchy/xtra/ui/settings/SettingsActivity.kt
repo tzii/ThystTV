@@ -78,8 +78,11 @@ import com.github.andreyasadchy.xtra.ui.common.IntegrityDialog
 import com.github.andreyasadchy.xtra.ui.common.SpoilerShield
 import com.github.andreyasadchy.xtra.ui.common.UpdateAvailableDialog
 import com.github.andreyasadchy.xtra.ui.common.UpdateDialogController
+import com.github.andreyasadchy.xtra.ui.player.CastSdk
+import com.github.andreyasadchy.xtra.ui.player.CastSessionControl
 import com.github.andreyasadchy.xtra.ui.player.PlayerGestureGuideContext
 import com.github.andreyasadchy.xtra.ui.player.PlayerGestureGuideDialog
+import com.github.andreyasadchy.xtra.util.BuildFeatures
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.UpdateUtils
@@ -90,10 +93,6 @@ import com.github.andreyasadchy.xtra.util.tokenPrefs
 import com.github.andreyasadchy.xtra.util.update.UpdateHost
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.appbar.AppBarLayout
-import com.google.mlkit.common.model.DownloadConditions
-import com.google.mlkit.common.model.RemoteModelManager
-import com.google.mlkit.nl.translate.TranslateLanguage
-import com.google.mlkit.nl.translate.TranslateRemoteModel
 import dagger.hilt.android.AndroidEntryPoint
 import io.noties.markwon.Markwon
 import io.noties.markwon.linkify.LinkifyPlugin
@@ -369,7 +368,7 @@ class SettingsActivity : AppCompatActivity() {
         private val viewModel: SettingsViewModel by activityViewModels()
         private var selectedSection: String? = null
         private var sectionDecoration: SelectedSectionDecoration? = null
-        private var castSessionPreference: CastSessionPreference? = null
+        private var castSessionPreference: CastSessionControl? = null
         private var backupResultLauncher: ActivityResultLauncher<Intent>? = null
         private var restoreResultLauncher: ActivityResultLauncher<Intent>? = null
 
@@ -441,6 +440,7 @@ class SettingsActivity : AppCompatActivity() {
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.root_preferences, rootKey)
+            hideUnavailablePreferences()
             findPreference<SwitchPreferenceCompat>("live_notifications_enabled")?.setOnPreferenceChangeListener { _, newValue ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     ActivityCompat.checkSelfPermission(requireActivity(), Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -601,17 +601,19 @@ class SettingsActivity : AppCompatActivity() {
                             ?.takeIf { UpdateUtils.isVersionNewer(it.tagName, BuildConfig.VERSION_NAME) }
                             ?.toUpdateInfo()
                         findPreference<Preference>("new_version_available")?.apply {
-                            isVisible = updateInfo != null
+                            isVisible = updateInfo != null && BuildFeatures.selfUpdater
                             summary = updateInfo?.versionName
                         }
                     }
                 }
             }
-            castSessionPreference = CastSessionPreference.attach(preferenceScreen)
-            viewModel.loadLatestRelease(
-                requireContext().prefs().getString(C.NETWORK_LIBRARY, "OkHttp"),
-                UpdateUtils.resolveReleaseApiUrl(requireContext().prefs().getString(C.UPDATE_URL, null))
-            )
+            castSessionPreference = if (BuildFeatures.cast) CastSdk.attachStopPreference(preferenceScreen) else null
+            if (BuildFeatures.selfUpdater) {
+                viewModel.loadLatestRelease(
+                    requireContext().prefs().getString(C.NETWORK_LIBRARY, "OkHttp"),
+                    UpdateUtils.resolveReleaseApiUrl(requireContext().prefs().getString(C.UPDATE_URL, null))
+                )
+            }
         }
 
         override fun onDestroyView() {
@@ -1127,42 +1129,33 @@ class SettingsActivity : AppCompatActivity() {
                     true
                 }
             }
-            if (Build.SUPPORTED_64_BIT_ABIS.firstOrNull() == "arm64-v8a") {
-                val languages = TranslateLanguage.getAllLanguages()
+            val translation = BuildFeatures.chatTranslation
+            if (translation != null) {
+                val languages = translation.languages()
                 val names = languages.map { Locale.forLanguageTag(it).displayLanguage }.toTypedArray()
                 findPreference<Preference>("downloaded_languages")?.setOnPreferenceClickListener {
-                    val modelManager = RemoteModelManager.getInstance()
-                    modelManager.getDownloadedModels(TranslateRemoteModel::class.java)
-                        .addOnSuccessListener { models ->
-                            val downloaded = models.map { it.language }
-                            val checked = languages.map { downloaded.contains(it) }.toBooleanArray()
-                            val selectedItems = downloaded.toMutableList()
-                            requireActivity().getAlertDialogBuilder()
-                                .setMultiChoiceItems(names, checked) { _, which, isChecked ->
-                                    languages.getOrNull(which)?.let { language ->
-                                        if (isChecked) {
-                                            if (!selectedItems.contains(language)) {
-                                                selectedItems.add(language)
-                                            }
-                                        } else {
-                                            selectedItems.remove(language)
+                    translation.downloadedModels { downloaded ->
+                        val checked = languages.map { downloaded.contains(it) }.toBooleanArray()
+                        val selectedItems = downloaded.toMutableList()
+                        requireActivity().getAlertDialogBuilder()
+                            .setMultiChoiceItems(names, checked) { _, which, isChecked ->
+                                languages.getOrNull(which)?.let { language ->
+                                    if (isChecked) {
+                                        if (!selectedItems.contains(language)) {
+                                            selectedItems.add(language)
                                         }
+                                    } else {
+                                        selectedItems.remove(language)
                                     }
                                 }
-                                .setPositiveButton(android.R.string.ok) { _, _ ->
-                                    downloaded.filter { !selectedItems.contains(it) }.forEach {
-                                        modelManager.deleteDownloadedModel(TranslateRemoteModel.Builder(it).build())
-                                    }
-                                    selectedItems.filter { !downloaded.contains(it) }.forEach {
-                                        modelManager.download(
-                                            TranslateRemoteModel.Builder(it).build(),
-                                            DownloadConditions.Builder().build()
-                                        )
-                                    }
-                                }
-                                .setNegativeButton(getString(android.R.string.cancel), null)
-                                .show()
-                        }
+                            }
+                            .setPositiveButton(android.R.string.ok) { _, _ ->
+                                downloaded.filter { !selectedItems.contains(it) }.forEach(translation::deleteModel)
+                                selectedItems.filter { !downloaded.contains(it) }.forEach(translation::downloadModel)
+                            }
+                            .setNegativeButton(getString(android.R.string.cancel), null)
+                            .show()
+                    }
                     true
                 }
                 findPreference<ListPreference>("chat_translate_target")?.apply {
@@ -1209,6 +1202,7 @@ class SettingsActivity : AppCompatActivity() {
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.player_preferences, rootKey)
+            hideUnavailablePreferences()
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !requireActivity().packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
                 findPreference<SwitchPreferenceCompat>(C.PLAYER_PICTURE_IN_PICTURE)?.isVisible = false
                 findPreference<SwitchPreferenceCompat>(C.PLAYER_PIP_CHAT)?.isVisible = false
@@ -1643,8 +1637,14 @@ class SettingsActivity : AppCompatActivity() {
             ViewCompat.setAccessibilityHeading(binding.updaterTitle, true)
             ViewCompat.setAccessibilityHeading(binding.latestReleaseTitle, true)
             ViewCompat.setAccessibilityHeading(binding.changelogTitle, true)
-            showCheckingRelease()
             renderMarkdown(binding.bundledChangelog, bundledChangelog())
+            if (!BuildFeatures.selfUpdater) {
+                // Builds that update through their store show the bundled notes only.
+                binding.updaterCard.isVisible = false
+                binding.latestReleaseCard.isVisible = false
+                return
+            }
+            showCheckingRelease()
 
             binding.checkUpdatesButton.setOnClickListener {
                 showCheckingRelease()

@@ -49,6 +49,8 @@ android {
         targetSdk = 36
         versionCode = 20
         versionName = "1.7.1"
+        // The in-app APK updater. F-Droid builds update through F-Droid instead.
+        buildConfigField("boolean", "SELF_UPDATER", "true")
     }
 
     buildTypes {
@@ -61,10 +63,18 @@ android {
             isShrinkResources = true
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // META-INF/version-control-info.textproto changes with every commit and isn't needed.
+            vcsInfo.include = false
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
+    }
+    // Google's encrypted dependency report in the signing block: app stores flag it and
+    // nothing reads it for apps distributed outside Play.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
     buildFeatures {
         buildConfig = true
