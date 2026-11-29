@@ -1,0 +1,40 @@
+AntiFeatures:
+  NonFreeNet:
+    en-US: Twitch is a non-free network service. Emotes load from BetterTTV, FrankerFaceZ and
+      7TV.
+  Tracking:
+    en-US: The optional stream proxy (off by default) is prefilled with a TTV.lol URL, which sends
+      your IP address and Twitch channel requests to that service.
+Categories:
+  - Internet
+  - Multimedia
+License: AGPL-3.0-only
+AuthorName: tzii
+WebSite: https://tzii.github.io/ThystTV/
+SourceCode: https://github.com/tzii/ThystTV
+IssueTracker: https://github.com/tzii/ThystTV/issues
+Changelog: https://github.com/tzii/ThystTV/releases
+
+AutoName: ThystTV
+
+RepoType: git
+Repo: https://github.com/tzii/ThystTV.git
+
+Builds:
+  - versionName: X.Y.Z
+    versionCode: 21
+    commit: vX.Y.Z
+    subdir: app
+    sudo:
+      - echo "deb https://deb.debian.org/debian trixie main" > /etc/apt/sources.list.d/trixie.list
+      - apt-get update
+      - apt-get install -y -t trixie openjdk-21-jdk-headless
+      - update-alternatives --auto java
+    gradle:
+      - foss
+    prebuild: sed -i -e '/"fullImplementation"/d' build.gradle.kts
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v\d+\.\d+\.\d+$
+CurrentVersion: X.Y.Z
+CurrentVersionCode: 21
