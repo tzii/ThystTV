@@ -21,6 +21,26 @@ The release workflow (`.github/workflows/release.yml`) has two modes:
 Users verify builds via [`APK_VERIFICATION.md`](APK_VERIFICATION.md). The in-app updater
 checks GitHub Releases (opt-in).
 
+## Obtainium
+
+[Obtainium](https://github.com/ImranR98/Obtainium) installs and updates apps straight from
+GitHub Releases, so it needs nothing from us beyond the releases themselves. The README badge
+links through Obtainium's redirect page (`apps.obtainium.imranr.dev/redirect`), which opens
+the app with ThystTV prefilled, or offers Obtainium when it isn't installed. That page carries
+Obtainium's own analytics and ad script.
+
+What the badge relies on:
+
+- **Debug test releases (`debug-*` tags) must be published as pre-releases.** Obtainium skips
+  pre-releases by default. A debug release published as a normal release would become
+  GitHub's "latest". Obtainium would then offer its `com.tzii.thysttv.debug` APK, which
+  doesn't match the installed app and fails to install for every Obtainium user. The in-app
+  updater isn't affected: it reads a `debug-*` tag as version 0, never newer.
+- **One APK per stable release.** With several APKs, Obtainium asks the user to pick one, and
+  the in-app updater takes the first `.apk` asset. If a release ever ships more than one APK
+  (an ABI split or a FOSS build), add an `apkFilterRegEx` to the badge's app JSON and make
+  the updater choose by name.
+
 ## IzzyOnDroid
 
 [IzzyOnDroid](https://izzyondroid.org/) distributes **developer-signed APKs** picked up
@@ -108,3 +128,4 @@ Droid-ify and Neo Store). Worth a line in the README install section once live.
   the tag.
 - Keep `docs/APK_VERIFICATION.md` checksum table updated per release.
 - Never change the release signing key silently (see APK_VERIFICATION).
+- Publish every `debug-*` test release as a pre-release (see Obtainium above).
