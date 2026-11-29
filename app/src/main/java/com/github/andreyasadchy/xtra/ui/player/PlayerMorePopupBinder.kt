@@ -1,7 +1,6 @@
 package com.github.andreyasadchy.xtra.ui.player
 
 import android.content.res.ColorStateList
-import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -11,6 +10,7 @@ import androidx.media3.common.Tracks
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.databinding.LayoutPlayerMorePopupBinding
 import com.github.andreyasadchy.xtra.databinding.PlayerSettingsBinding
+import com.github.andreyasadchy.xtra.util.BuildFeatures
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.getAlertDialogBuilder
@@ -131,7 +131,7 @@ internal class PlayerMorePopupBinder(
                 menuVolume.visibility = View.VISIBLE
                 menuVolume.setOnClickListener { fragment.showVolumeOverlay() }
             }
-            if (prefs.getBoolean(C.CHAT_TRANSLATE, false) && Build.SUPPORTED_64_BIT_ABIS.firstOrNull() == "arm64-v8a") {
+            if (prefs.getBoolean(C.CHAT_TRANSLATE, false) && BuildFeatures.chatTranslation != null) {
                 fragment.getTranslateAllMessages()?.let { translateAll ->
                     menuTranslateAll.visibility = View.VISIBLE
                     if (translateAll) {

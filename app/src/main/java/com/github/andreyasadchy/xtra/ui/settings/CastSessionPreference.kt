@@ -3,6 +3,7 @@ package com.github.andreyasadchy.xtra.ui.settings
 import androidx.preference.Preference
 import androidx.preference.PreferenceScreen
 import com.github.andreyasadchy.xtra.R
+import com.github.andreyasadchy.xtra.ui.player.CastSessionControl
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManager
@@ -15,7 +16,7 @@ internal class CastSessionPreference(
         @Suppress("DEPRECATION")
         CastContext.getSharedInstance()?.sessionManager
     },
-) {
+) : CastSessionControl {
     companion object {
         /** Runtime action, omitted from XML so the static settings search never indexes it. */
         fun attach(screen: PreferenceScreen): CastSessionPreference {
@@ -56,14 +57,14 @@ internal class CastSessionPreference(
         }
     }
 
-    fun start() {
+    override fun start() {
         stop()
         manager = try { existingManager() } catch (_: RuntimeException) { null }
         manager?.addSessionManagerListener(listener, CastSession::class.java)
         refresh()
     }
 
-    fun stop() {
+    override fun stop() {
         manager?.removeSessionManagerListener(listener, CastSession::class.java)
         manager = null
         preference.isVisible = false

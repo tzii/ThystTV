@@ -86,6 +86,7 @@ import com.github.andreyasadchy.xtra.ui.player.PlayerFragment
 import com.github.andreyasadchy.xtra.ui.player.PlaybackSessionOwner
 import com.github.andreyasadchy.xtra.ui.team.TeamFragmentDirections
 import com.github.andreyasadchy.xtra.ui.top.TopStreamsFragmentDirections
+import com.github.andreyasadchy.xtra.util.BuildFeatures
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.UpdateUtils
@@ -292,7 +293,7 @@ class MainActivity : AppCompatActivity() {
                                         this@MainActivity
                                     )
                                 }
-                                if (!TwitchApiHelper.checkedUpdates &&
+                                if (!TwitchApiHelper.checkedUpdates && BuildFeatures.selfUpdater &&
                                     prefs.getBoolean(C.UPDATE_CHECK_ENABLED, false) &&
                                     (prefs.getString(C.UPDATE_CHECK_FREQUENCY, "7")?.toIntOrNull() ?: 7) * 86400000 + tokenPrefs().getLong(C.UPDATE_LAST_CHECKED, 0) < System.currentTimeMillis()
                                 ) {

@@ -4,6 +4,7 @@ import android.app.Application
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.SettingsNavGraphDirections
 import com.github.andreyasadchy.xtra.model.ui.SettingsSearchItem
+import com.github.andreyasadchy.xtra.util.BuildFeatures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -43,6 +44,17 @@ class SettingsSearchTest {
             assertEquals(context.getString(R.string.player_settings), item!!.location)
             assertEquals(context.getString(R.string.live), item.section.toString())
         }
+    }
+
+    @Test fun `search leaves out rows for features the build lacks`() {
+        val hidden = BuildFeatures.hiddenPreferenceKeys(translation = false, cast = false, selfUpdater = false)
+        val withFeatures = settingsSearchItems(context, settingsSearchScreens(context), emptySet()).map { it.key }
+        val without = settingsSearchItems(context, settingsSearchScreens(context), hidden).map { it.key }
+        for (key in hidden) {
+            assertTrue("$key is not a settings row", key in withFeatures)
+            assertFalse("$key is still searchable", key in without)
+        }
+        assertEquals(withFeatures.size - hidden.size, without.size)
     }
 
     @Test fun `the screen name alone does not match, so a screen search stays short`() {

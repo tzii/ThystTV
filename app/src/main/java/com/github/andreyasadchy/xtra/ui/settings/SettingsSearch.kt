@@ -11,6 +11,7 @@ import androidx.preference.SwitchPreferenceCompat
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.SettingsNavGraphDirections
 import com.github.andreyasadchy.xtra.model.ui.SettingsSearchItem
+import com.github.andreyasadchy.xtra.util.BuildFeatures
 
 /** A settings screen that search looks through, and the title its results show. */
 internal class SettingsSearchScreen(
@@ -34,18 +35,23 @@ internal fun settingsSearchScreens(context: Context): List<SettingsSearchScreen>
     SettingsSearchScreen(R.xml.spoiler_preferences, SettingsNavGraphDirections.actionGlobalSpoilerSettingsFragment(), context.getString(R.string.spoiler_settings)),
     SettingsSearchScreen(R.xml.theme_preferences, SettingsNavGraphDirections.actionGlobalThemeSettingsFragment(), context.getString(R.string.theme)),
     SettingsSearchScreen(R.xml.ui_preferences, SettingsNavGraphDirections.actionGlobalUiSettingsFragment(), context.getString(R.string.ui_settings)),
-    SettingsSearchScreen(R.xml.update_preferences, SettingsNavGraphDirections.actionGlobalUpdateSettingsFragment(), context.getString(R.string.update_settings)),
-)
+    SettingsSearchScreen(R.xml.update_preferences, SettingsNavGraphDirections.actionGlobalUpdateSettingsFragment(), context.getString(R.string.update_settings))
+        .takeIf { BuildFeatures.selfUpdater },
+).filterNotNull()
 
 /** One result per setting on [screens], each knowing its screen and the section it sits in. */
 // The existing search inflater used this AndroidX internal API under the same suppression
 // in SettingsSearchFragment. Keep it scoped to the extracted inflater.
 @SuppressLint("RestrictedApi")
-internal fun settingsSearchItems(context: Context, screens: List<SettingsSearchScreen>): List<SettingsSearchItem> {
+internal fun settingsSearchItems(
+    context: Context,
+    screens: List<SettingsSearchScreen>,
+    hiddenKeys: Set<String> = BuildFeatures.hiddenPreferenceKeys(),
+): List<SettingsSearchItem> {
     val preferenceManager = PreferenceManager(context)
     return screens.flatMap { screen ->
         preferenceManager.inflateFromResource(context, screen.xml, null).leafPreferences().mapNotNull {
-            if (it is PreferenceCategory) return@mapNotNull null
+            if (it is PreferenceCategory || it.key in hiddenKeys) return@mapNotNull null
             SettingsSearchItem(
                 navDirections = screen.directions,
                 location = screen.title,

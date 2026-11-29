@@ -17,6 +17,7 @@
 
         <!-- Updater: what is installed and how updates are checked. -->
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/updaterCard"
             style="?attr/materialCardViewFilledStyle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

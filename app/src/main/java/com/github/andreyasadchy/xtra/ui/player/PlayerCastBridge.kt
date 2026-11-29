@@ -6,8 +6,6 @@ import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import androidx.annotation.OptIn
-import androidx.media3.cast.CastPlayer
-import androidx.media3.cast.RemoteCastPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.ForwardingPlayer
@@ -16,7 +14,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import com.github.andreyasadchy.xtra.R
-import com.google.android.gms.cast.framework.CastContext
 import com.google.common.util.concurrent.ListenableFuture
 
 @OptIn(UnstableApi::class)
@@ -25,28 +22,16 @@ internal class PlayerCastBridge(
     enabled: Boolean,
     private val createLocal: () -> ExoPlayer,
     private val sourceFactoryChanged: (MediaSource.Factory?) -> Unit = {},
-    private val endCurrentSession: () -> Unit = {
-        // This accessor does not initialize Cast for default-off playback.
-        @Suppress("DEPRECATION")
-        CastContext.getSharedInstance()?.sessionManager?.endCurrentSession(true)
-    },
-    private val createCast: (ExoPlayer, CastPlayer.TransferCallback) -> Player = { local, transfer ->
-        CastPlayer.Builder(context).setLocalPlayer(local)
-            .setRemotePlayer(RemoteCastPlayer.Builder(context)
-                .setMediaItemConverter(CastReceiverMediaItemConverter())
-                .setSeekBackIncrementMs(local.seekBackIncrement)
-                .setSeekForwardIncrementMs(local.seekForwardIncrement).build())
-            .setTransferCallback(transfer).build()
+    private val endCurrentSession: () -> Unit = CastSdk::endCurrentSession,
+    private val createCast: (ExoPlayer, CastTransfer) -> Player = { local, transfer ->
+        CastSdk.createPlayer(context, local, transfer)
     },
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private var closed = false
     private var generation = 0
     private var configured = enabled
-    private val receiverLoad = CastReceiverLoad(client = {
-        @Suppress("DEPRECATION")
-        CastContext.getSharedInstance()?.sessionManager?.currentCastSession?.remoteMediaClient
-    })
+    private val receiverLoad = CastSdk.receiverLoader()
     private var local = createLocal()
     var handoff = newHandoff()
         private set
@@ -89,7 +74,7 @@ internal class PlayerCastBridge(
     private fun buildPlayer(enabled: Boolean): Player = if (enabled) try {
         val routeGeneration = generation
         val routeHandoff = handoff
-        createCast(local, CastPlayer.TransferCallback { source, target ->
+        createCast(local, CastTransfer { source, target ->
             if (!closed && generation == routeGeneration) routeHandoff.transfer(source, target) {
                 returnToLocal(routeGeneration, R.string.cast_local_only)
             }
@@ -103,7 +88,7 @@ internal class PlayerCastBridge(
         val handoffGeneration = generation
         return CastPlaybackHandoff(local, sourceFactoryChanged,
             receiverUnavailable = { returnToLocal(handoffGeneration, R.string.cast_receiver_unavailable) },
-            loadReceiver = receiverLoad::start,
+            loadReceiver = receiverLoad,
             main = { handler.post(it) })
     }
 

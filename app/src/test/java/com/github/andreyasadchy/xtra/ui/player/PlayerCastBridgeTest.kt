@@ -4,7 +4,6 @@ import android.app.Application
 import android.view.SurfaceView
 import android.os.Looper
 import android.net.Uri
-import androidx.media3.cast.CastPlayer
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.ForwardingSimpleBasePlayer
@@ -169,7 +168,7 @@ class PlayerCastBridgeTest {
     }
 
     @Test fun `retired Cast transfer callbacks cannot revive an old source`() {
-        lateinit var retired: CastPlayer.TransferCallback
+        lateinit var retired: CastTransfer
         val bridge = PlayerCastBridge(context, true, { ExoPlayer.Builder(context).build() },
             endCurrentSession = {}, createCast = { local, callback ->
                 retired = callback
@@ -186,7 +185,7 @@ class PlayerCastBridgeTest {
 
     @Test fun `explicit close invalidates a rejected local source before delayed return`() {
         for (uri in listOf("file:///storage/video.mp4", "http://127.0.0.1/live")) {
-            lateinit var callback: CastPlayer.TransferCallback
+            lateinit var callback: CastTransfer
             lateinit var local: ExoPlayer
             val bridge = PlayerCastBridge(context, true,
                 createLocal = { ExoPlayer.Builder(context).build().also { local = it } },
@@ -212,7 +211,7 @@ class PlayerCastBridgeTest {
     }
 
     @Test fun `explicit disconnect clears owned source before synchronous receiver return`() {
-        lateinit var callback: CastPlayer.TransferCallback
+        lateinit var callback: CastTransfer
         lateinit var local: ExoPlayer
         val remote = mock<Player>()
         val item = MediaItem.fromUri("https://example.com/video.m3u8")

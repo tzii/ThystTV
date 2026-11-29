@@ -10,7 +10,7 @@ import androidx.mediarouter.app.MediaRouteDialogFactory
 import com.google.android.gms.cast.framework.CastButtonFactory
 
 /** The player owns any route dialog it opens, including during close/replacement. */
-internal class PlayerCastUi(stub: ViewStub) {
+internal class PlayerCastUi(stub: ViewStub) : CastButton {
     private val button = stub.inflate() as MediaRouteButton
     private var dialog: DialogFragment? = null
     private var available = true
@@ -31,10 +31,10 @@ internal class PlayerCastUi(stub: ViewStub) {
         }
     }
 
-    fun dismissDialog() { dialog?.dismissAllowingStateLoss(); dialog = null }
-    fun setVisible(visible: Boolean) {
+    override fun dismissDialog() { dialog?.dismissAllowingStateLoss(); dialog = null }
+    override fun setVisible(visible: Boolean) {
         if (!visible) dismissDialog()
         button.visibility = if (visible && available) View.VISIBLE else View.GONE
     }
-    fun dispose() { dismissDialog(); button.visibility = View.GONE }
+    override fun dispose() { dismissDialog(); button.visibility = View.GONE }
 }
