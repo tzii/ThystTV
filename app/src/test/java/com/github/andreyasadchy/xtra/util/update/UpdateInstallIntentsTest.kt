@@ -9,8 +9,10 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import com.github.andreyasadchy.xtra.util.BuildFeatures
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,8 +33,15 @@ class UpdateInstallIntentsTest {
     private val key = InstallCallbackKey(17, "test-attempt-token")
 
     @Test fun `callback receiver is private in the actual app manifest`() {
-        val info = context.packageManager.getReceiverInfo(ComponentName(context, UpdateInstallReceiver::class.java), 0)
-        assertFalse(info.exported)
+        val component = ComponentName(context, UpdateInstallReceiver::class.java)
+        if (BuildFeatures.selfUpdater) {
+            assertFalse(context.packageManager.getReceiverInfo(component, 0).exported)
+        } else {
+            // A build without the updater (F-Droid) declares no receiver at all.
+            assertThrows(PackageManager.NameNotFoundException::class.java) {
+                context.packageManager.getReceiverInfo(component, 0)
+            }
+        }
     }
 
     @Test fun `callback is explicit unique per attempt and mutable where required`() {

@@ -259,6 +259,28 @@ Human QA completed:
     stays in the PR's human QA.
   - GLM nits on layering, and a no-argument `hideUnavailablePreferences`.
 
+- 2026-11-29: PR 2 (`build/full-foss-flavors`, stacked on #141) implemented
+  as planned: flavors, `fullImplementation` Google libraries, `src/full` /
+  `src/foss` sources, the full-only manifest, `proguard-full.pro`, the
+  baseline profile module on full, CI/Debug Build/release workflow paths, and
+  the flavor task names in the docs. `scripts/check-foss-build.sh` is the foss
+  guard; it checks the runtime classpath report, dex, native libraries and
+  manifest. Its first version passed the full APK because `grep -q` under
+  `pipefail` made a match look like a miss. It now counts matches, and fails
+  on full's classpath and full's APK as it should.
+
+  Checks:
+  - `assembleFullDebug assembleFossDebug`: full 60 MB, foss 31 MB (debug).
+  - `testFullDebugUnitTest`: 1,654 passed.
+  - `testFossDebugUnitTest`: 1,637 passed, after making the receiver-manifest test check that foss declares none.
+  - `lintFullDebug`: 0 errors, 340 warnings (as 1.7.1), none in new files.
+  - `assembleFullRelease`: 34.5 MB. Manifest and badging match 1.7.1 apart from element order, and the entries match.
+  - `assembleFossRelease`: 15.3 MB; the guard passes.
+  - Contract tests (81), `check-updater-contracts.py`.
+
+  A JDK 21 update (21.0.13.102 to .103) mid-run killed one test daemon; the
+  rerun passed.
+
 ## Decisions
 
 - Decision: two flavors (`full`, `foss`) on one branch.

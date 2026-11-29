@@ -19,13 +19,16 @@ if grep -En "$banned" "$deps" >&2; then
 fi
 echo "PASS foss runtime classpath has no Google library"
 
-if unzip -p "$apk" 'classes*.dex' | grep -aqE 'Lcom/google/(android/gms|mlkit|firebase|android/datatransport)/'; then
+# Count rather than grep -q: an early grep exit kills unzip, and pipefail would read that as no match.
+classes="$(unzip -p "$apk" 'classes*.dex' | grep -acE 'Lcom/google/(android/gms|mlkit|firebase|android/datatransport)/' || true)"
+if [[ "$classes" != "0" ]]; then
   echo "$apk has Google library classes" >&2
   exit 1
 fi
 echo "PASS foss APK has no Google library classes"
 
-if unzip -l "$apk" | grep -qE 'lib/[^/]+/lib(translate_jni|language_id_l2c_jni)\.so'; then
+natives="$(unzip -l "$apk" | grep -cE 'lib/[^/]+/lib(translate_jni|language_id_l2c_jni)\.so' || true)"
+if [[ "$natives" != "0" ]]; then
   echo "$apk has ML Kit native libraries" >&2
   exit 1
 fi
