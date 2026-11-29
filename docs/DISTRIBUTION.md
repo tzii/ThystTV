@@ -11,10 +11,10 @@ The app builds in two versions (Gradle product flavors). Both use the package na
 
 | | `full` | `foss` |
 |---|---|---|
-| Features | Everything, including chat translation (ML Kit), Google Cast, Cronet from Google Play services and the in-app updater | Everything else. No translation, no Cast button, no updater. Networking uses Android's built-in HTTP engine where the device has one, otherwise OkHttp, instead of Google's Cronet |
+| Features | Everything, including chat translation (ML Kit), Google Cast, Cronet from Google Play services and the in-app updater | Everything else. No translation, no Cast button, no updater. Both versions use OkHttp by default; the Cronet choice in the debug network setting needs Google Play services, so foss offers only OkHttp and, on devices that have it, Android's HttpEngine |
 | Google libraries | Yes | None. CI fails if one reaches it (`scripts/check-foss-build.sh`) |
 | Built and signed by | Our release workflow, with the official ThystTV key | F-Droid, with F-Droid's key |
-| Release APK size | ~34.5 MB (1.7.1 is 34.7 MB) | ~15.3 MB |
+| Release APK size | ~34.5 MB (1.7.1 is 34.6 MB) | ~15.3 MB |
 
 | Channel | Version | Signed by |
 |---|---|---|
@@ -29,8 +29,10 @@ The app builds in two versions (Gradle product flavors). Both use the package na
 Android refuses an update signed with a different key. GitHub, Obtainium and IzzyOnDroid
 all ship the same APK with the same signature, so users can move between those three freely.
 F-Droid's build has F-Droid's signature, so moving between F-Droid and any other channel
-means uninstalling first. Uninstalling deletes local data (watch stats, settings, downloads).
-Settings → "Backup settings and data" and "Restore settings and data" carry them across the reinstall.
+means uninstalling first, which deletes the app's data. Settings → "Backup settings and data"
+saves the settings and the database (watch history, stats, follows, download list) to a folder,
+and "Restore settings and data" brings them back after the reinstall. Downloaded videos stored
+in the app's own storage are not part of the backup and are lost.
 
 We don't publish a foss APK ourselves, so F-Droid can't ship one with our signature. A
 reproducible build (F-Droid verifies its own build matches our signed APK, then ships ours)
@@ -93,17 +95,20 @@ GitHub releases. It takes the full version, the same file as GitHub.
 | Fork rules: credit the original, distinguishable name and icon | ✅ README and site credit Xtra; own name and icon |
 | Developer-signed APK on tagged GitHub releases | ✅ release workflow, one APK per release |
 | No `android:debuggable` / `android:testOnly` | ✅ standard release build |
-| No dependency-info block in the APK signature | ✅ `dependenciesInfo` is off |
-| Self-updater strictly opt-in | ✅ `update_check_enabled` defaults to `false` |
+| No dependency-info block in the APK signing block (IzzyOnDroid's scanner reports it; not a policy rule) | ✅ `dependenciesInfo` is off |
+| Self-updater: no downloads without explicit, opt-in consent | ✅ `update_check_enabled` defaults to `false`; installs need the user to confirm. The "Check for updates on startup" switch has no summary saying where APKs come from, which a reviewer may ask for |
 | Fastlane metadata in the repo | ✅ `fastlane/metadata/android/en-US` |
 | Per-release changelog `changelogs/<versionCode>.txt` | ✅ committed before each tag |
-| APK size ≤ ~30 MB (rule of thumb) | ⚠️ ~34.5 MB, see below |
-| No trackers; non-free components only to a small degree | ⚠️ Google Play services Cronet, Cast and ML Kit are non-free but not trackers; expect the `NonFreeComp` anti-feature |
+| APK size: "up to 30 megabytes per app" | ⚠️ ~34.5 MB, see below |
+| No proprietary components, except ones essential to core functionality; no trackers | ⚠️ Google Play services Cronet, Cast and ML Kit are non-free. They are not trackers, but they are optional (foss runs without them), so expect pushback and the `NonFreeComp` anti-feature at best |
+| AI policy: apps "fully or in part created by generative AI tools" are refused, and the code "should be free of it"; lack of transparency can lead to rejection | ⚠️ **Maintainer's decision before any request.** This repo documents agent-assisted development openly (`AGENTS.md`, `.agent/`, review lanes), so a request should state it up front. See "How to submit" |
 
 ### Size
 
-IzzyOnDroid budgets about 30 MB per app and keeps up to three versions. The full APK is about
-34.5 MB. The largest part is ML Kit's arm64 translation library (16.4 MB uncompressed); its
+IzzyOnDroid reserves "up to 30 megabytes per app" and keeps up to three versions only when
+they fit in that budget. Its inclusion page says it cannot currently accept APKs over 30 MB, so
+the full APK (about 34.5 MB) needs an exception and would leave room for one version only. The
+largest part is ML Kit's arm64 translation library (16.4 MB uncompressed); its
 x86, x86_64 and armeabi-v7a copies are already stripped, because ML Kit translation only runs
 on arm64. Conscrypt's native library is the other large part, about 2 MB for each of the four
 ABIs.
@@ -111,7 +116,7 @@ ABIs.
 The foss version doesn't solve this for IzzyOnDroid: it would need a second APK on each
 release, signed by us, and IzzyOnDroid would ship it instead of the GitHub file. Ask for a
 size exception in the inclusion request instead, and say why: one APK per release keeps
-Obtainium and the updater simple, and the extra size is the translation model runtime.
+Obtainium and the updater simple, and the extra size is ML Kit's arm64 native libraries (the language models themselves download on demand).
 
 If they refuse, per-ABI splits are the next option: an `arm64-v8a` APK drops the other three
 Conscrypt copies (about 6 MB), which should bring it under 30 MB. That means several APKs per
@@ -120,19 +125,22 @@ an IzzyOnDroid `ApkMatch` pattern first. Measure the split APK before proposing 
 
 ### How to submit (maintainer, after a release)
 
-1. Make sure the latest tagged release has its APK attached and the fastlane metadata and
+1. Decide whether to apply at all given the AI policy above. If yes, say in the request how
+   generative AI tools are used in this project; IzzyOnDroid treats discovered lack of
+   transparency as grounds for rejection.
+2. Make sure the latest tagged release has its APK attached and the fastlane metadata and
    changelog for its versionCode are on `master`.
-2. Open an issue on the IzzyOnDroid maintenance repo on Codeberg
-   (https://codeberg.org/IzzyOnDroid/repo) requesting inclusion, linking the repo and the
+3. Open an inclusion request in the IzzyOnDroid issue tracker on Codeberg
+   (https://codeberg.org/IzzyOnDroid/repodata/issues), linking the repo and the
    releases page.
-3. Give the `AllowedAPKSigningKeys` value. They pin our signing certificate and refuse APKs
+4. Give the `AllowedAPKSigningKeys` value. They pin our signing certificate and refuse APKs
    signed with any other key:
 
    ```text
    7f8a843b92561e0fff49d77589f54d95169f6b739fcf235b52d4ca6b8ab71f4a
    ```
 
-4. Say up front: the APK is ~34.5 MB and why (size exception), the non-free components
+5. Say up front: the APK is ~34.5 MB and why (size exception), the non-free components
    (Google Play services Cronet, Cast, ML Kit translation, no trackers), and that the
    updater is off by default.
 
@@ -151,42 +159,56 @@ Google libraries, no self-updater.
 `metadata/com.tzii.thysttv.yml` in [fdroiddata](https://gitlab.com/fdroid/fdroiddata). It:
 
 - builds `gradle: [foss]` from `subdir: app`, so F-Droid runs `assembleFossRelease`;
-- deletes the four `"fullImplementation"(...)` lines in a `prebuild` step. Foss never uses
-  them, but F-Droid's scanner reads `build.gradle.kts` and may reject the non-free
-  coordinates even when they belong to another flavor;
-- installs JDK 21 with `sudo` because the build sets `jvmToolchain(21)`. Drop that step if the
-  build server already defaults to JDK 21;
 - checks for updates with `UpdateCheckMode: Tags ^v\d+\.\d+\.\d+$` so `debug-*` tags are
-  ignored, and adds new builds itself with `AutoUpdateMode: Version`. F-Droid reads
-  `versionCode` and `versionName` from `app/build.gradle.kts` at the tag.
+  ignored, and adds new builds itself with `AutoUpdateMode: Version`;
+- reads `versionCode` and `versionName` at each tag through `UpdateCheckData`. fdroidserver's
+  own Gradle parsing looks for an `id("com.android.application")` or `apply plugin:` line,
+  and this build declares the plugin as `alias(libs.plugins.android.application)`, so the
+  recipe names the file and the two patterns instead.
+
+It needs no `prebuild` or `sudo` steps:
+
+- F-Droid's scanner only checks the dependency lines of the flavor it builds (`foss`,
+  plus plain `implementation`), so the four `"fullImplementation"(...)` lines aren't flagged.
+  If a scan does flag them, add `prebuild: sed -i -e '/"fullImplementation"/d'
+  build.gradle.kts`; foss builds the same without them.
+- The build sets `jvmToolchain(21)` and Gradle may not download a JDK on the build server.
+  The current server image (Debian trixie) installs JDK 21 by default. If the build reports a
+  missing toolchain, add a `sudo` step that installs `openjdk-21-jdk-headless`.
 
 The first build must be the **first release tag that contains the foss flavor** (after
 1.7.1). Fill in its `versionName`, `versionCode` and `commit` before opening the merge
 request.
 
-The local check that the prebuild leaves a working build: a clean checkout of `master`, the
-`sed` from the recipe, then `assembleFossRelease` with no signing keys. It produces an
-unsigned foss APK that passes `scripts/check-foss-build.sh`.
+Local check: a clean checkout of `master` built with `assembleFossRelease` and no signing
+keys, also with the fallback `sed` applied, produces an unsigned 15.3 MB foss APK that passes
+`scripts/check-foss-build.sh`.
 
 ### Anti-features
 
-Expect what Xtra has, with the same reasons:
+Xtra's entry lists `NonFreeNet` ("Uses TTV.lol API which is not libre. Twitch itself is not
+libre.") and `Tracking` ("TTV.lol leaks your Twitch user ID and personal IP to their Russian
+proxy."). ThystTV inherits the same proxy setting, so the draft lists both, with reasons that
+describe this app:
 
-- `NonFreeNet`: the app is a client for Twitch, a non-free network service. It also loads
-  emotes from BetterTTV, FrankerFaceZ and 7TV.
-- `Tracking`: the optional stream proxy setting is off by default, but its prefilled URL
-  points at TTV.lol, the reason F-Droid lists `Tracking` for Xtra. Dropping the prefilled
-  URL would remove the reason; that is a separate app change.
+- `NonFreeNet`: Twitch is a non-free network service, emotes load from BetterTTV,
+  FrankerFaceZ and 7TV, and the optional stream proxy uses TTV.lol.
+- `Tracking`: the stream proxy switch is off by default, but its URL is prefilled with
+  TTV.lol's, so turning it on sends the viewer's IP address and the channel being watched to
+  that service.
 
-F-Droid's reviewers decide the final list. The draft lists both so the merge request
-starts from Xtra's precedent.
+F-Droid's reviewers decide the final list. Removing the prefilled URL would weaken the case
+for `Tracking`, but that is a separate app change and not guaranteed to drop the flag.
 
 ### Metadata
 
-F-Droid and IzzyOnDroid both read `fastlane/metadata/android/en-US`. The description is
-shared, so it must not promise full-only features without saying so. The feature list calls
-the updater "in the GitHub build" for that reason, and doesn't list translation or Cast.
-F-Droid shows `changelogs/<versionCode>.txt` for each build.
+F-Droid and IzzyOnDroid both read `fastlane/metadata/android/en-US` from the tagged commit,
+so the description can't promise full-only features without saying so. The feature list
+names the updater as part of the APK on GitHub Releases (what Obtainium and IzzyOnDroid
+install), and doesn't list translation or Cast. F-Droid also reads per-flavor metadata from
+`app/src/foss/fastlane/metadata/android/`, so a foss-only description is possible later;
+IzzyOnDroid reads only the root folder. F-Droid shows `changelogs/<versionCode>.txt` for each
+build.
 
 ### How to submit (maintainer, after the first release with foss)
 

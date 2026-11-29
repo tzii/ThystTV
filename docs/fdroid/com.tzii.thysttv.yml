@@ -1,7 +1,7 @@
 AntiFeatures:
   NonFreeNet:
     en-US: Twitch is a non-free network service. Emotes load from BetterTTV, FrankerFaceZ and
-      7TV.
+      7TV, and the optional stream proxy uses TTV.lol.
   Tracking:
     en-US: The optional stream proxy (off by default) is prefilled with a TTV.lol URL, which sends
       your IP address and Twitch channel requests to that service.
@@ -25,16 +25,11 @@ Builds:
     versionCode: 21
     commit: vX.Y.Z
     subdir: app
-    sudo:
-      - echo "deb https://deb.debian.org/debian trixie main" > /etc/apt/sources.list.d/trixie.list
-      - apt-get update
-      - apt-get install -y -t trixie openjdk-21-jdk-headless
-      - update-alternatives --auto java
     gradle:
       - foss
-    prebuild: sed -i -e '/"fullImplementation"/d' build.gradle.kts
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v\d+\.\d+\.\d+$
+UpdateCheckData: app/build.gradle.kts|versionCode\s*=\s*(\d+)|.|versionName\s*=\s*"([^"]+)"
 CurrentVersion: X.Y.Z
 CurrentVersionCode: 21

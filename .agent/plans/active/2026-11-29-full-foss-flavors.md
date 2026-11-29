@@ -177,8 +177,8 @@ Three PRs, each reviewable and green on its own.
 2. Draft the `fdroiddata` metadata in `docs/fdroid/com.tzii.thysttv.yml`:
    - `gradle: [foss]`
    - `AutoUpdateMode` on tags
-   - a prebuild that deletes the `"fullImplementation"` lines, so F-Droid's
-     scanner doesn't see the non-free coordinates foss never uses
+   - `UpdateCheckData` for the version, because fdroidserver doesn't
+     recognize the `alias(...)` plugin line; no prebuild or sudo steps
 3. After the next release: submit to IzzyOnDroid with the size note (full is
    ~34 MB, over the ~30 MB guideline; expect `NonFreeComp`), then open the
    `fdroiddata` MR. Both are outward-facing and need the maintainer's go-ahead.
@@ -299,9 +299,25 @@ Human QA completed:
   stream proxy's prefilled TTV.lol URL is why Xtra carries `Tracking` on
   F-Droid, so the draft lists it too.
 
-  Recipe check: a clean worktree of `192524e23`, the recipe's `sed`, then
-  `assembleFossRelease` without signing keys built a 15.3 MB unsigned APK
-  that passes `scripts/check-foss-build.sh`.
+  Recipe check: a clean worktree of `192524e23` with the fallback `sed`
+  (drop the `"fullImplementation"` lines), then `assembleFossRelease` without
+  signing keys, built a 15.3 MB unsigned APK that passes
+  `scripts/check-foss-build.sh`.
+
+  GLM 5.4 (max) review: verified against fdroidserver, the build image and
+  the IzzyOnDroid policy. Taken: `UpdateCheckData`; drop the unneeded
+  `prebuild`/`sudo` (kept as documented fallbacks); IzzyOnDroid's AI policy
+  and its essential-only rule for non-free parts as ⚠️ rows; backups don't
+  include downloaded videos; the `repodata` tracker URL; the 30 MB limit
+  wording; 1.7.1 is 34.6 MB; the fastlane updater wording.
+
+  Grok 4.7 (xhigh) review: taken: both versions default to OkHttp (foss only
+  loses the Cronet choice), not "HttpEngine, else OkHttp"; the backup point
+  (also found by GLM); the APK's extra size is ML Kit's arm64 native
+  libraries, not a model; the anti-feature reasons now quote Xtra's entry
+  and mention TTV.lol under `NonFreeNet`. Scanner and build-server risks it
+  couldn't check were covered by GLM's reading of fdroidserver; the submission
+  steps still run `fdroid lint` and `fdroid build` before the MR.
 
 ## Decisions
 
