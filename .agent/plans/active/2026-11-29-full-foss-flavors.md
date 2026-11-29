@@ -177,7 +177,8 @@ Three PRs, each reviewable and green on its own.
 2. Draft the `fdroiddata` metadata in `docs/fdroid/com.tzii.thysttv.yml`:
    - `gradle: [foss]`
    - `AutoUpdateMode` on tags
-   - prebuild steps, only if a scan finds something
+   - a prebuild that deletes the `"fullImplementation"` lines, so F-Droid's
+     scanner doesn't see the non-free coordinates foss never uses
 3. After the next release: submit to IzzyOnDroid with the size note (full is
    ~34 MB, over the ~30 MB guideline; expect `NonFreeComp`), then open the
    `fdroiddata` MR. Both are outward-facing and need the maintainer's go-ahead.
@@ -287,6 +288,20 @@ Human QA completed:
   concurrently in the Kotlin daemon's 2 GB heap (the same failure as the first
   local build). CI, the release workflow and the docs now run one Gradle
   invocation per version instead of raising memory limits.
+
+- 2026-11-30: PR 3 on `docs/fdroid-distribution`. `docs/DISTRIBUTION.md`
+  rewritten for the two versions; `docs/fdroid/com.tzii.thysttv.yml` drafted
+  (placeholders for the first tag with flavors); the shared fastlane
+  description says the updater is in the GitHub build only. Measuring the
+  full APK corrected one plan assumption: Conscrypt ships ~2 MB of native code
+  for each of four ABIs, so an arm64-only split should fit under 30 MB. The
+  doc keeps it as the fallback if IzzyOnDroid refuses a size exception. The
+  stream proxy's prefilled TTV.lol URL is why Xtra carries `Tracking` on
+  F-Droid, so the draft lists it too.
+
+  Recipe check: a clean worktree of `192524e23`, the recipe's `sed`, then
+  `assembleFossRelease` without signing keys built a 15.3 MB unsigned APK
+  that passes `scripts/check-foss-build.sh`.
 
 ## Decisions
 
