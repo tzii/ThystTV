@@ -214,10 +214,14 @@ test("keystore handling is guarded and cleaned up", () => {
   assert.match(workflow, /if:\s*always\(\)/);
   // Test and lint must run before the keystore is decoded.
   const keystoreDecode = workflow.indexOf("base64 --decode > app/release-keystore.jks");
-  const unitTest = workflow.search(/gradlew(\.bat)? testFullReleaseUnitTest /);
+  const unitTest = workflow.search(/gradlew(\.bat)? testFullDebugUnitTest /);
+  const fossUnitTest = workflow.search(/gradlew(\.bat)? testFossDebugUnitTest /);
   const lint = workflow.search(/gradlew(\.bat)?[^\n]*lintFullDebug/);
   assert.ok(keystoreDecode > -1);
   assert.ok(unitTest > -1 && unitTest < keystoreDecode, "unit tests must precede the keystore decode");
+  assert.ok(fossUnitTest > -1 && fossUnitTest < keystoreDecode, "foss unit tests must precede the keystore decode");
+  // AGP creates unit-test tasks only for the debug build type, so a Release one fails the RC.
+  assert.doesNotMatch(workflow, /gradlew[^\n]*ReleaseUnitTest/);
   assert.ok(lint > -1 && lint < keystoreDecode, "lint must precede the keystore decode");
 });
 
