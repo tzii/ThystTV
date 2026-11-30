@@ -61,6 +61,7 @@ If more code-style rules are needed later, add `docs/CONVENTIONS.md` in a separa
 - Device-code sign-in: `ui/login/LoginActivity.kt`, `DeviceCodeLoginController.kt`,
   `DeviceCodeContentLayout.kt` and `DeviceCodeQr.kt`; adaptive
   `view_device_code_login.xml`, existing `AuthRepository` and token validation/storage.
+  `LoginThemeRefresh.kt` re-colors the open sign-in screen on a system dark mode switch.
 - Player area: `app/src/main/java/com/github/andreyasadchy/xtra/ui/player/`
 - Chat/floating chat area: `app/src/main/java/com/github/andreyasadchy/xtra/ui/chat/`
 - Settings: `ui/settings/SettingsActivity.kt`, `SettingsSearch.kt` and `SettingsPanes.kt`;
