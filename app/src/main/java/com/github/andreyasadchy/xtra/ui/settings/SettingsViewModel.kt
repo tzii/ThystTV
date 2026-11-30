@@ -449,7 +449,7 @@ class SettingsViewModel @Inject constructor(
                         PreferencesBackup.read(inputStream)
                     } ?: return@forEach
                     PreferencesBackup.restore(applicationContext.prefs(), values)
-                    NetworkLibraryFallback.apply(applicationContext)
+                    NetworkLibraryFallback.applyAfterRestore(applicationContext)
                     toggleNotifications(values[C.LIVE_NOTIFICATIONS_ENABLED] == true, networkLibrary, gqlHeaders, helixHeaders)
                     val language = values[C.UI_LANGUAGE] as? String
                     AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language.takeIf { it != "auto" }))

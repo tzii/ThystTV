@@ -18,8 +18,8 @@ internal object NetworkLibraryFallback {
     const val OK_HTTP = "OkHttp"
 
     /**
-     * Replaces a saved Cronet choice with OkHttp when [cronetAvailable] reports no enabled
-     * provider. The check runs only when Cronet is saved. Returns whether the value changed.
+     * Replaces a saved Cronet choice with OkHttp when [cronetAvailable] reports no provider. The
+     * check runs only when Cronet is saved. Returns whether the value changed.
      */
     fun apply(preferences: SharedPreferences, cronetAvailable: () -> Boolean): Boolean {
         if (preferences.getString(C.NETWORK_LIBRARY, OK_HTTP) != CRONET || cronetAvailable()) return false
@@ -28,12 +28,23 @@ internal object NetworkLibraryFallback {
         return true
     }
 
-    fun apply(context: Context): Boolean = apply(context.prefs()) { cronetAvailable(context) }
+    /**
+     * At app start, on the main thread: resets Cronet only when this build ships no provider
+     * (F-Droid's). Asking Play services whether its provider is enabled loads its Cronet module,
+     * about 140 ms of disk reads on an emulator's cold start, so that waits for the engine itself.
+     */
+    fun applyAtStartup(context: Context): Boolean = apply(context.prefs()) { cronetBundled(context) }
+
+    /** After a settings restore, off the main thread: also resets Cronet when no provider is enabled. */
+    fun applyAfterRestore(context: Context): Boolean = apply(context.prefs()) { cronetAvailable(context) }
+
+    /** Whether this build has a Cronet provider at all. Only looks classes up. */
+    fun cronetBundled(context: Context): Boolean =
+        runCatching { CronetProvider.getAllProviders(context).isNotEmpty() }.getOrDefault(false)
 
     /**
-     * The same check `providesCronetEngine` uses before it builds an engine. A lookup that
-     * throws counts as unavailable: this runs in `Application.onCreate`, where a throw would
-     * stop every launch, and such an engine couldn't be built anyway.
+     * The same check `providesCronetEngine` uses before it builds an engine. A lookup that throws
+     * counts as unavailable: such an engine couldn't be built anyway.
      */
     fun cronetAvailable(context: Context): Boolean =
         runCatching { CronetProvider.getAllProviders(context).any { it.isEnabled } }.getOrDefault(false)

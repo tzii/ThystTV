@@ -51,8 +51,8 @@ class ThystTVApp : Application(), Configuration.Provider, SingletonImageLoader.F
         super.onCreate()
         INSTANCE = this
         setupStrictMode()
-        // Before anything reads the setting: F-Droid's build and devices without Play services have no Cronet.
-        NetworkLibraryFallback.apply(this)
+        // Before anything reads the setting: F-Droid's build has no Cronet.
+        NetworkLibraryFallback.applyAtStartup(this)
     }
 
     @Inject

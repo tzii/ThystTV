@@ -19,10 +19,17 @@ import org.robolectric.annotation.ConscryptMode
 class FossNetworkLibraryFallbackTest {
     private val context get() = RuntimeEnvironment.getApplication()
 
-    @Test fun `the F-Droid build has no Cronet provider, so a restored Cronet choice becomes OkHttp`() {
+    @Test fun `the F-Droid build has no Cronet provider, so a saved Cronet choice becomes OkHttp at start`() {
+        assertFalse(NetworkLibraryFallback.cronetBundled(context))
+        context.prefs().edit(commit = true) { putString(C.NETWORK_LIBRARY, "Cronet") }
+        assertTrue(NetworkLibraryFallback.applyAtStartup(context))
+        assertEquals("OkHttp", context.prefs().getString(C.NETWORK_LIBRARY, null))
+    }
+
+    @Test fun `a restored Cronet choice becomes OkHttp on the F-Droid build`() {
         assertFalse(NetworkLibraryFallback.cronetAvailable(context))
         context.prefs().edit(commit = true) { putString(C.NETWORK_LIBRARY, "Cronet") }
-        assertTrue(NetworkLibraryFallback.apply(context))
+        assertTrue(NetworkLibraryFallback.applyAfterRestore(context))
         assertEquals("OkHttp", context.prefs().getString(C.NETWORK_LIBRARY, null))
     }
 
