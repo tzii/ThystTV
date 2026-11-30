@@ -171,7 +171,9 @@ It needs no `prebuild` or `sudo` steps:
 - F-Droid's scanner only checks the dependency lines of the flavor it builds (`foss`,
   plus plain `implementation`), so the four `"fullImplementation"(...)` lines aren't flagged.
   If a scan does flag them, add `prebuild: sed -i -e '/"fullImplementation"/d'
-  build.gradle.kts`; foss builds the same without them.
+  build.gradle.kts`; foss builds the same without them. If it also flags the `media3-cast`
+  entry in `gradle/libs.versions.toml`, delete that line too (`../gradle/libs.versions.toml`
+  from `subdir: app`); only the full line uses it.
 - The build sets `jvmToolchain(21)` and Gradle may not download a JDK on the build server.
   The current server image (Debian trixie) installs JDK 21 by default. If the build reports a
   missing toolchain, add a `sudo` step that installs `openjdk-21-jdk-headless`.
@@ -216,7 +218,12 @@ build.
    first build filled in.
 2. Run `fdroid readmeta`, `fdroid rewritemeta com.tzii.thysttv`, `fdroid lint
    com.tzii.thysttv` and, if possible, `fdroid build -v -l com.tzii.thysttv` (fdroiddata's
-   CI runs the same checks on the merge request).
+   CI runs the same checks on the merge request). `fdroid build` also runs the scanner.
+   Then run `fdroid checkupdates --allow-dirty com.tzii.thysttv`: it should report the
+   tag's version as current, which shows that `UpdateCheckMode` and `UpdateCheckData` read
+   the tag. `AutoUpdateMode` acts only on the next tag, so check that the first automatic
+   build F-Droid adds has `commit: vX.Y.Z`; if not, change it to `AutoUpdateMode: Version
+   v%v`.
 3. Open the merge request. Mention that it is a fork of Xtra with a different package name,
    that the foss flavor exists for F-Droid, and that the GitHub build is signed differently.
 
