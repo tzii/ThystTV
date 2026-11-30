@@ -91,10 +91,11 @@ jobs:
 
       - name: Run unit tests and lint
         # One Gradle run per version: compiling both in one run exhausts the Kotlin daemon's heap.
+        # AGP only creates unit-test tasks for the debug build type, as in PR CI.
         run: |
           set -euo pipefail
-          ./gradlew testFullReleaseUnitTest --no-daemon --console=plain
-          ./gradlew testFossReleaseUnitTest --no-daemon --console=plain
+          ./gradlew testFullDebugUnitTest --no-daemon --console=plain
+          ./gradlew testFossDebugUnitTest --no-daemon --console=plain
           ./gradlew lintFullDebug --no-daemon --console=plain
 
       - name: Decode release keystore and build signed APK
