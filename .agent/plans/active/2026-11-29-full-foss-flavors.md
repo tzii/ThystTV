@@ -160,8 +160,9 @@ Three PRs, each reviewable and green on its own.
      `com.google.firebase` or `com.google.android.datatransport`. Also fail if the
      merged foss manifest has `REQUEST_INSTALL_PACKAGES`.
 6. `debug-build.yml`: upload only the full debug APK.
-7. `release.yml`: `testFullReleaseUnitTest lintFullDebug` (or the debug test
-   task it uses now), then `assembleFullRelease`, with the APK search path
+7. `release.yml`: `testFullDebugUnitTest`, `testFossDebugUnitTest` and
+   `lintFullDebug` (AGP 9 has no Release unit-test tasks; #144 fixed the
+   names PR 2 shipped), then `assembleFullRelease`, with the APK search path
    `app/build/outputs/apk/full/release`. Keep the exactly-one-APK rule.
 8. Update `check-updater-contracts.py` for the new manifest location.
 9. Update the build commands in `AGENTS.md`, `docs/TESTING.md`,
@@ -318,6 +319,42 @@ Human QA completed:
   and mention TTV.lol under `NonFreeNet`. Scanner and build-server risks it
   couldn't check were covered by GLM's reading of fdroidserver; the submission
   steps still run `fdroid lint` and `fdroid build` before the MR.
+
+- 2026-11-30: Release-readiness check of master + #143 (Gemini 4 Neon, xhigh,
+  plus local runs). Not ready. Two bugs from the flavor split, each with its own PR:
+  - #144: `release.yml` called `testFullReleaseUnitTest` and
+    `testFossReleaseUnitTest`. AGP 9 creates unit-test tasks only for the debug
+    build type, so the first signed RC would have stopped before the keystore
+    step. `release.test.mjs` had locked in the wrong name.
+  - #145: every Cronet path guards on `Lazy<CronetEngine>? != null`, and Dagger
+    always injects the `Lazy`. Foss has no Cronet provider, so a "Cronet" choice
+    restored from a full backup made every request and the player fail. A saved
+    Cronet now falls back to OkHttp at startup and after a restore. Foss's
+    About text no longer mentions updates.
+
+  Grok 4.7 (xhigh) and GLM 5.4 (max) reviewed #144, #145 and `3e9afe950` on a
+  local merge of all three. Both approve #144; Grok approves #145, GLM with one
+  hardening change. Taken:
+  - #145 (GLM): a throwing provider lookup counts as unavailable, since it now
+    runs in `Application.onCreate`; the fallback writes synchronously before a
+    database restore ends the process; `AGENT_MAP.md` lists the new file.
+  - #143 (both, checked in fdroidserver's `checkupdates.py` and `scanner.py`):
+    - with `UpdateCheckMode: Tags`, new builds take their `commit` from the tag
+      (resolved to a hash), so the `Version v%v` advice is dropped;
+    - "up to date" is a debug log, so the step uses `-v`;
+    - the `libs.versions.toml` fallback is dropped, because the scanner never
+      reads catalog entries on their own and deleting one would break the build.
+
+  Not taken:
+  - Grok: a StrictMode log for the startup prefs read. `MainActivity` already
+    loads the same file on the main thread at launch.
+  - GLM: R8 might strip `PlayServicesCronetProvider` from release builds. The
+    published 1.7.1 APK's dex has it.
+  - GLM nits: the 20 dead `!= null` guards (out of scope), test literals, the
+    test regex style, and no test-report upload in `release.yml`.
+
+  Still open before tagging: the release prep PR (code 21) and the human QA
+  above.
 
 ## Decisions
 
