@@ -21,6 +21,7 @@ import coil3.util.DebugLogger
 import com.github.andreyasadchy.xtra.util.C
 import android.os.StrictMode
 import com.github.andreyasadchy.xtra.util.HttpEngineUtils
+import com.github.andreyasadchy.xtra.util.NetworkLibraryFallback
 import com.github.andreyasadchy.xtra.util.coil.CacheControlCacheStrategy
 import com.github.andreyasadchy.xtra.util.getByteArrayCronetCallback
 import com.github.andreyasadchy.xtra.util.prefs
@@ -50,6 +51,8 @@ class ThystTVApp : Application(), Configuration.Provider, SingletonImageLoader.F
         super.onCreate()
         INSTANCE = this
         setupStrictMode()
+        // Before anything reads the setting: F-Droid's build has no Cronet.
+        NetworkLibraryFallback.applyAtStartup(this)
     }
 
     @Inject

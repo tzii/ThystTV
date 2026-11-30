@@ -15,6 +15,15 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
 
 ## Checklist
 
+### Network library without Cronet (required)
+
+- [ ] Full on a device with Play services: choose Cronet in Debug settings, back up the
+  settings, restart the app; Cronet stays selected and streams, chat and images load.
+- [ ] Foss: restore that backup. Debug settings no longer show Cronet (OkHttp is selected
+  or the row is hidden), and live/VoD playback, chat, images and search all load. Repeat
+  with a cold start after the restore.
+- [ ] Foss: About shows no "built-in update support" line.
+
 ### 1.7.1 signed release candidate
 
 On November 28 the maintainer tested the floating chat v2 debug build on a physical

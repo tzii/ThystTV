@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- F-Droid's build has no in-app updater, so its About text doesn't mention one. -->
+    <string name="about_thysttv_message" translatable="false">ThystTV %s\n\nA Twitch client based on Xtra, with ThystTV branding and player polish.</string>
+</resources>

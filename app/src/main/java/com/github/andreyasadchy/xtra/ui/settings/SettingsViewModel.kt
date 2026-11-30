@@ -40,6 +40,7 @@ import com.github.andreyasadchy.xtra.ui.main.LiveNotificationWorker
 import com.github.andreyasadchy.xtra.ui.main.MainActivity
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.HttpEngineUtils
+import com.github.andreyasadchy.xtra.util.NetworkLibraryFallback
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.UpdateUtils
 import com.github.andreyasadchy.xtra.util.getByteArrayCronetCallback
@@ -448,6 +449,7 @@ class SettingsViewModel @Inject constructor(
                         PreferencesBackup.read(inputStream)
                     } ?: return@forEach
                     PreferencesBackup.restore(applicationContext.prefs(), values)
+                    NetworkLibraryFallback.applyAfterRestore(applicationContext)
                     toggleNotifications(values[C.LIVE_NOTIFICATIONS_ENABLED] == true, networkLibrary, gqlHeaders, helixHeaders)
                     val language = values[C.UI_LANGUAGE] as? String
                     AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language.takeIf { it != "auto" }))
