@@ -69,8 +69,11 @@ If more code-style rules are needed later, add `docs/CONVENTIONS.md` in a separa
 - Android resources: `app/src/main/res/`
 - Build versions: `full` (GitHub) and `foss` (F-Droid) flavors in `app/build.gradle.kts`.
   Google-library code (ML Kit translation, Cast) is in `app/src/full/`, with no-ops in
-  `app/src/foss/`; shared switches are in `util/BuildFeatures.kt`. Full-only manifest
-  entries (updater permission and receiver, Cast metadata) are in `app/src/full/AndroidManifest.xml`.
+  `app/src/foss/`; shared switches are in `util/BuildFeatures.kt`, and
+  `util/NetworkLibraryFallback.kt` resets a saved Cronet choice where no Cronet provider
+  exists (foss, or no Play services). Full-only manifest entries (updater permission and
+  receiver, Cast metadata) are in `app/src/full/AndroidManifest.xml`. Foss-only strings are
+  in `app/src/foss/res/values/strings.xml`.
 - In-app updater/changelog UI: search under `app/src/main/java/com/github/andreyasadchy/xtra/ui/common/`, `app/src/main/java/com/github/andreyasadchy/xtra/ui/settings/`, and `app/src/main/res/layout/`
 
 ### Release

@@ -23,13 +23,18 @@ internal object NetworkLibraryFallback {
      */
     fun apply(preferences: SharedPreferences, cronetAvailable: () -> Boolean): Boolean {
         if (preferences.getString(C.NETWORK_LIBRARY, OK_HTTP) != CRONET || cronetAvailable()) return false
-        preferences.edit { putString(C.NETWORK_LIBRARY, OK_HTTP) }
+        // Written at once: a database restore ends the process right after the settings.
+        preferences.edit(commit = true) { putString(C.NETWORK_LIBRARY, OK_HTTP) }
         return true
     }
 
     fun apply(context: Context): Boolean = apply(context.prefs()) { cronetAvailable(context) }
 
-    /** The same check `providesCronetEngine` uses before it builds an engine. */
+    /**
+     * The same check `providesCronetEngine` uses before it builds an engine. A lookup that
+     * throws counts as unavailable: this runs in `Application.onCreate`, where a throw would
+     * stop every launch, and such an engine couldn't be built anyway.
+     */
     fun cronetAvailable(context: Context): Boolean =
-        CronetProvider.getAllProviders(context).any { it.isEnabled }
+        runCatching { CronetProvider.getAllProviders(context).any { it.isEnabled } }.getOrDefault(false)
 }
