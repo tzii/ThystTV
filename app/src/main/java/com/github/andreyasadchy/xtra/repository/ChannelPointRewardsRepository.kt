@@ -3,26 +3,14 @@ package com.github.andreyasadchy.xtra.repository
 import com.github.andreyasadchy.xtra.model.gql.chat.ChannelPointRewardRedemptionResponse
 import com.github.andreyasadchy.xtra.model.ui.ChannelPointRewardOption
 import com.github.andreyasadchy.xtra.util.C
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import okhttp3.Call
-import okhttp3.Callback
-import okhttp3.Headers.Companion.toHeaders
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody
-import okhttp3.Response
 import okhttp3.logging.HttpLoggingInterceptor
-import okio.BufferedSink
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 @Singleton
 class ChannelPointRewardsRepository @Inject constructor(
@@ -32,8 +20,7 @@ class ChannelPointRewardsRepository @Inject constructor(
 ) {
     // Spending must not be replayed by a transport retry or redirect. This isolated
     // mutation path deliberately uses OkHttp for every configured network backend.
-    internal val mutationClient = okHttpClient.withoutRewardLogging().newBuilder()
-        .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build()
+    internal val mutationClient = okHttpClient.oneShotMutationClient()
 
     suspend fun load(networkLibrary: String?, headers: Map<String, String>, channelLogin: String) =
         graphQLRepository.loadChannelPointRewards(networkLibrary, headers, channelLogin).catalog()
@@ -42,37 +29,10 @@ class ChannelPointRewardsRepository @Inject constructor(
         require(!headers[C.HEADER_TOKEN].isNullOrBlank())
         require(channelId.isNotBlank() && transactionId.isNotBlank() && reward.available && reward.cost > 0)
         require(!reward.requiresInput || !text.isNullOrBlank())
-        val bytes = redemptionBody(channelId, reward, text, transactionId).toByteArray(Charsets.UTF_8)
-        val request = Request.Builder().url(TwitchEndpoints.GRAPHQL).headers(headers.toHeaders())
-            .post(object : RequestBody() {
-                override fun contentType() = "application/json; charset=utf-8".toMediaType()
-                override fun contentLength() = bytes.size.toLong()
-                override fun isOneShot() = true
-                override fun writeTo(sink: BufferedSink) { sink.write(bytes) }
-            }).build()
-        return suspendCancellableCoroutine { continuation ->
-            val call = mutationClient.newCall(request)
-            continuation.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    if (continuation.isActive) continuation.resumeWithException(e)
-                }
-                override fun onResponse(call: Call, response: Response) {
-                    try {
-                        val result = response.use {
-                            when {
-                                // The gateway answers these before running the mutation, so no points were spent.
-                                it.code in REFUSED_BEFORE_RUN -> ChannelPointRewardRedemptionResponse.refused("HTTP_${it.code}")
-                                !it.isSuccessful -> throw IOException("Reward response unavailable")
-                                else -> json.decodeFromString(ChannelPointRewardRedemptionResponse.serializer(), it.body.string())
-                            }
-                        }
-                        if (continuation.isActive) continuation.resume(result)
-                    } catch (e: Exception) {
-                        if (continuation.isActive) continuation.resumeWithException(e)
-                    }
-                }
-            })
+        return when (val reply = mutationClient.sendOnce(headers, redemptionBody(channelId, reward, text, transactionId))) {
+            // Refused before the mutation ran, so no points were spent.
+            is MutationReply.Refused -> ChannelPointRewardRedemptionResponse.refused("HTTP_${reply.status}")
+            is MutationReply.Answered -> json.decodeFromString(ChannelPointRewardRedemptionResponse.serializer(), reply.body)
         }
     }
 
@@ -91,11 +51,6 @@ class ChannelPointRewardsRepository @Inject constructor(
             }
         }
     }.toString()
-
-    private companion object {
-        // Bad request, invalid token, forbidden and rate limited. Other failures may follow execution.
-        val REFUSED_BEFORE_RUN = setOf(400, 401, 403, 429)
-    }
 }
 
 /** Do not inherit debug BODY logging for authenticated reward catalog or message input. */

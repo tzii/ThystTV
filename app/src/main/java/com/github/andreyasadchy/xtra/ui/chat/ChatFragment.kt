@@ -2,6 +2,7 @@ package com.github.andreyasadchy.xtra.ui.chat
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Rect
@@ -51,6 +52,7 @@ import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.common.BaseNetworkFragment
 import com.github.andreyasadchy.xtra.ui.common.IntegrityDialog
+import com.github.andreyasadchy.xtra.ui.login.LoginActivity
 import com.github.andreyasadchy.xtra.ui.main.MainActivity
 import com.github.andreyasadchy.xtra.ui.player.PlayerFragment
 import com.github.andreyasadchy.xtra.ui.player.PlayerPanelTheme
@@ -68,6 +70,9 @@ import com.google.android.material.tabs.TabLayoutMediator
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
@@ -82,6 +87,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
     private var _binding: FragmentChatBinding? = null
     private val binding get() = _binding!!
     private val viewModel: ChatViewModel by viewModels()
+    private val votingViewModel: ChatVotingViewModel by viewModels()
     private var adapter: ChatAdapter? = null
     private var pipMode = false
 
@@ -143,6 +149,19 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
         chatStatus.visibility = View.VISIBLE
         chatStatus.removeCallbacks(hideChatStatus)
         chatStatus.postDelayed(hideChatStatus, 5000)
+    }
+
+    /** A web token is what Twitch takes for votes and predictions, as for Channel Points rewards. */
+    private fun canVote(channelId: String?, channelLogin: String?) = rewardSessions.current(channelId, channelLogin).canRedeem
+
+    internal fun signInToVote() {
+        (activity as? MainActivity)?.let { it.loginResultLauncher?.launch(Intent(it, LoginActivity::class.java)) }
+    }
+
+    private fun openPredictionSheet(channelId: String?, channelLogin: String?, eventId: String?, outcomeId: String?) {
+        if (channelId.isNullOrBlank() || channelLogin.isNullOrBlank() || eventId.isNullOrBlank() || outcomeId.isNullOrBlank()) return
+        if (childFragmentManager.isStateSaved || childFragmentManager.findFragmentByTag(PredictionSheet.TAG) != null) return
+        PredictionSheet.newInstance(channelId, channelLogin, eventId, outcomeId).showNow(childFragmentManager, PredictionSheet.TAG)
     }
 
     /** Shows the time left until [endsAt] in [view] as each second passes, until it reaches zero. */
@@ -554,25 +573,19 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                     pollClose.setOnClickListener { viewModel.poll.close() }
                     viewLifecycleOwner.lifecycleScope.launch {
                         repeatOnLifecycle(Lifecycle.State.STARTED) {
-                            viewModel.poll.card.collectLatest { card ->
+                            combine(viewModel.poll.card, votingViewModel.poll) { card, vote -> card to vote }.collectLatest { (card, vote) ->
                                 pollLayout.isVisible = card != null
                                 if (card != null) {
                                     val poll = card.item
                                     pollTitle.text = getString(R.string.poll_title, poll.title)
-                                    // Only a finished poll marks its winners.
-                                    val winningTotal = if (poll.status != "ACTIVE") poll.choices?.maxOfOrNull { it.totalVotes ?: 0 } ?: 0 else null
-                                    pollChoices.text = poll.choices?.joinToString("\n") {
-                                        getString(
-                                            if (winningTotal != null && winningTotal == it.totalVotes) {
-                                                R.string.poll_choice_winner
-                                            } else {
-                                                R.string.poll_choice
-                                            },
-                                            (((it.totalVotes ?: 0).toLong() * 100.0) / max((poll.totalVotes ?: 0), 1)).roundToInt(),
-                                            it.totalVotes?.let { NumberFormat.getInstance().format(it) },
-                                            it.title
-                                        )
-                                    }
+                                    ChatVoteCards.renderPoll(
+                                        binding, poll, vote,
+                                        signedIn = canVote(channelId, channelLogin),
+                                        onVote = { choiceId ->
+                                            poll.id?.let { votingViewModel.vote(rewardSessions.current(channelId, channelLogin), it, choiceId) }
+                                        },
+                                        onSignIn = ::signInToVote,
+                                    )
                                     pollStatus.isVisible = card.endsAt != null
                                     card.endsAt?.let { showTimeLeft(pollStatus, it) }
                                 }
@@ -582,11 +595,21 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                     predictionClose.setOnClickListener { viewModel.prediction.close() }
                     viewLifecycleOwner.lifecycleScope.launch {
                         repeatOnLifecycle(Lifecycle.State.STARTED) {
-                            viewModel.prediction.card.collectLatest { card ->
+                            combine(
+                                viewModel.prediction.card,
+                                votingViewModel.prediction,
+                                votingViewModel.sheet.map { it.sending }.distinctUntilChanged(),
+                            ) { card, mine, sending -> Triple(card, mine, sending) }.collectLatest { (card, mine, sending) ->
                                 predictionLayout.isVisible = card != null
                                 if (card != null) {
                                     val prediction = card.item
                                     predictionTitle.text = getString(R.string.prediction_title, prediction.title)
+                                    ChatVoteCards.renderPrediction(
+                                        binding, prediction, mine, sending,
+                                        signedIn = canVote(channelId, channelLogin),
+                                        onOutcome = { outcome -> openPredictionSheet(channelId, channelLogin, prediction.id, outcome.id) },
+                                        onSignIn = ::signInToVote,
+                                    )
                                     val resolved = prediction.status == "RESOLVED" || prediction.status == "RESOLVE_PENDING"
                                     val totalPoints = prediction.outcomes?.sumOf { it.totalPoints?.toLong() ?: 0 } ?: 0
                                     predictionOutcomes.text = prediction.outcomes?.joinToString("\n") {

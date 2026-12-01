@@ -35,6 +35,40 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
   messages appear, plus a gray quote row above each reply.
 - [ ] Floating chat shows the history the same way.
 
+### Vote in polls and predictions from chat (required, #129)
+
+Needs a channel running a poll or a prediction, and an account signed in with a web
+token. Voting uses the tester's free poll vote and their Channel Points.
+
+- [ ] Poll, signed in: each choice is a button. One tap votes; the card then shows each
+  choice with a bar and its share, with a check on the chosen one. Tapping twice quickly
+  still sends one vote.
+- [ ] Poll already voted on twitch.tv: tapping a choice says "You already voted in this
+  poll" and shows the results.
+- [ ] If a vote isn't confirmed, the card says so and only the same choice can be tapped
+  again.
+- [ ] Prediction, signed in: tapping an outcome opens the sheet with the balance and 10,
+  100, 1,000 and Custom (amounts above the balance are disabled). 100 is picked to start
+  (10 with less than 100 points), so the button reads "Predict 100". "Predict <amount>"
+  spends it and closes the sheet; the card says "You predicted <amount> points on <outcome>" and
+  the other outcome can't be picked. Opening the same outcome again adds points.
+- [ ] A custom amount below 10 or above the balance can't be sent. With airplane mode
+  on, "Predict" says the balance couldn't be loaded and spends nothing. (A connection lost
+  after sending, which only offers "Try again" with the same amount, is covered by unit
+  tests.)
+- [ ] The sheet closes by itself when the prediction locks. Rotate with the sheet open: the
+  amount stays.
+- [ ] Signed out: both cards show the results with "Sign in to vote", which opens sign-in.
+  After signing in, ThystTV restarts as it does for any sign-in, so the player closes.
+  If Twitch no longer accepts the sign-in, the card or the sheet says so and offers the
+  same button.
+- [ ] Floating chat, landscape and a tablet: the buttons and bars stay readable on video and
+  never cover the close button, and tapping the X closes the card without voting; PiP still
+  hides the cards.
+- [ ] TalkBack: each result row is read once (choice, share, your choice or the winner), and
+  "Voting…", a vote notice and "You predicted …" are announced.
+- [ ] Results after the poll ends: the winner is marked and no buttons remain.
+
 ### 1.7.1 signed release candidate
 
 On November 28 the maintainer tested the floating chat v2 debug build on a physical

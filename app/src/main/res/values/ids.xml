@@ -10,4 +10,8 @@
     <item name="playerPopupViewport" type="id" />
     <!-- Keyed tag on a floating chat row holding the alpha its age fade is heading to. -->
     <item name="chatRowFadeTarget" type="id" />
+    <!-- Parts of a poll result row in the chat's poll card (ChatVoteCards). -->
+    <item name="pollChoiceTitle" type="id" />
+    <item name="pollChoiceShare" type="id" />
+    <item name="pollChoiceBar" type="id" />
 </resources>

@@ -707,8 +707,6 @@
     <string name="prediction_title">Current prediction: %s</string>
     <string name="prediction_locked">Locked</string>
     <string name="prediction_refunded">Refunded</string>
-    <string name="poll_choice">%1$d%% (%2$s): %3$s</string>
-    <string name="poll_choice_winner">🏆%1$d%% (%2$s): %3$s</string>
     <string name="prediction_outcome">%1$d%% (%2$s💎, %3$s👥): %4$s</string>
     <string name="prediction_outcome_winner">🏆%1$d%% (%2$s💎, %3$s👥): %4$s</string>
     <string name="api_token_settings">API token settings</string>
@@ -1013,4 +1011,41 @@
     <string name="cast_strip_device" tools:ignore="MissingTranslation">Casting to %1$s</string>
     <string name="cast_strip_device_unknown" tools:ignore="MissingTranslation">Casting</string>
     <string name="cast_strip_stop" tools:ignore="MissingTranslation">Stop</string>
+    <!-- Voting from the chat's poll and prediction cards (#129) -->
+    <string name="chat_vote_sign_in" tools:ignore="MissingTranslation">Sign in to vote</string>
+    <string name="chat_vote_rate_limited" tools:ignore="MissingTranslation">Too many tries. Wait a moment, then try again.</string>
+    <string name="poll_choice_result" tools:ignore="MissingTranslation">%1$d%% (%2$s)</string>
+    <string name="poll_choice_mine" tools:ignore="MissingTranslation">Your vote</string>
+    <string name="poll_choice_winner_description" tools:ignore="MissingTranslation">Winner</string>
+    <string name="poll_voting" tools:ignore="MissingTranslation">Voting…</string>
+    <string name="poll_vote_already" tools:ignore="MissingTranslation">You already voted in this poll.</string>
+    <string name="poll_vote_ended" tools:ignore="MissingTranslation">This poll has ended.</string>
+    <string name="poll_vote_not_allowed" tools:ignore="MissingTranslation">You can\'t vote in this poll.</string>
+    <string name="poll_vote_login" tools:ignore="MissingTranslation">Twitch didn\'t accept your sign-in. Sign in again to vote.</string>
+    <string name="poll_vote_failed" tools:ignore="MissingTranslation">Couldn\'t vote. Try again.</string>
+    <string name="poll_vote_unconfirmed" tools:ignore="MissingTranslation">Twitch didn\'t confirm your vote. Tap the same choice to try again; it can\'t count twice.</string>
+    <string name="prediction_yours" tools:ignore="MissingTranslation">You predicted %1$s points on %2$s</string>
+    <string name="prediction_sheet_title" tools:ignore="MissingTranslation">Predict: %1$s</string>
+    <string name="prediction_amount_custom" tools:ignore="MissingTranslation">Custom</string>
+    <string name="prediction_amount_hint" tools:ignore="MissingTranslation">Points</string>
+    <string name="prediction_confirm" tools:ignore="MissingTranslation">Predict %1$s</string>
+    <string name="prediction_confirm_empty" tools:ignore="MissingTranslation">Predict</string>
+    <string name="prediction_retry" tools:ignore="MissingTranslation">Try again (%1$s)</string>
+    <string name="prediction_loading" tools:ignore="MissingTranslation">Loading your balance…</string>
+    <string name="prediction_sending" tools:ignore="MissingTranslation">Predicting…</string>
+    <string name="prediction_login_again" tools:ignore="MissingTranslation">Twitch didn\'t accept your sign-in. Sign in again to predict.</string>
+    <string name="prediction_login" tools:ignore="MissingTranslation">Sign in with a Twitch web account to predict. A chat-only or Helix login can\'t spend Channel Points.</string>
+    <string name="prediction_load_failed" tools:ignore="MissingTranslation">Couldn\'t load your balance.</string>
+    <string name="prediction_minimum" tools:ignore="MissingTranslation">Predict at least %1$s points.</string>
+    <string name="prediction_insufficient" tools:ignore="MissingTranslation">You don\'t have enough points.</string>
+    <string name="prediction_max_points" tools:ignore="MissingTranslation">That\'s more than this prediction allows.</string>
+    <string name="prediction_max_points_left" tools:ignore="MissingTranslation">That\'s more than this prediction allows. You can add up to %1$s more points.</string>
+    <string name="prediction_other_outcome" tools:ignore="MissingTranslation">You already predicted another outcome.</string>
+    <string name="prediction_ended" tools:ignore="MissingTranslation">This prediction is closed.</string>
+    <string name="prediction_terms" tools:ignore="MissingTranslation">Accept Twitch\'s Predictions terms on twitch.tv first.</string>
+    <string name="prediction_region" tools:ignore="MissingTranslation">Predictions aren\'t available in your region.</string>
+    <string name="prediction_not_allowed" tools:ignore="MissingTranslation">You can\'t take part in this prediction.</string>
+    <string name="prediction_failed" tools:ignore="MissingTranslation">Couldn\'t predict. Try again.</string>
+    <string name="prediction_unconfirmed" tools:ignore="MissingTranslation">Twitch didn\'t confirm your prediction. Try again with the same amount; it can\'t be spent twice.</string>
+    <string name="prediction_unconfirmed_other" tools:ignore="MissingTranslation">Your last prediction on this event wasn\'t confirmed. Open that outcome to try it again first.</string>
 </resources>

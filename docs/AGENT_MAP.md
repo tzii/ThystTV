@@ -64,6 +64,13 @@ If more code-style rules are needed later, add `docs/CONVENTIONS.md` in a separa
   `LoginThemeRefresh.kt` re-colors the open sign-in screen on a system dark mode switch.
 - Player area: `app/src/main/java/com/github/andreyasadchy/xtra/ui/player/`
 - Chat/floating chat area: `app/src/main/java/com/github/andreyasadchy/xtra/ui/chat/`
+- Voting from chat (#129): the poll and prediction cards' buttons are drawn by
+  `ui/chat/ChatVoteCards.kt`; `ChatVotingViewModel.kt` sends votes and predictions through
+  `repository/ChatVotingRepository.kt`, and `PredictionSheet.kt` (`sheet_prediction.xml`)
+  picks the amount. `UnconfirmedPredictions.kt` keeps a spend without a clear answer for the
+  whole process, so only that spend can be sent again. Votes, predictions and Channel Points rewards share the one-shot
+  mutation client in `repository/OneShotMutation.kt` (no retries, no redirects, no body
+  logging).
 - Settings: `ui/settings/SettingsActivity.kt`, `SettingsSearch.kt` and `SettingsPanes.kt`;
   dedicated Spoilers screen, Player Live category, category-aware search and wide section selection.
 - Stats area: `app/src/main/java/com/github/andreyasadchy/xtra/ui/stats/`

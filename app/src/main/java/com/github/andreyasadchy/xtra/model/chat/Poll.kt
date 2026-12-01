@@ -11,5 +11,7 @@ class Poll(
     class PollChoice(
         val title: String?,
         val totalVotes: Int?,
+        /** Twitch's choice id, which a vote names. Without it the choice can't be voted for. */
+        val id: String? = null,
     )
 }
