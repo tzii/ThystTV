@@ -31,7 +31,7 @@
 
 **ThystTV** is a third-party Twitch client for Android. It is based on [Xtra](https://github.com/crackededed/Xtra), with ThystTV-specific work aimed at making the viewing experience cleaner, faster, and more comfortable on phones, tablets, and large displays.
 
-The **1.7.1 update** rebuilds floating chat as a rounded card you can drag anywhere and restyle from the player, reloads Following → Live automatically so ended streams drop out, and fixes live rewind from the beginning, Helix `/timeout` durations, clip chat downloads, settings restore, chat poll/prediction taps, and gesture and player edge cases. See the [1.7.1 release notes](docs/release-notes/1.7.1.md) for changes, limitations and upgrade guidance, or [download the latest official signed APK](https://github.com/tzii/ThystTV/releases/latest).
+The **1.7.2 update** lets you vote in chat polls and predictions from the chat cards, loads chat history from Twitch by default when you're signed in, lets you stop casting from the notification or a new Casting strip without the stream jumping to the phone, and makes the sign-in screen follow a dark mode switch when it follows the device theme. It's also the first release built in two versions: the APK here keeps every feature, and a version meant for F-Droid leaves out every Google library. See the [1.7.2 release notes](docs/release-notes/1.7.2.md) for changes, limitations and upgrade guidance, or [download the latest official signed APK](https://github.com/tzii/ThystTV/releases/latest).
 
 > ThystTV is a fork of Xtra. A lot of credit goes to the Xtra project for the foundation this app builds on.
 

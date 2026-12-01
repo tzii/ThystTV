@@ -1,6 +1,33 @@
 # Roadmap
 
-## 1.7.1 / code 20
+## 1.7.2 / code 21
+
+- Vote in chat polls and predictions from the chat cards (#129): one-tap free poll
+  votes with result bars, and a prediction sheet with balance, 10/100/1K/custom
+  amounts, a fresh balance read, the 10-point minimum and a saved transaction ID so
+  an unconfirmed spend can only be retried, never sent twice.
+- Signed-in chat history from Twitch GraphQL (upstream `0804ce1bf`), on by default
+  with a Chat → Messages switch; Twitch's history lacks sub/raid, timeout/ban,
+  chat-cleared and deleted-message notices, and the third-party service remains the
+  fallback when Twitch's history can't be loaded.
+- Cast stop outside the player: notification Stop casting (lock screen on Android
+  13+), Settings and the new "Casting to <device>" strip end the session without a
+  phone handoff and close the open player; downloads get the play-here offer.
+- Sign-in screen follows a live dark mode switch with "Change based on device theme"
+  on (#118); a restored Cronet choice falls back to OkHttp where no provider exists.
+- First full/foss release: `full` is the only GitHub/Obtainium APK (IzzyOnDroid
+  would take the same one); `foss` (no Google libraries or updater) is for F-Droid to
+  build from the tag.
+
+The source is prepared for 1.7.2; database version remains 36. Publication requires
+the signed candidate, upgrade from official 1.7.1, exact-APK device approval and
+independent release reviews. See `release-notes/1.7.2.md`, `MANUAL_QA.md` and
+`RELEASE_PROCESS.md`; candidate evidence belongs in the release PR/workflow record
+so recording QA does not change the frozen source SHA. The F-Droid submission
+(`docs/fdroid/com.tzii.thysttv.yml`, `DISTRIBUTION.md`) follows the published tag
+and needs the maintainer's go-ahead.
+
+## Upgrade baseline: 1.7.1 / code 20 (published November 29, 2026)
 
 - Rebuilt floating chat card: drag flush to any edge or corner from the top drag
   bar (taps pass through to chat, side-edge drags override gesture navigation),
@@ -15,13 +42,9 @@
   pinch/short-seek gesture edge cases (#121), clip chat downloads on deleted VoDs
   (#117), settings backup restore persistence (#120) and upstream German strings.
 
-The source is prepared for 1.7.1; database version remains 36. Publication requires
-the signed candidate, upgrade from official 1.7.0, exact-APK device approval and
-independent release reviews. See `release-notes/1.7.1.md`, `MANUAL_QA.md` and
-`RELEASE_PROCESS.md`; candidate evidence belongs in the release PR/workflow record
-so recording QA does not change the frozen source SHA.
+See `release-notes/1.7.1.md` for the previous release's scope and limitations.
 
-## Upgrade baseline: 1.7.0 / code 19 (published November 21, 2026)
+## Previous release: 1.7.0 / code 19 (published November 21, 2026)
 
 - Material 3 Expressive gesture sliders and optional "Number in the center"
   indicator style, with smooth 1% brightness/volume, accelerating VoD seek with

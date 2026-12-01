@@ -355,6 +355,8 @@ Human QA completed:
 
   Still open before tagging: the release prep PR (code 21) and the human QA
   above.
+- 2026-12-01: the release prep PR (code 21) is tracked in
+  `2026-12-01-release-1.7.2.md`; the human QA above is still open.
 
 ## Decisions
 

@@ -4,6 +4,28 @@ All notable changes to ThystTV should be documented here.
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-01
+
+### Added
+- Vote in chat polls and predictions from the chat cards (#129). While a poll is open, each choice is a button: one tap casts the free vote, then the card shows each choice's bar and share and a check on yours, and a trophy on the winner once the poll ends. While a prediction is open, an outcome opens a sheet with the Channel Points balance, 10, 100, 1,000 or a custom amount and a "Predict <amount>" button; afterwards the card says what you predicted and locks the other outcome. Without a Twitch web sign-in, the cards show results with "Sign in to vote".
+- Predictions re-read the balance, check the 10-point minimum and confirm the session is current before spending, and save the spend's transaction ID before sending. An unconfirmed prediction is never re-sent on its own: "Try again" reuses the same outcome, amount and ID, so it isn't spent twice, also after a channel switch, a sign-in restart or Android closing the app in the background.
+- While casting, the media notification has a Stop casting button (also in the media controls on Android 13+ lock screens and in the shade). With a Cast session and no player open, a "Casting to <device>" strip above the bottom bar shows the channel and title; its Stop and its Cast dialog's Stop casting and Disconnect stop the TV.
+- The app builds in two versions with the same application ID: `full` (GitHub Releases, which Obtainium also installs) with Google Cast, ML Kit chat translation, Cronet from Play services and the in-app updater, and `foss`, meant for F-Droid, without any Google library or the updater. A draft F-Droid recipe is in `docs/fdroid/`.
+
+### Changed
+- Signed in, chat history comes from Twitch's own GraphQL `recentChatMessages` instead of recent-messages.robotty.de (upstream Xtra `0804ce1bf`). It is on by default; Twitch's history has no sub, raid or other user notices and no timeout, ban, chat-cleared or deleted-message notices, so turning off Settings → Chat → Messages → "Load recent messages from Twitch when signed in" brings the third-party history back. Signed out, or when Twitch's history can't be loaded, the third-party service is still used (an empty Twitch history is kept), and the Recent message limit applies to both.
+- Stop casting in the notification and in Settings now ends the session without handing the stream to the phone, and closes the open player instead of restarting it, also after process death.
+- A download opened while casting offers "Stop casting and play here" like a VoD instead of a "disconnect first" message.
+- Release APKs no longer carry AGP's dependency-info signing block or `META-INF/version-control-info.textproto`.
+
+### Fixed
+- With Settings → Theme → "Change based on device theme" on, the sign-in screen re-colors when the system dark mode changes while it is open, keeping the Twitch web session, typed text and 2FA progress (#118). The open Twitch page keeps its colors until its next load.
+- A saved Cronet network library falls back to OkHttp where no Cronet provider exists: at app start in the foss build, and after a settings restore on a device without Play services. Requests used to fail.
+- The release workflow runs the unit-test tasks that exist (`testFullDebugUnitTest`, `testFossDebugUnitTest`).
+
+### Release metadata
+- Version 1.7.2 uses version code 21 and retains database version 36. Scope, residual limitations and upgrade guidance: `docs/release-notes/1.7.2.md`.
+
 ## [1.7.1] - 2026-11-28
 
 ### Changed

@@ -15,6 +15,44 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
 
 ## Checklist
 
+### 1.7.2 signed release candidate
+
+The 1.7.2 PRs (#141–#150) were checked with unit tests and on the emulator. Their own
+sections below are still open on a real device: Network library without Cronet, Chat
+history from Twitch, Vote in polls and predictions from chat (never tried on a live
+poll or prediction), Stop casting outside the player and the #118 item under Leaving
+sign-in for another app. Debug builds do not certify the signed release APK. Record
+exact candidate SHA, run ID, APK hash, device and results in the release PR/RC
+evidence; adding evidence must not change the frozen source tree.
+
+- [ ] Upgrade official 1.7.1 with the exact signed 1.7.2/code21 APK; preserve accounts,
+  settings, Stats, bookmarks, downloads and saved floating chat positions. Signed-in
+  offline cold start: Saved/Bookmarks/Downloads remain usable; restore networking and
+  retry.
+- [ ] The signed APK is the full version: Settings shows the Cast, chat translation
+  (arm64 only) and updater rows, and About mentions built-in update support. (Finding
+  the update from an official 1.7.1 with Check for updates can only be checked after
+  publication; it is in `RELEASE_PROCESS.md`'s post-publication checks.)
+- [ ] Foss release build, as F-Droid will build it (R8 runs only on release builds):
+  `assembleFossRelease` from the frozen SHA, signed with the debug key, on an emulator
+  or device without the official app (same application ID). It starts, plays live and
+  VoD, loads chat with history, minimizes and restores, and has no Cast, translation or
+  updater rows; restoring a backup from the full build keeps working (Network library
+  without Cronet).
+- [ ] Chat history after the upgrade: "Load recent messages from Twitch when signed in"
+  is on, history loads from Twitch, and turning it off brings back sub, raid and
+  timeout notices in the history.
+- [ ] Polls and predictions on a live channel, with the maintainer's go-ahead to vote and
+  spend: the "Vote in polls and predictions from chat" checks, at least one poll vote
+  and one small prediction.
+- [ ] Cast on real hardware: Stop casting from the notification (and the lock screen on
+  Android 13+), Settings and the Casting strip stops the TV, nothing plays on the phone
+  and the open player closes.
+- [ ] Player safety pass: live/VoD playback and resume, stream switching, minimize/restore,
+  close/reopen, PiP/background audio, speed/quality and audio-only labels,
+  brightness/volume/seek/pinch gestures, and floating chat with the poll and prediction
+  cards over video.
+
 ### Network library without Cronet (required)
 
 - [ ] Full on a device with Play services: choose Cronet in Debug settings, back up the
