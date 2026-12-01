@@ -20,6 +20,12 @@ internal interface CastButton {
     fun dispose()
 }
 
+/** "Casting to <device>" above the bottom navigation; see CastStripController in the full build. */
+internal interface CastStrip {
+    /** Shown only while this is true (no player screen is open) and a Cast session exists. */
+    fun setAllowed(allowed: Boolean)
+}
+
 /** The Settings row that stops an existing Cast session. */
 internal interface CastSessionControl {
     fun start()

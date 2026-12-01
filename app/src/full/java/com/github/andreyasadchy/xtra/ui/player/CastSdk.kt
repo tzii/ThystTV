@@ -2,6 +2,7 @@ package com.github.andreyasadchy.xtra.ui.player
 
 import android.content.Context
 import android.view.ViewStub
+import androidx.fragment.app.FragmentActivity
 import androidx.annotation.OptIn
 import androidx.media3.cast.CastPlayer
 import androidx.media3.cast.RemoteCastPlayer
@@ -9,6 +10,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.preference.PreferenceScreen
+import com.github.andreyasadchy.xtra.ui.main.CastStripController
 import com.github.andreyasadchy.xtra.ui.settings.CastSessionPreference
 import com.google.android.gms.cast.framework.CastContext
 
@@ -45,4 +47,6 @@ internal object CastSdk {
     fun createButton(stub: ViewStub): CastButton = PlayerCastUi(stub)
 
     fun attachStopPreference(screen: PreferenceScreen): CastSessionControl = CastSessionPreference.attach(screen)
+
+    fun createStrip(activity: FragmentActivity, stub: ViewStub): CastStrip = CastStripController(activity, stub)
 }

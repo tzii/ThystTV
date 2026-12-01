@@ -2,6 +2,7 @@ package com.github.andreyasadchy.xtra.ui.player
 
 import android.content.Context
 import android.view.ViewStub
+import androidx.fragment.app.FragmentActivity
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.preference.PreferenceScreen
@@ -30,5 +31,9 @@ internal object CastSdk {
     fun attachStopPreference(screen: PreferenceScreen): CastSessionControl = object : CastSessionControl {
         override fun start() = Unit
         override fun stop() = Unit
+    }
+
+    fun createStrip(activity: FragmentActivity, stub: ViewStub): CastStrip = object : CastStrip {
+        override fun setAllowed(allowed: Boolean) = Unit
     }
 }

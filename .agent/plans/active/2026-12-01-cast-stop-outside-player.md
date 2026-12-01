@@ -138,6 +138,9 @@ Human QA completed:
 - 2026-12-01: Created plan from the maintainer's choice and the Gemini review.
 - 2026-12-01: Steps 1-4 and their docs written on `fix/cast-stop-outside-player` (PR 1);
   the strip (step 5) follows as its own PR so each can be reviewed and reverted alone.
+- 2026-12-01: Step 5 written on `feat/cast-strip` (PR 2, on top of PR 1): `CastStrip` seam,
+  full `CastStripController` with `view_cast_strip`, a `ViewStub` between the nav host and
+  `navBarContainer`, `CastStripControllerTest`, docs.
 
 ## Decisions
 

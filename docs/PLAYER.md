@@ -930,6 +930,21 @@ only ended the session, so the handoff could move the stream to the phone, which
 then played it with no player open after Keep casting after closing the app (found
 by reading the code, not reproduced).
 
+While a Cast session is connected and no player screen is open (after Keep casting
+after closing the app and reopening ThystTV, or after Cancel on a "Stop casting and
+play here" offer), a strip above the bottom navigation reads "Casting to <device>",
+with the receiver's channel and title below it. `CastStripController` (full build
+only; `CastSdk.createStrip` returns a no-op in foss) inflates `view_cast_strip` from
+a `ViewStub` the first time it is needed, and only for an existing session: it
+watches the session through the no-argument `CastContext.getSharedInstance()`, so
+Cast is never initialized for it. `MainActivity` allows it only while
+`playerFragment == null`, because the minimized player already says "Playing on
+your Cast device". Its Stop runs the same `PlaybackSessionOwner.stopCasting()` as
+Settings (or ends the session when no playback service runs); tapping the strip
+opens the MediaRouter controller dialog (volume, pause, disconnect), which closes
+when the activity stops or a player opens. The strip takes the navigation bar's side
+insets and, when every tab is hidden, its bottom inset.
+
 Both route transfers and already-remote source switches apply the same URL
 eligibility policy. Local-only URLs are rejected before retained source/factory
 or receiver ownership changes. Service command rejection removes only the failed

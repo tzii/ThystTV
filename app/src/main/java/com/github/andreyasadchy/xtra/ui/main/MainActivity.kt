@@ -23,6 +23,7 @@ import android.os.PowerManager
 import android.view.Menu
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewStub
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
@@ -41,6 +42,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.fragment.app.FragmentTransaction
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -84,6 +86,8 @@ import com.github.andreyasadchy.xtra.ui.player.MediaPlayerFragment
 import com.github.andreyasadchy.xtra.ui.player.PlayerQualityNetworkProfile
 import com.github.andreyasadchy.xtra.ui.player.PlayerFragment
 import com.github.andreyasadchy.xtra.ui.player.PlaybackSessionOwner
+import com.github.andreyasadchy.xtra.ui.player.CastSdk
+import com.github.andreyasadchy.xtra.ui.player.CastStrip
 import com.github.andreyasadchy.xtra.ui.team.TeamFragmentDirections
 import com.github.andreyasadchy.xtra.ui.top.TopStreamsFragmentDirections
 import com.github.andreyasadchy.xtra.util.BuildFeatures
@@ -119,6 +123,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private lateinit var binding: ActivityMainBinding
+    private lateinit var castStrip: CastStrip
     private val viewModel: MainViewModel by viewModels()
     private lateinit var navController: NavController
     private var tvNavigation: TvNavigationFocus? = null
@@ -210,6 +215,7 @@ class MainActivity : AppCompatActivity() {
         applyTheme()
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        castStrip = CastSdk.createStrip(this, binding.castStrip)
         UpdateDialogController(this, viewModel.updater, UpdateHost.MAIN)
         setNavBarColor(resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT)
         val ignoreCutouts = prefs.getBoolean(C.UI_DRAW_BEHIND_CUTOUTS, false)
@@ -226,6 +232,15 @@ class MainActivity : AppCompatActivity() {
             binding.navBarContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
                 leftMargin = insets.left
                 rightMargin = insets.right
+            }
+            // The Cast strip (or its stub until it inflates) sits on the navigation bar, or on
+            // the screen's bottom edge when every tab is hidden.
+            binding.root.findViewById<View>(R.id.castStrip)?.let { strip ->
+                strip.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    leftMargin = insets.left
+                    rightMargin = insets.right
+                }
+                if (strip !is ViewStub) strip.updatePadding(bottom = if (binding.navBarContainer.isVisible) 0 else insets.bottom)
             }
             windowInsets
         }
@@ -909,6 +924,7 @@ class MainActivity : AppCompatActivity() {
         }
         previous?.close()
         playerFragment = fragment
+        updateCastStrip()
         supportFragmentManager.beginTransaction()
             .replace(R.id.playerContainer, fragment).commit()
         viewModel.isPlayerOpened = true
@@ -949,6 +965,7 @@ class MainActivity : AppCompatActivity() {
                 .commit()
         }
         playerFragment = null
+        updateCastStrip()
         viewModel.isPlayerOpened = false
         viewModel.onPlayerChanged()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
@@ -966,6 +983,12 @@ class MainActivity : AppCompatActivity() {
                 playerFragment?.maximize()
             }
         }
+        updateCastStrip()
+    }
+
+    /** The minimized player already shows a Cast session; the strip is for when none is open. */
+    private fun updateCastStrip() {
+        if (::castStrip.isInitialized) castStrip.setAllowed(playerFragment == null)
     }
 
     fun setSleepTimer(duration: Long) {
