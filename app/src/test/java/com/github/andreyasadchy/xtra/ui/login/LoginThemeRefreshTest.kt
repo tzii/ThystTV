@@ -9,8 +9,10 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.databinding.ActivityLoginBinding
+import com.google.android.material.button.MaterialButton
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -18,6 +20,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -47,6 +50,30 @@ class LoginThemeRefreshTest {
         assertEquals(dark.deviceCodeLogin.currentTextColor, live.deviceCodeLogin.currentTextColor)
         assertEquals(dark.textZoom.imageTintList?.defaultColor, live.textZoom.imageTintList?.defaultColor)
         assertSame(webView, live.webView)
+    }
+
+    @Test fun `through the activity's view factory the twin's buttons are the same Material buttons`() {
+        val controller = Robolectric.buildActivity(AppCompatActivity::class.java)
+        controller.get().setTheme(R.style.BaseLightTheme)
+        val activity = controller.create().get()
+        // As on screen: AppCompat's factory makes <Button> a MaterialButton.
+        val live = ActivityLoginBinding.inflate(activity.layoutInflater)
+        assertTrue(live.deviceCodeLogin is MaterialButton)
+        val lightTint = live.deviceCodeLogin.backgroundTintList?.defaultColor
+
+        activity.setTheme(R.style.BaseDarkTheme)
+        LoginThemeRefresh.apply(activity, R.layout.activity_login, live.root)
+
+        val dark = ActivityLoginBinding.inflate(activity.layoutInflater)
+        val button = live.deviceCodeLogin as MaterialButton
+        val darkButton = dark.deviceCodeLogin as MaterialButton
+        assertNotEquals(lightTint, darkButton.backgroundTintList?.defaultColor)
+        assertEquals(darkButton.backgroundTintList?.defaultColor, button.backgroundTintList?.defaultColor)
+        assertEquals(darkButton.rippleColor?.defaultColor, button.rippleColor?.defaultColor)
+        assertEquals((dark.deviceCodePane.next as MaterialButton).backgroundTintList?.defaultColor,
+            (live.deviceCodePane.next as MaterialButton).backgroundTintList?.defaultColor)
+        assertEquals(dark.deviceCodePane.codeText.highlightColor, live.deviceCodePane.codeText.highlightColor)
+        controller.destroy()
     }
 
     @Test fun `copying keeps a view's padding and skips a view of another class`() {

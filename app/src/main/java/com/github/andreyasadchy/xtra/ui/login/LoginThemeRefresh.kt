@@ -26,7 +26,12 @@ import com.google.android.material.progressindicator.CircularProgressIndicator
  */
 internal object LoginThemeRefresh {
 
-    /** [context] is the activity, so the twin is inflated with its current theme and view factory. */
+    /**
+     * [context] is the activity, so the twin is inflated with its current theme and AppCompat's
+     * view factory (a `<Button>` becomes the same `MaterialButton` as on screen). The clone keeps
+     * that factory, and setting [PlaceholderWebViews] on a clone merges the two instead of
+     * throwing "A factory has already been set", so the placeholder runs first.
+     */
     fun apply(context: Context, @LayoutRes layout: Int, root: View) {
         val inflater = LayoutInflater.from(context).cloneInContext(context).apply { factory2 = PlaceholderWebViews }
         copy(inflater.inflate(layout, null, false), root)
@@ -81,6 +86,7 @@ internal object LoginThemeRefresh {
             to.setTextColor(from.textColors)
             to.setHintTextColor(from.hintTextColors)
             to.setLinkTextColor(from.linkTextColors)
+            to.highlightColor = from.highlightColor
         }
         if (from is ImageView) (to as ImageView).imageTintList = from.imageTintList
         if (from is CircularProgressIndicator) {
