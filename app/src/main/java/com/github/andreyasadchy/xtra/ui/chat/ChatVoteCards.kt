@@ -5,6 +5,7 @@ import android.text.TextUtils
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.TextViewCompat
 import com.github.andreyasadchy.xtra.R
@@ -56,7 +57,9 @@ internal object ChatVoteCards {
             choices.forEachIndexed { index, choice ->
                 (container.getChildAt(index) as MaterialButton).apply {
                     text = choice.title
-                    isEnabled = mine?.sending != true
+                    // After an unclear answer only that choice may be tried again.
+                    val retryOnly = mine?.notice == PollNotice.UNCONFIRMED && mine.choiceId != null && mine.choiceId != choice.id
+                    isEnabled = mine?.sending != true && !retryOnly
                     setOnClickListener { choice.id?.let(onVote) }
                 }
             }
@@ -91,7 +94,8 @@ internal object ChatVoteCards {
         }
         binding.pollNotice.isVisible = notice != null
         notice?.let { binding.pollNotice.setText(it) }
-        binding.pollSignIn.isVisible = active && !signedIn
+        // Also when Twitch no longer accepts the viewer's token.
+        binding.pollSignIn.isVisible = active && (!signedIn || mine?.notice == PollNotice.LOGIN)
         binding.pollSignIn.setOnClickListener { onSignIn() }
     }
 
@@ -164,6 +168,8 @@ internal object ChatVoteCards {
         }
         val line = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
+            // The row's description reads the title and the share once.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(share, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
@@ -179,6 +185,8 @@ internal object ChatVoteCards {
             orientation = LinearLayout.VERTICAL
             setPadding(0, (4 * density).roundToInt(), 0, (4 * density).roundToInt())
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            // One stop per choice for screen readers, without adding a key focus stop on TV.
+            ViewCompat.setScreenReaderFocusable(this, true)
             addView(line)
             addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = (2 * density).roundToInt()

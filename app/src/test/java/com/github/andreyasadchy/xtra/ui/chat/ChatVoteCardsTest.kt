@@ -3,7 +3,9 @@ package com.github.andreyasadchy.xtra.ui.chat
 import android.app.Application
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
+import android.view.View
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.databinding.FragmentChatBinding
@@ -79,6 +81,23 @@ class ChatVoteCardsTest {
         assertTrue(rows()[0].contentDescription.contains(context.getString(R.string.poll_choice_mine)))
     }
 
+    @Test fun `screen readers read each result row once, with no extra key focus`() {
+        ChatVoteCards.renderPoll(binding, poll(), PollVote("poll", "a", closed = true), signedIn = true, onVote = {}, onSignIn = {})
+        val row = rows()[0]
+        assertTrue(ViewCompat.isScreenReaderFocusable(row))
+        assertFalse(row.isFocusable)
+        val line = row.findViewById<TextView>(R.id.pollChoiceTitle).parent as View
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, line.importantForAccessibility)
+    }
+
+    @Test fun `after an unclear answer only that choice can be tried again`() {
+        ChatVoteCards.renderPoll(binding, poll(), PollVote("poll", "a", notice = PollNotice.UNCONFIRMED), signedIn = true, onVote = {}, onSignIn = {})
+        val buttons = rows().map { it as MaterialButton }
+        assertTrue(buttons[0].isEnabled)
+        assertFalse(buttons[1].isEnabled)
+        assertEquals(context.getString(R.string.poll_vote_unconfirmed), binding.pollNotice.text.toString())
+    }
+
     @Test fun `a vote from another poll doesn't carry over`() {
         ChatVoteCards.renderPoll(binding, poll(), PollVote("older", "a", closed = true), signedIn = true, onVote = {}, onSignIn = {})
         assertTrue(rows().all { it is MaterialButton })
@@ -91,6 +110,12 @@ class ChatVoteCardsTest {
         assertTrue(binding.pollSignIn.isVisible)
         binding.pollSignIn.performClick()
         assertEquals(1, signIn)
+    }
+
+    @Test fun `a sign-in Twitch no longer accepts offers Sign in to vote`() {
+        ChatVoteCards.renderPoll(binding, poll(), PollVote("poll", notice = PollNotice.LOGIN), signedIn = true, onVote = {}, onSignIn = {})
+        assertTrue(binding.pollSignIn.isVisible)
+        assertEquals(context.getString(R.string.poll_vote_login), binding.pollNotice.text.toString())
     }
 
     @Test fun `a finished poll marks its winner and offers no vote`() {

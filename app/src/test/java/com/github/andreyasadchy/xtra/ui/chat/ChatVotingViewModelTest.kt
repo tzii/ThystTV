@@ -40,13 +40,14 @@ class ChatVotingViewModelTest {
     private val rewards: ChannelPointRewardsRepository = mock()
     private val sessions: ChannelPointRewardsSessionProvider = mock()
     private val saved = SavedStateHandle()
+    private val unconfirmed = UnconfirmedPredictions()
     private val session = ChannelPointRewardsSession("viewer", "channel", "streamer", "OkHttp", mapOf(C.HEADER_TOKEN to "fixture", C.HEADER_CLIENT_ID to "web-client"))
     private lateinit var vm: ChatVotingViewModel
 
     @Before fun setup() {
         Dispatchers.setMain(dispatcher)
         whenever(sessions.current("channel", "streamer")).thenReturn(session)
-        vm = ChatVotingViewModel(voting, rewards, saved, sessions)
+        vm = ChatVotingViewModel(voting, rewards, saved, sessions, unconfirmed)
     }
 
     @After fun teardown() = Dispatchers.resetMain()
@@ -78,12 +79,16 @@ class ChatVotingViewModelTest {
         whenever(voting.vote(any(), any(), any(), any(), any())).doSuspendableAnswer { throw IOException("fixture") }
         vm.vote(session, "poll", "a")
         advanceUntilIdle()
-        assertEquals(PollVote("poll", notice = PollNotice.UNCONFIRMED), vm.poll.value)
+        assertEquals(PollVote("poll", "a", notice = PollNotice.UNCONFIRMED), vm.poll.value)
+        // Another choice waits until Twitch answers this one.
+        vm.vote(session, "poll", "b")
+        advanceUntilIdle()
         vm.vote(session, "poll", "a")
         advanceUntilIdle()
         val ids = argumentCaptor<String>()
-        verify(voting, times(2)).vote(any(), any(), any(), any(), ids.capture())
+        verify(voting, times(2)).vote(any(), any(), eq("poll"), eq("a"), ids.capture())
         assertEquals(1, ids.allValues.toSet().size)
+        verify(voting, never()).vote(any(), any(), any(), eq("b"), any())
     }
 
     @Test fun `Twitch's answers decide whether voting stays open`() = runTest {
@@ -101,12 +106,25 @@ class ChatVotingViewModelTest {
             ChatVoteResult.UNAUTHENTICATED to PollVote("poll", notice = PollNotice.LOGIN),
         )
         for ((code, expected) in cases) {
-            val model = ChatVotingViewModel(voting, rewards, SavedStateHandle(), sessions)
+            val model = ChatVotingViewModel(voting, rewards, SavedStateHandle(), sessions, UnconfirmedPredictions())
             whenever(voting.vote(any(), any(), any(), any(), any())).thenReturn(ChatVoteResult.Refused(code))
             model.vote(session, "poll", "a")
             advanceUntilIdle()
             assertEquals(code, expected, model.poll.value)
         }
+    }
+
+    @Test fun `an answer for an older poll doesn't touch the vote in a newer one`() = runTest {
+        val old = CompletableDeferred<ChatVoteResult>()
+        whenever(voting.vote(any(), any(), eq("old"), any(), any())).doSuspendableAnswer { old.await() }
+        whenever(voting.vote(any(), any(), eq("new"), any(), any())).thenReturn(ChatVoteResult.Done())
+        vm.vote(session, "old", "a")
+        dispatcher.scheduler.runCurrent()
+        vm.vote(session, "new", "b")
+        advanceUntilIdle()
+        old.complete(ChatVoteResult.Refused("POLL_NOT_ACTIVE"))
+        advanceUntilIdle()
+        assertEquals(PollVote("new", "b", closed = true), vm.poll.value)
     }
 
     @Test fun `a viewer without a web token can't vote`() = runTest {
@@ -188,19 +206,67 @@ class ChatVotingViewModelTest {
         vm.openPrediction(session, "event", "yes")
         advanceUntilIdle()
         balance(0)
-        whenever(voting.predict(any(), any(), any(), any(), any())).thenReturn(ChatVoteResult.Refused("DUPLICATE_TRANSACTION"))
+        // What the repository makes of DUPLICATE_TRANSACTION: the first try went through.
+        whenever(voting.predict(any(), any(), any(), any(), any())).thenReturn(ChatVoteResult.Done())
         vm.predict(session, "event", "yes", 100)
         advanceUntilIdle()
         val ids = argumentCaptor<String>()
         verify(voting, times(2)).predict(any(), eq("event"), eq("yes"), eq(100), ids.capture())
         assertEquals(listOf(pending.transactionId, pending.transactionId), ids.allValues)
-        assertEquals(PredictionNotice.ALREADY_SENT, vm.sheet.value.notice)
+        assertTrue(vm.sheet.value.placed)
+        assertEquals(PredictionVote("event", "yes", 100), vm.prediction.value)
         assertNull(vm.pendingFor(session, "event"))
+    }
+
+    @Test fun `an unclear spend outlives the chat screen, as after signing in or switching channels`() = runTest {
+        balance(1000)
+        vm.openPrediction(session, "event", "yes")
+        advanceUntilIdle()
+        whenever(voting.predict(any(), any(), any(), any(), any())).doSuspendableAnswer { throw IOException("fixture") }
+        vm.predict(session, "event", "yes", 100)
+        advanceUntilIdle()
+        val pending = vm.pendingFor(session, "event")!!
+        // A new screen with no saved state, in the same process.
+        val next = ChatVotingViewModel(voting, rewards, SavedStateHandle(), sessions, unconfirmed)
+        assertEquals(pending, next.pendingFor(session, "event"))
+        next.openPrediction(session, "event", "yes")
+        advanceUntilIdle()
+        assertEquals(PredictionNotice.UNCONFIRMED, next.sheet.value.notice)
+        next.predict(session, "event", "yes", 250)
+        advanceUntilIdle()
+        verify(voting, times(1)).predict(any(), any(), any(), any(), any())
+    }
+
+    @Test fun `a retry refused before Twitch looked at it keeps the unclear spend`() = runTest {
+        balance(1000)
+        vm.openPrediction(session, "event", "yes")
+        advanceUntilIdle()
+        whenever(voting.predict(any(), any(), any(), any(), any())).doSuspendableAnswer { throw IOException("fixture") }
+        vm.predict(session, "event", "yes", 100)
+        advanceUntilIdle()
+        val pending = vm.pendingFor(session, "event")!!
+        val codes = listOf("RATE_LIMITED", "HTTP_429", "HTTP_403", ChatVoteResult.INTEGRITY, ChatVoteResult.UNAUTHENTICATED)
+        for (code in codes) {
+            whenever(voting.predict(any(), any(), any(), any(), any())).thenReturn(ChatVoteResult.Refused(code))
+            vm.predict(session, "event", "yes", 100)
+            advanceUntilIdle()
+            // The first try may still have spent: only it may go again.
+            assertEquals(code, pending, vm.pendingFor(session, "event"))
+        }
+        vm.predict(session, "event", "yes", 200)
+        advanceUntilIdle()
+        assertEquals(PredictionNotice.UNCONFIRMED, vm.sheet.value.notice)
+        val ids = argumentCaptor<String>()
+        verify(voting, times(codes.size + 1)).predict(any(), eq("event"), eq("yes"), eq(100), ids.capture())
+        assertEquals(List(codes.size + 1) { pending.transactionId }, ids.allValues)
+        verify(voting, never()).predict(any(), any(), any(), eq(200), any())
     }
 
     @Test fun `an unclear spend restored after process death is never sent by itself`() = runTest {
         val pending = PendingPrediction("viewer", "event", "yes", 100, "tx")
-        val restored = ChatVotingViewModel(voting, rewards, SavedStateHandle(mapOf("unconfirmedPredictions" to arrayListOf(pending.encode()))), sessions)
+        val restored = ChatVotingViewModel(
+            voting, rewards, SavedStateHandle(mapOf("unconfirmedPredictions" to arrayListOf(pending.encode()))), sessions, UnconfirmedPredictions(),
+        )
         advanceUntilIdle()
         verifyNoInteractions(voting)
         assertEquals(pending, restored.pendingFor(session, "event"))
@@ -219,11 +285,11 @@ class ChatVotingViewModelTest {
             "HTTP_429" to PredictionNotice.RATE_LIMITED,
             ChatVoteResult.INTEGRITY to PredictionNotice.FAILED,
             // Nothing ran, so the spend is not left unconfirmed.
-            ChatVoteResult.UNAUTHENTICATED to PredictionNotice.LOGIN,
+            ChatVoteResult.UNAUTHENTICATED to PredictionNotice.SIGN_IN_AGAIN,
         )
         balance(1000)
         for ((code, notice) in cases) {
-            val model = ChatVotingViewModel(voting, rewards, SavedStateHandle(), sessions)
+            val model = ChatVotingViewModel(voting, rewards, SavedStateHandle(), sessions, UnconfirmedPredictions())
             model.openPrediction(session, "event", "yes")
             advanceUntilIdle()
             whenever(voting.predict(any(), any(), any(), any(), any())).thenReturn(ChatVoteResult.Refused(code))

@@ -154,7 +154,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
     /** A web token is what Twitch takes for votes and predictions, as for Channel Points rewards. */
     private fun canVote(channelId: String?, channelLogin: String?) = rewardSessions.current(channelId, channelLogin).canRedeem
 
-    private fun signInToVote() {
+    internal fun signInToVote() {
         (activity as? MainActivity)?.let { it.loginResultLauncher?.launch(Intent(it, LoginActivity::class.java)) }
     }
 

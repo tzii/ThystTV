@@ -18,7 +18,10 @@ import javax.inject.Inject
 /** The viewer's vote in one poll, as far as this screen knows. */
 internal data class PollVote(
     val pollId: String,
-    /** The choice voted for, or being voted for while [sending]. Null when Twitch only said "already voted". */
+    /**
+     * The choice voted for, being voted for while [sending], or the only one that may be tried
+     * again after an [PollNotice.UNCONFIRMED] answer. Null when Twitch only said "already voted".
+     */
     val choiceId: String? = null,
     val sending: Boolean = false,
     /** No more voting here: show the results. */
@@ -32,12 +35,12 @@ internal enum class PollNotice { ALREADY_VOTED, ENDED, NOT_ALLOWED, RATE_LIMITED
 internal data class PredictionVote(val eventId: String, val outcomeId: String, val points: Int)
 
 /** A spend sent without a clear answer. Only this exact spend, with its transaction id, may be sent again. */
-internal data class PendingPrediction(val accountId: String, val eventId: String, val outcomeId: String, val points: Int, val transactionId: String) {
+data class PendingPrediction(val accountId: String, val eventId: String, val outcomeId: String, val points: Int, val transactionId: String) {
     fun encode() = listOf(accountId, eventId, outcomeId, points.toString(), transactionId).joinToString(SEPARATOR)
 
     companion object {
         private const val SEPARATOR = "\n"
-        fun decode(value: String) = value.split(SEPARATOR).takeIf { it.size == 5 }?.let {
+        fun decode(value: String): PendingPrediction? = value.split(SEPARATOR).takeIf { it.size == 5 }?.let {
             PendingPrediction(it[0], it[1], it[2], it[3].toIntOrNull() ?: return null, it[4])
         }
     }
@@ -45,7 +48,10 @@ internal data class PendingPrediction(val accountId: String, val eventId: String
 
 internal enum class PredictionNotice {
     LOGIN, LOAD_FAILED, MINIMUM, INSUFFICIENT, MAX_POINTS, OTHER_OUTCOME, ENDED, TERMS, REGION, NOT_ALLOWED,
-    RATE_LIMITED, FAILED, ALREADY_SENT,
+    RATE_LIMITED, FAILED,
+
+    /** Twitch didn't accept the viewer's token (expired or revoked). */
+    SIGN_IN_AGAIN,
 
     /** This spend was sent without a clear answer: only the same amount may be sent again. */
     UNCONFIRMED,
@@ -81,6 +87,7 @@ class ChatVotingViewModel @Inject constructor(
     private val rewards: ChannelPointRewardsRepository,
     private val savedState: SavedStateHandle,
     private val sessions: ChannelPointRewardsSessionProvider,
+    private val unconfirmed: UnconfirmedPredictions,
 ) : ViewModel() {
     private val _poll = MutableStateFlow<PollVote?>(null)
     internal val poll = _poll.asStateFlow()
@@ -90,7 +97,12 @@ class ChatVotingViewModel @Inject constructor(
     internal val prediction = _prediction.asStateFlow()
     private val _sheet = MutableStateFlow(PredictionSheetState())
     internal val sheet = _sheet.asStateFlow()
-    private var pending = savedState.get<ArrayList<String>>(PENDING)?.mapNotNull { PendingPrediction.decode(it) }.orEmpty()
+    init {
+        // After process death the process-wide list is empty; this screen's saved copy refills it.
+        savedState.get<ArrayList<String>>(PENDING)?.mapNotNull { PendingPrediction.decode(it) }?.forEach {
+            if (unconfirmed.find(it.accountId, it.eventId) == null) unconfirmed.put(it)
+        }
+    }
     private var sheetJob: Job? = null
     private var revision = 0L
 
@@ -98,6 +110,8 @@ class ChatVotingViewModel @Inject constructor(
     internal fun vote(session: ChannelPointRewardsSession, pollId: String, choiceId: String) {
         val current = _poll.value?.takeIf { it.pollId == pollId }
         if (current?.sending == true || current?.closed == true) return
+        // After an unclear answer only that choice, under its vote id, may go again.
+        if (current?.notice == PollNotice.UNCONFIRMED && current.choiceId != null && current.choiceId != choiceId) return
         val accountId = session.accountId
         if (!session.canRedeem || accountId == null) return
         // Same id for the same choice, so a retry after an unclear answer can't count twice.
@@ -125,7 +139,7 @@ class ChatVotingViewModel @Inject constructor(
                     ChatVoteResult.UNAUTHENTICATED, "HTTP_401" -> PollVote(pollId, notice = PollNotice.LOGIN)
                     else -> PollVote(pollId, notice = PollNotice.FAILED)
                 }
-                ChatVoteResult.Unknown -> PollVote(pollId, notice = PollNotice.UNCONFIRMED)
+                ChatVoteResult.Unknown -> PollVote(pollId, choiceId, notice = PollNotice.UNCONFIRMED)
             }
         }
     }
@@ -167,7 +181,7 @@ class ChatVotingViewModel @Inject constructor(
 
     /** The unconfirmed spend on this event, if any: only it may be sent (again). */
     internal fun pendingFor(session: ChannelPointRewardsSession, eventId: String) =
-        pending.find { it.accountId == session.accountId && it.eventId == eventId }
+        session.accountId?.let { unconfirmed.find(it, eventId) }
 
     /** Only the sheet's "Predict <points>" button, which names the amount, invokes this. */
     internal fun predict(session: ChannelPointRewardsSession, eventId: String, outcomeId: String, points: Int) {
@@ -215,7 +229,8 @@ class ChatVotingViewModel @Inject constructor(
                 }
                 // Saved before sending; a restored screen never sends it by itself.
                 val spend = retry ?: PendingPrediction(accountId, eventId, outcomeId, points, UUID.randomUUID().toString())
-                setPending(pending.filterNot { it.accountId == accountId && it.eventId == eventId } + spend)
+                unconfirmed.put(spend)
+                saveUnconfirmed()
                 dispatched = true
                 _sheet.value = _sheet.value.copy(sending = true)
                 val result = try {
@@ -225,7 +240,17 @@ class ChatVotingViewModel @Inject constructor(
                 } catch (e: Exception) {
                     ChatVoteResult.Unknown
                 }
-                if (result != ChatVoteResult.Unknown) setPending(pending - spend)
+                // A retry stands for the earlier, unclear try. An answer from before the prediction
+                // was looked at says nothing about that try, so its id stays the only one allowed.
+                val settled = when (result) {
+                    ChatVoteResult.Unknown -> false
+                    is ChatVoteResult.Refused -> retry == null || !notLookedAt(result.code)
+                    is ChatVoteResult.Done -> true
+                }
+                if (settled) {
+                    unconfirmed.remove(spend)
+                    saveUnconfirmed()
+                }
                 if (result is ChatVoteResult.Done) {
                     val earlier = _prediction.value?.takeIf { it.eventId == eventId && it.outcomeId == outcomeId }?.points ?: 0
                     _prediction.value = PredictionVote(eventId, outcomeId, result.points ?: (earlier + points))
@@ -239,6 +264,8 @@ class ChatVotingViewModel @Inject constructor(
                     )
                     ChatVoteResult.Unknown -> _sheet.value.copy(busy = false, sending = false, notice = PredictionNotice.UNCONFIRMED)
                 }
+                // The balance shown was read before this spend; these answers mean it may have changed.
+                if (result is ChatVoteResult.Refused && result.code in BALANCE_CHANGED) refreshBalance(session)
             } catch (e: CancellationException) {
                 if (revision == requestRevision) {
                     _sheet.value = _sheet.value.copy(busy = false, sending = false, notice = if (dispatched) PredictionNotice.UNCONFIRMED else _sheet.value.notice)
@@ -266,9 +293,8 @@ class ChatVotingViewModel @Inject constructor(
     private suspend fun loadBalance(session: ChannelPointRewardsSession) =
         rewards.load(session.networkLibrary, session.headers, session.channelLogin!!)?.balance
 
-    private fun setPending(value: List<PendingPrediction>) {
-        pending = value
-        savedState[PENDING] = ArrayList(value.map { it.encode() })
+    private fun saveUnconfirmed() {
+        savedState[PENDING] = ArrayList(unconfirmed.all().map { it.encode() })
     }
 
     private fun predictionNotice(code: String) = when (code) {
@@ -280,15 +306,18 @@ class ChatVotingViewModel @Inject constructor(
         "REGION_LOCKED", "CATEGORY_REGION_LOCKED" -> PredictionNotice.REGION
         "FORBIDDEN", "EVENT_MANAGER", "SPECTATOR_MODE_INELIGIBLE", "SPECTATOR_MODE_DUPLICATE" -> PredictionNotice.NOT_ALLOWED
         "RATE_LIMITED", "HTTP_429" -> PredictionNotice.RATE_LIMITED
-        ChatVoteResult.UNAUTHENTICATED, "HTTP_401" -> PredictionNotice.LOGIN
-        // The id was already used: Twitch has that request, whatever it answered then.
-        "DUPLICATE_TRANSACTION" -> PredictionNotice.ALREADY_SENT
+        ChatVoteResult.UNAUTHENTICATED, "HTTP_401" -> PredictionNotice.SIGN_IN_AGAIN
         else -> PredictionNotice.FAILED
     }
+
+    /** Refused by the gateway, or before Twitch looked at the prediction itself. */
+    private fun notLookedAt(code: String) = code.startsWith("HTTP_") || code in NOT_LOOKED_AT
 
     companion object {
         /** Twitch's smallest prediction. */
         internal const val MIN_POINTS = 10
         private const val PENDING = "unconfirmedPredictions"
+        private val NOT_LOOKED_AT = setOf("RATE_LIMITED", ChatVoteResult.INTEGRITY, ChatVoteResult.UNAUTHENTICATED)
+        private val BALANCE_CHANGED = setOf("NOT_ENOUGH_POINTS", "MAX_POINTS_PER_EVENT")
     }
 }

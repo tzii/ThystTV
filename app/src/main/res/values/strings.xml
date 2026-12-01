@@ -1033,6 +1033,7 @@
     <string name="prediction_retry" tools:ignore="MissingTranslation">Try again (%1$s)</string>
     <string name="prediction_loading" tools:ignore="MissingTranslation">Loading your balance…</string>
     <string name="prediction_sending" tools:ignore="MissingTranslation">Predicting…</string>
+    <string name="prediction_login_again" tools:ignore="MissingTranslation">Twitch didn\'t accept your sign-in. Sign in again to predict.</string>
     <string name="prediction_login" tools:ignore="MissingTranslation">Sign in with a Twitch web account to predict. A chat-only or Helix login can\'t spend Channel Points.</string>
     <string name="prediction_load_failed" tools:ignore="MissingTranslation">Couldn\'t load your balance.</string>
     <string name="prediction_minimum" tools:ignore="MissingTranslation">Predict at least %1$s points.</string>
@@ -1045,7 +1046,6 @@
     <string name="prediction_region" tools:ignore="MissingTranslation">Predictions aren\'t available in your region.</string>
     <string name="prediction_not_allowed" tools:ignore="MissingTranslation">You can\'t take part in this prediction.</string>
     <string name="prediction_failed" tools:ignore="MissingTranslation">Couldn\'t predict. Try again.</string>
-    <string name="prediction_already_sent" tools:ignore="MissingTranslation">Twitch already has this prediction. Check the totals before predicting again.</string>
     <string name="prediction_unconfirmed" tools:ignore="MissingTranslation">Twitch didn\'t confirm your prediction. Try again with the same amount; it can\'t be spent twice.</string>
     <string name="prediction_unconfirmed_other" tools:ignore="MissingTranslation">Your last prediction on this event wasn\'t confirmed. Open that outcome to try it again first.</string>
 </resources>

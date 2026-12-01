@@ -361,6 +361,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
+                android:accessibilityLiveRegion="polite"
                 android:textAppearance="?attr/textAppearanceBodyMedium"
                 android:visibility="gone"
                 tools:text="@string/poll_vote_already"
@@ -391,11 +392,13 @@
             app:layout_constraintTop_toBottomOf="@id/pollBody"
             tools:text="@string/remaining_time" />
 
+        <!-- The same 20dp icon with a larger target, since a choice button sits below it. -->
         <ImageView
             android:id="@+id/pollClose"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:layout_margin="4dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:contentDescription="@string/close"
+            android:padding="6dp"
             android:src="@drawable/baseline_close_black_36"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent"
@@ -477,6 +480,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
+                android:accessibilityLiveRegion="polite"
                 android:textAppearance="?attr/textAppearanceBodyMedium"
                 android:visibility="gone"
                 tools:text="@string/prediction_yours"
@@ -507,11 +511,13 @@
             app:layout_constraintTop_toBottomOf="@id/predictionBody"
             tools:text="@string/remaining_time" />
 
+        <!-- The same 20dp icon with a larger target, since the outcome chips sit below it. -->
         <ImageView
             android:id="@+id/predictionClose"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:layout_margin="4dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:contentDescription="@string/close"
+            android:padding="6dp"
             android:src="@drawable/baseline_close_black_36"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent"

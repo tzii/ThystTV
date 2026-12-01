@@ -123,8 +123,9 @@ class ChatVotingRepositoryTest {
         fun result(body: String) = json.decodeFromString(PollVoteResponse.serializer(), body).result()
         assertEquals(ChatVoteResult.Done(), result("""{"data":{"voteInPoll":{"error":null}}}"""))
         assertEquals(ChatVoteResult.Refused("TOKENS_REQUIRED"), result("""{"data":{"voteInPoll":{"error":{"code":"TOKENS_REQUIRED"}}}}"""))
-        // An error object without a code is still an error.
-        assertEquals(ChatVoteResult.Refused("UNKNOWN"), result("""{"data":{"voteInPoll":{"error":{}}}}"""))
+        // An error object without a code, or Twitch's own UNKNOWN, can't say whether it counted.
+        assertEquals(ChatVoteResult.Unknown, result("""{"data":{"voteInPoll":{"error":{}}}}"""))
+        assertEquals(ChatVoteResult.Unknown, result("""{"data":{"voteInPoll":{"error":{"code":"UNKNOWN"}}}}"""))
         assertEquals(ChatVoteResult.Refused(ChatVoteResult.INTEGRITY), result("""{"errors":[{"message":"failed integrity check"}]}"""))
         // Twitch's answer to an expired or revoked token, before anything runs.
         assertEquals(
@@ -144,6 +145,11 @@ class ChatVotingRepositoryTest {
         )
         // Still running under this id: it may yet spend.
         assertEquals(ChatVoteResult.Unknown, result("""{"data":{"makePrediction":{"error":{"code":"TRANSACTION_IN_PROGRESS"}}}}"""))
+        // Only a retry reuses an id, so Twitch has the earlier try: it went through.
+        assertEquals(ChatVoteResult.Done(null), result("""{"data":{"makePrediction":{"error":{"code":"DUPLICATE_TRANSACTION"}}}}"""))
+        // Neither says whether points were spent.
+        assertEquals(ChatVoteResult.Unknown, result("""{"data":{"makePrediction":{"error":{"code":"UNKNOWN"}}}}"""))
+        assertEquals(ChatVoteResult.Unknown, result("""{"data":{"makePrediction":{"error":{}}}}"""))
         assertEquals(ChatVoteResult.Refused(ChatVoteResult.INTEGRITY), result("""{"errors":[{"message":"failed integrity check"}]}"""))
         assertEquals(
             ChatVoteResult.Refused(ChatVoteResult.UNAUTHENTICATED),

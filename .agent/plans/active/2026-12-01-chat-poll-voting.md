@@ -73,9 +73,15 @@ Verified against `184470746`:
   - a fresh balance read (`ChannelPointsContext`) before spending;
   - an amount check against the fresh balance and the 10-point minimum;
   - the exact session must still be current.
-- **Unconfirmed predictions:** each spend's `transactionID` is saved, keyed by event, outcome
-  and amount, in `SavedStateHandle` before sending. "Try again" reuses it. Twitch then answers
-  `DUPLICATE_TRANSACTION` if the first try went through, which the sheet reports as placed.
+- **Unconfirmed predictions:** each spend's `transactionID` is saved, keyed by account and
+  event, before sending. It is kept for the whole process (`UnconfirmedPredictions`, so a new
+  chat screen after switching channels or signing in still finds it) and in `SavedStateHandle`
+  (process death). "Try again" reuses it. Twitch answers `DUPLICATE_TRANSACTION` only to a
+  reused id, so it already has the first try: the prediction counts as placed.
+  - A retry that is refused before Twitch looks at the prediction (a gateway refusal, an
+    integrity or token failure, `RATE_LIMITED`) keeps the saved id, since it says nothing
+    about the first try.
+  - Twitch's own `UNKNOWN` error is treated as an unclear answer, never as a refusal.
 - **Raw GQL mutations,** like the rewards redemption, so no persisted hash can go stale.
 - **One `ChatVotingViewModel`** scoped to the chat fragment holds both the poll vote and the
   prediction state, so the card and the sheet share it. Its state is keyed by poll and event
@@ -115,7 +121,8 @@ card"). Reviews: Grok 4.7 (xhigh) and GLM 5.4 (max) before merge.
 
 ## Implementation steps
 
-1. Parse `choice_id` and `multi_choice` into `Poll` (tests).
+1. Parse `choice_id` into `Poll` (tests). `multi_choice` isn't needed: Twitch answers a
+   second vote with `MULTI_CHOICE_VOTE_FORBIDDEN` or `TOKENS_REQUIRED`.
 2. Shared one-shot mutation helper; `ChatVotingRepository.vote` and `.predict` with request
    bodies and response mapping (tests).
 3. `ChatVotingViewModel`: vote and prediction flows, session checks, saved transaction ids
@@ -128,10 +135,10 @@ card"). Reviews: Grok 4.7 (xhigh) and GLM 5.4 (max) before merge.
 
 ## Verification
 
-- [ ] `./gradlew testFullDebugUnitTest`, then `./gradlew testFossDebugUnitTest`
-- [ ] `./gradlew assembleFossDebug` (full is built by its tests and lint)
-- [ ] `./gradlew lintFullDebug`
-- [ ] `scripts/check-foss-build.sh` on the foss runtime classpath and debug APK
+- [x] `./gradlew testFullDebugUnitTest` (1,728), then `./gradlew testFossDebugUnitTest` (1,706); 0 failures
+- [x] `./gradlew assembleFossDebug` (full is built by its tests and lint)
+- [x] `./gradlew lintFullDebug`: 0 errors, 340 warnings (unchanged)
+- [x] `scripts/check-foss-build.sh` on the foss runtime classpath and debug APK: all four pass
 
 ## Progress
 
@@ -148,3 +155,16 @@ card"). Reviews: Grok 4.7 (xhigh) and GLM 5.4 (max) before merge.
     the Human QA list.
   - The unused `poll_choice` and `poll_choice_winner` strings were removed from every
     locale: the result rows replace them.
+- 2026-12-01: GLM 5.4 (max) and Grok 4.7 (xhigh) reviews. Fixed from them:
+  - `DUPLICATE_TRANSACTION` on a retry is placed, so the sheet no longer offers a new spend.
+  - Unclear spends are kept for the whole process, not only in the chat screen's saved
+    state, which the restart after signing in dropped.
+  - After an unclear poll vote, only that choice can be tried again.
+  - A retry refused before Twitch looked at it no longer drops the saved transaction id.
+  - Twitch's `UNKNOWN` error counts as unclear.
+  - The balance is read again after `DUPLICATE_TRANSACTION`, `NOT_ENOUGH_POINTS` or
+    `MAX_POINTS_PER_EVENT`.
+  - A rejected token gets "Sign in again" with a sign-in button in the card and the sheet.
+  - Accessibility: the card notices are live regions, and each result row is read once.
+  - The poll and prediction close buttons have a 32dp target, since vote buttons now sit
+    below them.

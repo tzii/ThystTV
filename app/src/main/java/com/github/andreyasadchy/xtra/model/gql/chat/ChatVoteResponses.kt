@@ -14,7 +14,7 @@ sealed interface ChatVoteResult {
      */
     data class Refused(val code: String, val maxPoints: Int? = null, val pointsSpent: Int? = null) : ChatVoteResult
 
-    /** No answer either way: it may have been counted. */
+    /** No answer either way: it may have been counted. Twitch's own `UNKNOWN` error is this too. */
     data object Unknown : ChatVoteResult
 
     companion object {
@@ -33,6 +33,9 @@ private fun List<Error>?.refusal() = when {
     else -> null
 }
 
+/** Twitch's `UNKNOWN` code, or an error with no code, doesn't say whether anything ran. */
+private fun String?.isUnclear() = this == null || this == "UNKNOWN"
+
 @Serializable
 class PollVoteResponse(val errors: List<Error>? = null, val data: Data? = null) {
     @Serializable class Data(val voteInPoll: Payload? = null)
@@ -44,7 +47,8 @@ class PollVoteResponse(val errors: List<Error>? = null, val data: Data? = null) 
         val payload = data?.voteInPoll
         val refusal = errors.refusal()
         return when {
-            payload?.error != null -> ChatVoteResult.Refused(payload.error.code ?: "UNKNOWN")
+            payload?.error != null && payload.error.code.isUnclear() -> ChatVoteResult.Unknown
+            payload?.error?.code != null -> ChatVoteResult.Refused(payload.error.code)
             refusal != null -> ChatVoteResult.Refused(refusal)
             !errors.isNullOrEmpty() || payload == null -> ChatVoteResult.Unknown
             else -> ChatVoteResult.Done()
@@ -66,7 +70,10 @@ class PredictionResponse(val errors: List<Error>? = null, val data: Data? = null
         return when {
             // Another request with this transaction id is still running: it may yet spend.
             error?.code == "TRANSACTION_IN_PROGRESS" -> ChatVoteResult.Unknown
-            error != null -> ChatVoteResult.Refused(error.code ?: "UNKNOWN", error.maxPointsPerEvent, error.userPointsSpent)
+            // Only a retry reuses a transaction id: Twitch already has the earlier try, so it went through.
+            error?.code == "DUPLICATE_TRANSACTION" -> ChatVoteResult.Done()
+            error != null && error.code.isUnclear() -> ChatVoteResult.Unknown
+            error?.code != null -> ChatVoteResult.Refused(error.code, error.maxPointsPerEvent, error.userPointsSpent)
             refusal != null -> ChatVoteResult.Refused(refusal)
             !errors.isNullOrEmpty() || payload == null -> ChatVoteResult.Unknown
             else -> ChatVoteResult.Done(payload.prediction?.points)

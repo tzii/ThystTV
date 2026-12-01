@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
 import androidx.core.widget.addTextChangedListener
 import androidx.fragment.app.viewModels
@@ -59,6 +58,10 @@ class PredictionSheet : BottomSheetDialogFragment() {
         content.predictionSheetCustom.addTextChangedListener { render() }
         content.predictionSheetConfirm.setOnClickListener {
             amount()?.let { voting.predict(session(), eventId, outcomeId, it) }
+        }
+        content.predictionSheetSignIn.setOnClickListener {
+            (parentFragment as? ChatFragment)?.signInToVote()
+            dismiss()
         }
         // Before collecting, so an earlier sheet's state is never read as this one's.
         voting.openPrediction(session(), eventId, outcomeId)
@@ -125,6 +128,7 @@ class PredictionSheet : BottomSheetDialogFragment() {
         val amount = amount()
         val notice = when (state.notice) {
             PredictionNotice.LOGIN -> getString(R.string.prediction_login)
+            PredictionNotice.SIGN_IN_AGAIN -> getString(R.string.prediction_login_again)
             PredictionNotice.LOAD_FAILED -> getString(R.string.prediction_load_failed)
             PredictionNotice.MINIMUM -> getString(R.string.prediction_minimum, number.format(ChatVotingViewModel.MIN_POINTS))
             PredictionNotice.INSUFFICIENT -> getString(R.string.prediction_insufficient)
@@ -137,7 +141,6 @@ class PredictionSheet : BottomSheetDialogFragment() {
             PredictionNotice.NOT_ALLOWED -> getString(R.string.prediction_not_allowed)
             PredictionNotice.RATE_LIMITED -> getString(R.string.chat_vote_rate_limited)
             PredictionNotice.FAILED -> getString(R.string.prediction_failed)
-            PredictionNotice.ALREADY_SENT -> getString(R.string.prediction_already_sent)
             PredictionNotice.UNCONFIRMED -> getString(R.string.prediction_unconfirmed)
             PredictionNotice.UNCONFIRMED_OTHER -> getString(R.string.prediction_unconfirmed_other)
             null -> when {
@@ -151,6 +154,7 @@ class PredictionSheet : BottomSheetDialogFragment() {
         }
         content.predictionSheetNotice.isVisible = notice != null
         content.predictionSheetNotice.text = notice
+        content.predictionSheetSignIn.isVisible = state.notice == PredictionNotice.LOGIN || state.notice == PredictionNotice.SIGN_IN_AGAIN
         content.predictionSheetConfirm.text = when {
             amount == null -> getString(R.string.prediction_confirm_empty)
             pending != null -> getString(R.string.prediction_retry, number.format(amount))
@@ -181,7 +185,12 @@ class PredictionSheet : BottomSheetDialogFragment() {
         private val PRESETS = listOf(R.id.predictionAmount10 to 10, R.id.predictionAmount100 to 100, R.id.predictionAmount1000 to 1000)
 
         fun newInstance(channelId: String, channelLogin: String, eventId: String, outcomeId: String) = PredictionSheet().apply {
-            arguments = bundleOf(CHANNEL_ID to channelId, CHANNEL_LOGIN to channelLogin, EVENT_ID to eventId, OUTCOME_ID to outcomeId)
+            arguments = Bundle().apply {
+                putString(CHANNEL_ID, channelId)
+                putString(CHANNEL_LOGIN, channelLogin)
+                putString(EVENT_ID, eventId)
+                putString(OUTCOME_ID, outcomeId)
+            }
         }
     }
 }
