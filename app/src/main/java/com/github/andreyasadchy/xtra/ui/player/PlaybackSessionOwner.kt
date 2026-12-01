@@ -10,14 +10,17 @@ import java.lang.ref.WeakReference
 internal object PlaybackSessionOwner {
     private var owner: WeakReference<Player>? = null
     private var bridge: WeakReference<PlayerCastBridge>? = null
+    private var castStopper: (() -> Unit)? = null
+    private var stoppedRequest: String? = null
 
-    fun register(player: Player, castBridge: PlayerCastBridge? = null) {
+    fun register(player: Player, castBridge: PlayerCastBridge? = null, stopCasting: (() -> Unit)? = null) {
         owner = WeakReference(player)
         bridge = castBridge?.let(::WeakReference)
+        castStopper = stopCasting
     }
 
     fun unregister(player: Player) {
-        if (owner?.get() === player) { owner = null; bridge = null }
+        if (owner?.get() === player) { owner = null; bridge = null; castStopper = null }
     }
 
     fun hasMedia(): Boolean = owner?.get()?.let {
@@ -27,4 +30,16 @@ internal object PlaybackSessionOwner {
     fun hasRemoteMedia(): Boolean = owner?.get()?.let {
         hasMedia() && it.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE
     } == true
+
+    /**
+     * Stops casting from outside the player (Settings): the playback service clears the receiver
+     * and its own media before the session ends. False when no service runs.
+     */
+    fun stopCasting(): Boolean = castStopper?.let { it(); true } == true
+
+    /** The service stopped [request] because the user stopped casting outside the player. */
+    fun sourceStopped(request: String) { stoppedRequest = request }
+
+    /** A screen whose source was stopped this way closes instead of restarting it. */
+    fun wasStopped(request: String?): Boolean = request != null && request == stoppedRequest
 }

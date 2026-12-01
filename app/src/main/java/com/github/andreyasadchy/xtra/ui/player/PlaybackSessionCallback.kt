@@ -24,6 +24,7 @@ internal open class PlaybackSessionCallback : MediaSession.Callback {
             add(SessionCommand(PlaybackService.START_CLIP, Bundle.EMPTY))
             add(SessionCommand(PlaybackService.START_OFFLINE_VIDEO, Bundle.EMPTY))
             add(SessionCommand(PlaybackService.END_CAST_SESSION, Bundle.EMPTY))
+            add(SessionCommand(PlaybackService.STOP_CASTING, Bundle.EMPTY))
             add(SessionCommand(PlaybackService.CLOSE_SOURCE, Bundle.EMPTY))
             add(SessionCommand(PlaybackService.GET_SOURCE_REQUEST, Bundle.EMPTY))
             add(SessionCommand(PlaybackService.GET_CAST_AVAILABLE, Bundle.EMPTY))

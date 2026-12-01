@@ -901,11 +901,27 @@ replaces the receiver media through the same service. Phone-only audio processin
 quality/track controls, live rewind discovery and system PiP are unavailable remotely.
 
 The service registers its current player independently of any activity view.
-After reopening with a retained session, downloads remain blocked while media is
-remote. Switching to another backend without an attached Media3 player is
+Switching to another backend without an attached Media3 player is
 rejected while the service owns media, including after receiver disconnection
 returns it locally. Stop the session from its notification before switching.
 An ordinary default-backend online start continues to reuse the same service.
+
+Stopping casting outside the player: while the service's player is on a
+receiver, the media notification and lock screen show **Stop casting** (a
+`CommandButton` with `STOP_CASTING`, set through `setMediaButtonPreferences` on
+`onDeviceInfoChanged` and removed once playback is local). It and Settings → Stop
+casting (through `PlaybackSessionOwner.stopCasting()`) run
+`PlaybackService.stopCasting()`: the pending handoff is cancelled and the receiver
+and service media are cleared before the session ends, exactly like closing the
+player, so the stream never moves to the phone and nothing plays anywhere
+afterwards. The service marks the stopped source request in
+`PlaybackSessionOwner`; the screen that started it closes (at once if it is
+showing, otherwise when the app returns) instead of restarting a source it finds
+gone. If playback is already local, only the session ends. With no playback
+service, Settings ends the session directly. Before 1.7.2, Settings → Stop casting
+only ended the session, so the handoff could move the stream to the phone, which
+then played it with no player open after Keep casting after closing the app (found
+by reading the code, not reproduced).
 
 Both route transfers and already-remote source switches apply the same URL
 eligibility policy. Local-only URLs are rejected before retained source/factory
@@ -932,9 +948,10 @@ normally and resumes from the saved position, not the original open position. It
 ownership query cannot start it a second time (see Core Invariants). A start
 still unanswered when the screen stops is saved as unknown; if the
 process then dies, it replays at its original position (a narrow known gap).
-While receiver media exists, downloads are still blocked in `MainActivity` with a
-toast before any screen opens. With a connected but idle route, a download
-reaches the service and gets the same offer.
+Downloads go the same way as VoDs: with the default backend, a download opened
+while casting reaches the service and gets the same "Stop casting and play here"
+offer, whether the receiver is playing or idle. The other backends are refused
+in `MainActivity.startPlayer` while the service owns media.
 
 The receiver fetches the media URL directly. Phone HTTP headers/proxies are not
 forwarded. Receivers are browsers, so HLS needs CORS (issue #60): Twitch's usher

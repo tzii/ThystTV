@@ -4,6 +4,7 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceScreen
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.ui.player.CastSessionControl
+import com.github.andreyasadchy.xtra.ui.player.PlaybackSessionOwner
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManager
@@ -12,6 +13,7 @@ import com.google.android.gms.cast.framework.SessionManagerListener
 /** Controls an existing session only; opening Settings must never initialize Cast. */
 internal class CastSessionPreference(
     private val preference: Preference,
+    private val stopCasting: () -> Boolean = PlaybackSessionOwner::stopCasting,
     private val existingManager: () -> SessionManager? = {
         @Suppress("DEPRECATION")
         CastContext.getSharedInstance()?.sessionManager
@@ -51,7 +53,11 @@ internal class CastSessionPreference(
         preference.isVisible = false
         preference.setOnPreferenceClickListener {
             // Re-read at the moment of the tap; the receiver may have disconnected.
-            manager?.takeIf { it.currentCastSession != null }?.endCurrentSession(true)
+            manager?.takeIf { it.currentCastSession != null }?.let {
+                // The playback service clears the receiver and its own media before the session
+                // ends, so the stream can't move to the phone and play with no player open.
+                if (!stopCasting()) it.endCurrentSession(true)
+            }
             refresh()
             true
         }

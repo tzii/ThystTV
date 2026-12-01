@@ -249,6 +249,98 @@ class CastCloseSessionTest {
         verify(player, times(1)).stop()
     }
 
+    private fun castingService(request: String?, remote: Boolean = true): List<Any> {
+        val player = mock<Player>()
+        whenever(player.currentTracks).thenReturn(Tracks.EMPTY)
+        whenever(player.deviceInfo).thenReturn(
+            DeviceInfo.Builder(if (remote) DeviceInfo.PLAYBACK_TYPE_REMOTE else DeviceInfo.PLAYBACK_TYPE_LOCAL).build())
+        val session = mock<MediaSession>()
+        whenever(session.player).thenReturn(player)
+        val handoff = mock<CastPlaybackHandoff>()
+        val bridge = mock<PlayerCastBridge>()
+        whenever(bridge.handoff).thenReturn(handoff)
+        val service = mock<PlaybackService>(defaultAnswer = Mockito.CALLS_REAL_METHODS)
+        service.liveDvr = mock()
+        ReflectionHelpers.setField(service, "mediaSession", session)
+        ReflectionHelpers.setField(service, "castBridge", bridge)
+        ReflectionHelpers.setField(service, "sourceRequest", request)
+        return listOf(service, player, bridge, handoff)
+    }
+
+    @Test fun `stop casting outside the player clears the receiver before the session ends`() {
+        try {
+            for (request in listOf("accepted", null)) {
+                val (service, player, bridge, handoff) = castingService(request)
+                (service as PlaybackService).stopCasting()
+                inOrder(handoff, player, bridge) {
+                    verify(handoff as CastPlaybackHandoff).cancelPending(clearOwnership = true)
+                    verify(player as Player).pause()
+                    verify(player).stop()
+                    verify(player).clearMediaItems()
+                    verify(bridge as PlayerCastBridge).endSession()
+                }
+                org.junit.Assert.assertNull(ReflectionHelpers.getField<String?>(service, "sourceRequest"))
+            }
+            // Only a source this screen started marks it, so its screen closes instead of restarting it.
+            assertTrue(PlaybackSessionOwner.wasStopped("accepted"))
+            assertFalse(PlaybackSessionOwner.wasStopped("newer"))
+        } finally {
+            ReflectionHelpers.setField(PlaybackSessionOwner, "stoppedRequest", null)
+        }
+    }
+
+    @Test fun `stop casting after playback returned to the phone leaves it alone`() {
+        val (service, player, bridge, handoff) = castingService("accepted", remote = false)
+        (service as PlaybackService).stopCasting()
+        verify(player as Player, never()).pause()
+        verify(player, never()).stop()
+        verify(player, never()).clearMediaItems()
+        verifyNoInteractions(bridge, handoff)
+        assertFalse(PlaybackSessionOwner.wasStopped("accepted"))
+        org.junit.Assert.assertEquals("accepted", ReflectionHelpers.getField<String?>(service, "sourceRequest"))
+    }
+
+    @Test fun `the notification offers Stop casting only while playback is on a receiver`() {
+        val session = mock<MediaSession>()
+        val service = mock<PlaybackService>(defaultAnswer = Mockito.CALLS_REAL_METHODS)
+        ReflectionHelpers.setField(service, "mediaSession", session)
+        doReturn("Stop casting").whenever(service).getString(R.string.cast_stop)
+        val show = PlaybackService::class.java.getDeclaredMethod("showStopCasting", java.lang.Boolean.TYPE)
+            .apply { isAccessible = true }
+        show.invoke(service, true)
+        show.invoke(service, true)
+        val buttons = argumentCaptor<List<androidx.media3.session.CommandButton>>()
+        verify(session, times(1)).setMediaButtonPreferences(buttons.capture())
+        val button = buttons.firstValue.single()
+        org.junit.Assert.assertEquals(PlaybackService.STOP_CASTING, button.sessionCommand?.customAction)
+        org.junit.Assert.assertEquals("Stop casting", button.displayName.toString())
+        show.invoke(service, false)
+        verify(session).setMediaButtonPreferences(emptyList())
+        verify(session, times(2)).setMediaButtonPreferences(any())
+    }
+
+    @Test fun `a screen whose source was stopped outside the player closes instead of restarting it`() {
+        val controller = mock<MediaController>()
+        val (fragment, model) = currentFragment(controller)
+        val activity = fragment.activity as MainActivity
+        fun close() = call(fragment, "closeStoppedSource") as Boolean
+        try {
+            assertFalse(close())
+            PlaybackSessionOwner.sourceStopped("another-source")
+            assertFalse(close())
+            verify(controller, never()).release()
+            PlaybackSessionOwner.sourceStopped("accepted-source")
+            assertTrue(close())
+            verify(controller).release()
+            verify(activity).discardRejectedPlayer(fragment)
+            verify(controller, never()).sendCustomCommand(any(), any())
+            verify(controller, never()).play()
+            verifyNoInteractions(model)
+        } finally {
+            ReflectionHelpers.setField(PlaybackSessionOwner, "stoppedRequest", null)
+        }
+    }
+
     @Test fun `recreated screen with a retained model recovers its own service acceptance`() {
             val controller = mock<MediaController>()
             val (fragment, model) = currentFragment(controller)

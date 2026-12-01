@@ -101,8 +101,7 @@ class RetainedPlaybackOwnerTest {
                     for ((index, action) in actions.withIndex()) {
                         action()
                         assertNull("$backend route=$route entry=$index", activity.playerFragment)
-                        val message = if (remote && index == 3) R.string.cast_disconnect_download else R.string.player_session_in_use
-                        assertEquals(app.getString(message), ShadowToast.getTextOfLatestToast())
+                        assertEquals(app.getString(R.string.player_session_in_use), ShadowToast.getTextOfLatestToast())
                     }
                 }
             }
@@ -114,21 +113,30 @@ class RetainedPlaybackOwnerTest {
         }
     }
 
-    @Test fun `default backend download is rejected before creating unrelated playback UI`() {
-        val app = RuntimeEnvironment.getApplication()
+    @Test fun `Settings stops casting through the service that owns playback`() {
         val owner = mock<Player>()
-        whenever(owner.currentMediaItem).thenReturn(MediaItem.fromUri("https://example.com/old.m3u8"))
-        whenever(owner.deviceInfo).thenReturn(DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE).build())
-        PlaybackSessionOwner.register(owner)
+        var stops = 0
+        assertFalse(PlaybackSessionOwner.stopCasting())
+        PlaybackSessionOwner.register(owner, stopCasting = { stops++ })
         try {
-            val activity = Robolectric.buildActivity(MainActivity::class.java).get()
-            activity.startOfflineVideo(OfflineVideo(url = "file:///storage/download.mp4"))
-            assertNull(activity.playerFragment)
-            assertEquals(app.getString(R.string.cast_disconnect_download), ShadowToast.getTextOfLatestToast())
-            verify(owner, never()).setMediaItem(any())
-            verify(owner, never()).stop()
+            assertTrue(PlaybackSessionOwner.stopCasting())
+            assertEquals(1, stops)
         } finally {
             PlaybackSessionOwner.unregister(owner)
+        }
+        assertFalse(PlaybackSessionOwner.stopCasting())
+        assertEquals(1, stops)
+    }
+
+    @Test fun `only the source the user stopped outside the player counts as stopped`() {
+        try {
+            assertFalse(PlaybackSessionOwner.wasStopped(null))
+            PlaybackSessionOwner.sourceStopped("stopped")
+            assertTrue(PlaybackSessionOwner.wasStopped("stopped"))
+            assertFalse(PlaybackSessionOwner.wasStopped("newer"))
+            assertFalse(PlaybackSessionOwner.wasStopped(null))
+        } finally {
+            ReflectionHelpers.setField(PlaybackSessionOwner, "stoppedRequest", null)
         }
     }
 
