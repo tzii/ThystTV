@@ -24,6 +24,17 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
   with a cold start after the restore.
 - [ ] Foss: About shows no "built-in update support" line.
 
+### Chat history from Twitch (required)
+
+- [ ] Signed in, open a live channel with active chat: recent messages appear above the
+  live ones with names, colors, badges, emotes, cheers, reply headers and timestamps.
+- [ ] Settings → Chat → turn off "Load recent messages from Twitch when signed in", reopen
+  the stream: recent messages still load (from recent-messages.robotty.de).
+- [ ] Signed out: recent messages still load (from the third-party service).
+- [ ] Recent message limit at a low value (for example 5): no more than that many history
+  messages appear, plus a gray quote row above each reply.
+- [ ] Floating chat shows the history the same way.
+
 ### 1.7.1 signed release candidate
 
 On November 28 the maintainer tested the floating chat v2 debug build on a physical

@@ -6,6 +6,18 @@ decisions lives in [`UPSTREAM_SYNC.md`](UPSTREAM_SYNC.md). The 1.2-cycle ledger
 ([`RELEASE_1_2_UPSTREAM_COMMITS.md`](RELEASE_1_2_UPSTREAM_COMMITS.md)) is frozen history;
 new audits go here.
 
+## December 1, 2026: 1.7.2 upstream intake
+
+Audited from the 1.7.1 source plus the flavor split (`49e8ecae9`).
+
+**crackededed/Xtra** `0ab697de0..0804ce1bf` (three commits):
+
+| Commit | Disposition |
+| --- | --- |
+| `0804ce1bf` gql recent messages | Adapted (`sync/172-gql-recent-messages`). Signed-in viewers get chat history from Twitch's GraphQL `recentChatMessages` (`UserRecentMessages.graphql` and its schema types, plus the message's plain `text` for a message without fragments) instead of recent-messages.robotty.de; the `chat_use_gql_recent_messages` switch (on by default, same key as upstream) turns it off. ThystTV differences: the conversion lives in `RecentMessageUtils.parseTwitchMessage` with unit tests; the history honors the Recent message limit; a missing or failed Twitch answer falls back to the third-party service instead of loading nothing; emote end positions count code points. ThystTV has no recent-messages URL setting, so that part of the change doesn't apply. Not taken: the version and dependency bumps, and the 14 locale copies of the English string. |
+| `1f4ebd35e` Add Sardinian (sc) translation (#1096) | Deferred: a new locale is its own translation PR. |
+| `7c3c43f53` Update strings.xml (#1094), Galician | Deferred to the same translation PR. |
+
 ## November 22, 2026: 1.7.1 upstream and fork intake
 
 Audited from the 1.7.0 source (`d73e1db34`).
