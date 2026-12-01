@@ -29,7 +29,8 @@ import com.google.android.gms.cast.framework.media.RemoteMediaClient
  * "Casting to <device>" above the bottom navigation while a Cast session is alive and no player
  * screen is open: after Keep casting after closing the app, or after Cancel on a VoD offer. The
  * player covers every other case with its minimized "Playing on your Cast device". Stop ends the
- * session the way Settings does; tapping the strip opens the Cast controller dialog.
+ * session the way Settings does; tapping the strip opens the Cast controller dialog, whose own
+ * stop buttons do the same ([CastStripDialogFragment]).
  *
  * It watches an existing session only, from start to stop of the activity; it never initializes
  * Cast, so nothing is inflated for users who don't cast.
@@ -134,7 +135,7 @@ internal class CastStripController(
             override fun onCreateChooserDialogFragment(): MediaRouteChooserDialogFragment =
                 factory.onCreateChooserDialogFragment().also { dialog = it }
             override fun onCreateControllerDialogFragment(): MediaRouteControllerDialogFragment =
-                factory.onCreateControllerDialogFragment().also { dialog = it }
+                CastStripDialogFragment().also { dialog = it }
         }
         // The whole strip opens the same dialog as its Cast icon.
         view.setOnClickListener { button.performClick() }
@@ -153,5 +154,9 @@ internal class CastStripController(
     private fun dismissDialog() {
         dialog?.dismissAllowingStateLoss()
         dialog = null
+        // One the fragment manager restored when the activity was recreated (not on rotation,
+        // which MainActivity handles itself); the player's own Cast dialog is a different class.
+        activity.supportFragmentManager.fragments.filterIsInstance<CastStripDialogFragment>()
+            .forEach { it.dismissAllowingStateLoss() }
     }
 }

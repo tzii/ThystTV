@@ -940,10 +940,21 @@ watches the session through the no-argument `CastContext.getSharedInstance()`, s
 Cast is never initialized for it. `MainActivity` allows it only while
 `playerFragment == null`, because the minimized player already says "Playing on
 your Cast device". Its Stop runs the same `PlaybackSessionOwner.stopCasting()` as
-Settings (or ends the session when no playback service runs); tapping the strip
-opens the MediaRouter controller dialog (volume, pause, disconnect), which closes
-when the activity stops or a player opens. The strip takes the navigation bar's side
-insets and, when every tab is hidden, its bottom inset.
+Settings (or ends the session when no playback service runs). Tapping the strip
+opens the MediaRouter controller dialog (volume, pause, Stop casting, Disconnect)
+as `CastStripDialogFragment`, whose Stop casting and Disconnect run that same stop.
+MediaRouter's own buttons only unselect the route; with no player open, Media3 would
+then hand the stream to the phone, which would play it with no screen (and
+Disconnect would leave the TV playing too), so here Disconnect also stops the TV.
+The dialog closes when the activity stops or a player opens, including one the
+fragment manager restored after the activity was recreated. The strip takes the
+navigation bar's side insets and, when every tab is hidden, the system bars' bottom
+inset; like the navigation bar, it stays behind the keyboard.
+
+Known gap, older than the strip: with no player open, a session ended elsewhere
+(stopped on the TV, or from the system's Cast controls or another app) still hands
+the stream to the phone, which plays it with no screen; the notification is the
+only control then.
 
 Both route transfers and already-remote source switches apply the same URL
 eligibility policy. Local-only URLs are rejected before retained source/factory

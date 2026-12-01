@@ -26,7 +26,9 @@
         android:layout="@layout/view_cast_strip"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:layout_constraintBottom_toTopOf="@id/navBarContainer" />
+        app:layout_constraintBottom_toTopOf="@id/navBarContainer"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent" />
 
     <LinearLayout
         android:id="@+id/navBarContainer"

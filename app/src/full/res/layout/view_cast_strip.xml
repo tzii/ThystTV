@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- "Casting to <device>" above the bottom navigation, while no player is open (CastStripController).
-     Touch opens the Cast dialog from the whole row; D-pad focus goes to its two buttons only. -->
+     Touch opens the Cast dialog from the whole row; D-pad and keyboard focus go to its two
+     buttons only (KeyboardInaccessibleWidget). The strip is its own surface (Overdraw). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="?attr/colorSurfaceContainerHigh"
@@ -13,7 +15,8 @@
     android:minHeight="56dp"
     android:orientation="horizontal"
     android:paddingStart="4dp"
-    android:paddingEnd="8dp">
+    android:paddingEnd="8dp"
+    tools:ignore="Overdraw,KeyboardInaccessibleWidget">
 
     <androidx.mediarouter.app.MediaRouteButton
         android:id="@+id/castStripButton"

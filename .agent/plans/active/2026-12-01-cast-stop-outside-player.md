@@ -141,6 +141,19 @@ Human QA completed:
 - 2026-12-01: Step 5 written on `feat/cast-strip` (PR 2, on top of PR 1): `CastStrip` seam,
   full `CastStripController` with `view_cast_strip`, a `ViewStub` between the nav host and
   `navBarContainer`, `CastStripControllerTest`, docs.
+- 2026-12-01: Grok 4.7 (xhigh) and GLM 5.4 (max) reviewed both PRs on a snapshot. Fixed in
+  PR 1: the stopped request is saved in preferences (a background stop followed by process
+  death no longer restarts the stream on the phone); the button is set for a service created
+  while already casting; the download offer reads "Downloads can only play on this device.";
+  the docs say the lock screen shows the button on Android 13+ only (Media3 passes it to the
+  platform session as a custom action; older lock screens show the three compact actions).
+  Fixed in PR 2 (GLM's blocker): the strip's Cast dialog is `CastStripDialogFragment`, whose
+  Stop casting and Disconnect use the safe stop instead of MediaRouter's unselect, which handed
+  the stream to the phone with no player open; a dialog restored after recreation is dismissed
+  too; the strip's bottom padding ignores the keyboard; explicit horizontal constraints.
+  Not changed, with reasons in the PRs: a stop during a "play here" offer (the offer's own
+  button still plays locally, as asked), TV D-pad up from the bottom bar skipping the strip,
+  the strip showing under the closing player's fade.
 
 ## Decisions
 
@@ -162,6 +175,14 @@ Human QA completed:
   Alternatives considered: keep the screen paused with a play button that restarts the
   source (YouTube-like; needs a new restart path through `startOrReplay`), or keep the old
   Settings behavior of handing playback to the phone (the headless-audio bug).
+- Decision: the strip's Cast dialog stops through the playback service, and its Disconnect
+  stops the TV too.
+  Reason: MediaRouter's buttons only unselect the route; with no player open the service still
+  owns the stream and Media3's handoff plays it on the phone with no screen. Leaving the TV
+  playing on Disconnect would need a new service path; stopping is the safe reading.
+  Alternatives considered: no dialog (loses volume and pause), or making the service refuse
+  any handoff when no screen is attached (screens release their controller in `onStop`, so
+  that would also change background disconnects).
 - Decision: downloads use the VoD offer instead of a pre-check toast in `MainActivity`.
   Reason: the offer already exists for `START_OFFLINE_VIDEO` (`cast_disconnect_download`
   as its message); only the activity's early return kept downloads from reaching it.

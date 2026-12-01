@@ -240,7 +240,9 @@ class MainActivity : AppCompatActivity() {
                     leftMargin = insets.left
                     rightMargin = insets.right
                 }
-                if (strip !is ViewStub) strip.updatePadding(bottom = if (binding.navBarContainer.isVisible) 0 else insets.bottom)
+                // System bars only: like the navigation bar, the strip stays behind the keyboard.
+                if (strip !is ViewStub) strip.updatePadding(bottom = if (binding.navBarContainer.isVisible) 0 else
+                    windowInsets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom)
             }
             windowInsets
         }

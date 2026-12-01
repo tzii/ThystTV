@@ -7,7 +7,9 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
+import androidx.media3.common.Player
 import com.github.andreyasadchy.xtra.R
+import com.github.andreyasadchy.xtra.ui.player.PlaybackSessionOwner
 import com.google.android.gms.cast.CastDevice
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaMetadata
@@ -143,15 +145,45 @@ class CastStripControllerTest {
         assertEquals(null, screen.strip)
 
         val session = session()
+        val client = session.remoteMediaClient!!
         whenever(manager.currentCastSession).thenReturn(session)
+        listener.firstValue.onSessionResumed(session, false)
+        assertTrue(screen.strip!!.isVisible)
+        // The second line follows the receiver's media.
+        verify(client).registerCallback(any())
+        // The TV went away: the session is suspended, no longer connected.
+        whenever(session.isConnected).thenReturn(false)
+        listener.firstValue.onSessionSuspended(session, 0)
+        assertFalse(screen.strip!!.isVisible)
+        verify(client).unregisterCallback(any())
+        whenever(session.isConnected).thenReturn(true)
         listener.firstValue.onSessionResumed(session, false)
         assertTrue(screen.strip!!.isVisible)
         whenever(manager.currentCastSession).thenReturn(null)
         listener.firstValue.onSessionEnded(session, 0)
         assertFalse(screen.strip!!.isVisible)
+        verify(client, times(2)).unregisterCallback(any())
 
         screen.lifecycle.stop()
         verify(manager).removeSessionManagerListener(listener.firstValue, CastSession::class.java)
         verify(manager, never()).endCurrentSession(any())
+    }
+
+    @Test fun `the dialog's Stop casting and Disconnect stop through the playback service`() {
+        val screen = screen()
+        val owner = mock<Player>()
+        var stops = 0
+        PlaybackSessionOwner.register(owner, stopCasting = { stops++ })
+        try {
+            for (button in listOf(android.R.id.button1, android.R.id.button2)) {
+                val dialog = CastStripDialogFragment().onCreateControllerDialog(screen.activity, null)
+                dialog.create()
+                dialog.findViewById<View>(button)!!.performClick()
+            }
+            // MediaRouter's own buttons would only unselect the route, which hands the stream to the phone.
+            assertEquals(2, stops)
+        } finally {
+            PlaybackSessionOwner.unregister(owner)
+        }
     }
 }
