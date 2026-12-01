@@ -87,7 +87,8 @@ and uses the normal default factory. This also covers local playback with Cast o
   pending, and the mark is saved with the screen, until its command is sent. The
   ownership query never starts it a second time, so a recreation or
   process-death restore loads once. A loaded screen whose service lost its media
-  restarts on connect, but not again while that restart is still resolving (its
+  restarts on connect (unless the user stopped casting it outside the player: then
+  it closes, see Optional Google Cast), but not again while that restart is still resolving (its
   saved position, playlist or clip, until the start takes the result); a load
   that failed is retried on the next connect. A restored screen
   whose earlier source the service still holds (Don't keep activities) owns that
@@ -921,7 +922,9 @@ afterwards. The service marks the stopped source request in
 `PlaybackSessionOwner` and in preferences (`cast_stopped_source`), so a screen
 restored after process death still sees it; the screen that started it closes (at
 once if it is showing, otherwise when the app returns) instead of restarting a
-source it finds gone. If playback is already local, only the session ends. With no playback
+source it finds gone. A start the screen had not sent yet (a quality change still resolving, say)
+is a new request, so it still runs. If playback is already local, only the session
+ends. With no playback
 service, Settings ends the session directly. Before 1.7.2, Settings → Stop casting
 only ended the session, so the handoff could move the stream to the phone, which
 then played it with no player open after Keep casting after closing the app (found

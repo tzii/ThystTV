@@ -262,6 +262,8 @@ class CastCloseSessionTest {
         whenever(bridge.handoff).thenReturn(handoff)
         val service = mock<PlaybackService>(defaultAnswer = Mockito.CALLS_REAL_METHODS)
         service.liveDvr = mock()
+        // A real base context, so the service can save the stopped request in preferences.
+        ReflectionHelpers.setField(service, "mBase", RuntimeEnvironment.getApplication())
         ReflectionHelpers.setField(service, "mediaSession", session)
         ReflectionHelpers.setField(service, "castBridge", bridge)
         ReflectionHelpers.setField(service, "sourceRequest", request)
@@ -285,6 +287,9 @@ class CastCloseSessionTest {
             // Only a source this screen started marks it, so its screen closes instead of restarting it.
             assertTrue(PlaybackSessionOwner.wasStopped("accepted"))
             assertFalse(PlaybackSessionOwner.wasStopped("newer"))
+            // Saved too, for a screen restored after process death.
+            org.junit.Assert.assertEquals("accepted",
+                RuntimeEnvironment.getApplication().prefs().getString(C.CAST_STOPPED_SOURCE, null))
         } finally {
             ReflectionHelpers.setField(PlaybackSessionOwner, "stoppedRequest", null)
         }

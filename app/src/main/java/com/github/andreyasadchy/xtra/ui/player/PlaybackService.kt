@@ -739,9 +739,10 @@ class PlaybackService : MediaSessionService() {
      * (also on the lock screen) show; older lock screens show only the three compact actions.
      */
     private fun showStopCasting(show: Boolean) {
+        val session = mediaSession ?: return
         if (show == stopCastingShown) return
         stopCastingShown = show
-        mediaSession?.setMediaButtonPreferences(if (show) listOf(
+        session.setMediaButtonPreferences(if (show) listOf(
             CommandButton.Builder(CommandButton.ICON_STOP)
                 .setDisplayName(getString(R.string.cast_stop))
                 .setSessionCommand(SessionCommand(STOP_CASTING, Bundle.EMPTY))
