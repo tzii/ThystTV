@@ -11,6 +11,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.andreyasadchy.xtra.R
+import com.github.andreyasadchy.xtra.graphql.UserRecentMessagesQuery
 import com.github.andreyasadchy.xtra.model.chat.Badge
 import com.github.andreyasadchy.xtra.model.chat.ChannelPointReward
 import com.github.andreyasadchy.xtra.model.chat.ChatMessage
@@ -49,6 +50,7 @@ import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -152,7 +154,7 @@ class ChatViewModel @Inject constructor(
             addChatter(channelName)
             loadEmotes(channelId, channelLogin)
             if (applicationContext.prefs().getBoolean(C.CHAT_RECENT, true)) {
-                loadRecentMessages(networkLibrary, channelLogin)
+                loadRecentMessages(networkLibrary, channelId, channelLogin)
             }
             val isLoggedIn = !applicationContext.tokenPrefs().getString(C.USERNAME, null).isNullOrBlank() &&
                     (!TwitchApiHelper.getGQLHeaders(applicationContext, true)[C.HEADER_TOKEN].isNullOrBlank() ||
@@ -589,11 +591,15 @@ class ChatViewModel @Inject constructor(
         loadEmotes(channelId, channelLogin)
     }
 
-    fun loadRecentMessages(networkLibrary: String?, channelLogin: String) {
+    fun loadRecentMessages(networkLibrary: String?, channelId: String?, channelLogin: String) {
         viewModelScope.launch {
             try {
+                val limit = applicationContext.prefs().getInt(C.CHAT_RECENT_LIMIT, 100)
                 val list = mutableListOf<ChatMessage>()
-                playerRepository.loadRecentMessages(networkLibrary, channelLogin, applicationContext.prefs().getInt(C.CHAT_RECENT_LIMIT, 100).toString()).messages.forEach { message ->
+                val twitchMessages = loadTwitchRecentMessages(networkLibrary, channelId, channelLogin)
+                if (twitchMessages != null) {
+                    twitchMessages.takeLast(limit).forEach { list.addWithReplyHeader(RecentMessageUtils.parseTwitchMessage(it)) }
+                } else playerRepository.loadRecentMessages(networkLibrary, channelLogin, limit.toString()).messages.forEach { message ->
                     when {
                         message.contains("PRIVMSG") -> RecentMessageUtils.parseChatMessage(message, false)
                         message.contains("USERNOTICE") -> {
@@ -615,16 +621,7 @@ class ChatViewModel @Inject constructor(
                         }
                         message.contains("NOTICE") -> RecentMessageUtils.parseNotice(applicationContext, message)
                         else -> null
-                    }?.let {
-                        if (it.reply?.message != null) {
-                            list.add(ChatMessage(
-                                reply = it.reply,
-                                isReply = true,
-                                replyParent = it,
-                            ))
-                        }
-                        list.add(it)
-                    }
+                    }?.let { list.addWithReplyHeader(it) }
                 }
                 if (list.isNotEmpty() && messageStore.prepend(list)) {
                     scheduleMessageDrain()
@@ -633,6 +630,42 @@ class ChatViewModel @Inject constructor(
 
             }
         }
+    }
+
+    /**
+     * Twitch's own chat history for a signed-in viewer (from upstream Xtra). Null when the
+     * setting is off, the viewer is signed out or the request fails: the caller then asks the
+     * third-party recent-messages service, as before.
+     */
+    private suspend fun loadTwitchRecentMessages(networkLibrary: String?, channelId: String?, channelLogin: String): List<UserRecentMessagesQuery.RecentChatMessage>? {
+        if (!applicationContext.prefs().getBoolean(C.CHAT_USE_GQL_RECENT_MESSAGES, true)) return null
+        val gqlHeaders = TwitchApiHelper.getGQLHeaders(applicationContext, true)
+        if (gqlHeaders[C.HEADER_TOKEN].isNullOrBlank()) return null
+        return try {
+            val response = graphQLRepository.loadQueryUserRecentMessages(networkLibrary, gqlHeaders, channelId, channelLogin.takeIf { channelId.isNullOrBlank() })
+            if (applicationContext.prefs().getBoolean(C.ENABLE_INTEGRITY, false) && integrity.value == null &&
+                response.errors?.any { it.message == "failed integrity check" } == true
+            ) {
+                integrity.value = "refresh"
+            }
+            response.data?.user?.channel?.recentChatMessages
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** A message with a reply shows the replied-to message above it. */
+    private fun MutableList<ChatMessage>.addWithReplyHeader(message: ChatMessage) {
+        if (message.reply?.message != null) {
+            add(ChatMessage(
+                reply = message.reply,
+                isReply = true,
+                replyParent = message,
+            ))
+        }
+        add(message)
     }
 
     fun checkTranslateAllMessages(id: String) {
