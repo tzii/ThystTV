@@ -1197,6 +1197,11 @@ Screenshots, videos, logs, or APK links:
 - [ ] Repeat after closing the player with Keep casting after closing the app on, and after reopening ThystTV with retained receiver playback. Repeat in wide Settings and with a TV remote.
 - [ ] Disconnect/reconnect externally while Settings is open; the row tracks the session. Return after background and rotation; no duplicate callbacks.
 - [ ] VoD opened during Cast still offers Stop casting and play here; cancel preserves the receiver, accept resumes the VoD locally.
+- [ ] Casting strip: with Keep casting after closing the app on, close the player and reopen ThystTV. Above the bottom navigation, "Casting to <device>" shows the channel and title. Tap the strip's Stop: the TV stops, the strip goes away and nothing plays on the phone.
+- [ ] Repeat, but tap the strip: the Cast dialog opens (volume, pause, Stop casting, Disconnect). Volume and pause work. Tap Stop casting: the TV stops, the strip goes away and nothing plays on the phone. Repeat with Disconnect: the same (here it stops the TV too).
+- [ ] Casting, open a VoD and Cancel the offer: the strip appears for the session (idle if the VoD was opened from the casting player); Stop ends it. Open a stream from the strip's screen: the strip hides while the player (full or minimized) is open, and returns when the player closes without ending the session.
+- [ ] Strip layout: portrait and landscape phone, tablet, gesture and three-button navigation, all tabs hidden, RTL, 200% text, light and dark theme. It never covers list content or the minimized player. Disconnect from the TV's side: the strip disappears.
+- [ ] Strip with a TV remote (Google TV or the emulator's D-pad): down from the list reaches the strip's Cast and Stop buttons, both show a focus outline and work; note whether up from the bottom bar skips the strip.
 - [ ] Cast off or unavailable: no row, initialization, crash or change to local live/VoD playback. Check switching, minimize/restore, close/reopen, PiP/background, quality/speed, gestures and floating chat.
 
 ### Clip download duration

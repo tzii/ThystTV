@@ -12,11 +12,23 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         app:defaultNavHost="true"
-        app:layout_constraintBottom_toTopOf="@id/navBarContainer"
+        app:layout_constraintBottom_toTopOf="@id/castStrip"
         app:layout_constraintLeft_toLeftOf="parent"
         app:layout_constraintRight_toRightOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         tools:layout="@layout/fragment_media_pager" />
+
+    <!-- "Casting to <device>" while no player is open; full build only (CastStripController).
+         The inflated strip keeps the stub's id, so the constraints above still apply. -->
+    <ViewStub
+        android:id="@+id/castStrip"
+        android:inflatedId="@id/castStrip"
+        android:layout="@layout/view_cast_strip"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:layout_constraintBottom_toTopOf="@id/navBarContainer"
+        app:layout_constraintLeft_toLeftOf="parent"
+        app:layout_constraintRight_toRightOf="parent" />
 
     <LinearLayout
         android:id="@+id/navBarContainer"

@@ -1010,4 +1010,7 @@
     <string name="cast_playing_remotely" tools:ignore="MissingTranslation">Playing on your Cast device</string>
     <string name="cast_stop" tools:ignore="MissingTranslation">Stop casting</string>
     <string name="cast_stop_summary" tools:ignore="MissingTranslation">Disconnect and stop playback on the Cast device</string>
+    <string name="cast_strip_device" tools:ignore="MissingTranslation">Casting to %1$s</string>
+    <string name="cast_strip_device_unknown" tools:ignore="MissingTranslation">Casting</string>
+    <string name="cast_strip_stop" tools:ignore="MissingTranslation">Stop</string>
 </resources>

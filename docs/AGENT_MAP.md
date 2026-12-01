@@ -75,6 +75,10 @@ If more code-style rules are needed later, add `docs/CONVENTIONS.md` in a separa
   exists (foss at app start; after a settings restore, also no Play services). Full-only manifest entries (updater permission and
   receiver, Cast metadata) are in `app/src/full/AndroidManifest.xml`. Foss-only strings are
   in `app/src/foss/res/values/strings.xml`.
+- Cast outside the player: `ui/player/CastSdk.kt` (full and foss) is the seam; Settings →
+  Stop casting is `full/.../ui/settings/CastSessionPreference.kt`, the "Casting to <device>"
+  strip is `full/.../ui/main/CastStripController.kt` with `view_cast_strip.xml` (a `Space`
+  in foss), and both stop through `PlaybackSessionOwner.stopCasting()`.
 - In-app updater/changelog UI: search under `app/src/main/java/com/github/andreyasadchy/xtra/ui/common/`, `app/src/main/java/com/github/andreyasadchy/xtra/ui/settings/`, and `app/src/main/res/layout/`
 
 ### Release
