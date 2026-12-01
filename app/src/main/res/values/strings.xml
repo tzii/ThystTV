@@ -1021,6 +1021,7 @@
     <string name="poll_vote_already" tools:ignore="MissingTranslation">You already voted in this poll.</string>
     <string name="poll_vote_ended" tools:ignore="MissingTranslation">This poll has ended.</string>
     <string name="poll_vote_not_allowed" tools:ignore="MissingTranslation">You can\'t vote in this poll.</string>
+    <string name="poll_vote_login" tools:ignore="MissingTranslation">Twitch didn\'t accept your sign-in. Sign in again to vote.</string>
     <string name="poll_vote_failed" tools:ignore="MissingTranslation">Couldn\'t vote. Try again.</string>
     <string name="poll_vote_unconfirmed" tools:ignore="MissingTranslation">Twitch didn\'t confirm your vote. Tap the same choice to try again; it can\'t count twice.</string>
     <string name="prediction_yours" tools:ignore="MissingTranslation">You predicted %1$s points on %2$s</string>

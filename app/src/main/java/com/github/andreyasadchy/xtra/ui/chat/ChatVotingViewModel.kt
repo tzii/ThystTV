@@ -26,7 +26,7 @@ internal data class PollVote(
     val notice: PollNotice? = null,
 )
 
-internal enum class PollNotice { ALREADY_VOTED, ENDED, NOT_ALLOWED, RATE_LIMITED, FAILED, UNCONFIRMED }
+internal enum class PollNotice { ALREADY_VOTED, ENDED, NOT_ALLOWED, RATE_LIMITED, FAILED, UNCONFIRMED, LOGIN }
 
 /** A prediction Twitch confirmed: the viewer's [points] in total on [outcomeId]. */
 internal data class PredictionVote(val eventId: String, val outcomeId: String, val points: Int)
@@ -122,6 +122,7 @@ class ChatVotingViewModel @Inject constructor(
                     "POLL_NOT_ACTIVE", "POLL_NOT_FOUND" -> PollVote(pollId, closed = true, notice = PollNotice.ENDED)
                     "USER_FORBIDDEN", "INVALID_CHANNEL_ID" -> PollVote(pollId, closed = true, notice = PollNotice.NOT_ALLOWED)
                     "RATE_LIMITED", "HTTP_429" -> PollVote(pollId, notice = PollNotice.RATE_LIMITED)
+                    ChatVoteResult.UNAUTHENTICATED, "HTTP_401" -> PollVote(pollId, notice = PollNotice.LOGIN)
                     else -> PollVote(pollId, notice = PollNotice.FAILED)
                 }
                 ChatVoteResult.Unknown -> PollVote(pollId, notice = PollNotice.UNCONFIRMED)
@@ -279,6 +280,7 @@ class ChatVotingViewModel @Inject constructor(
         "REGION_LOCKED", "CATEGORY_REGION_LOCKED" -> PredictionNotice.REGION
         "FORBIDDEN", "EVENT_MANAGER", "SPECTATOR_MODE_INELIGIBLE", "SPECTATOR_MODE_DUPLICATE" -> PredictionNotice.NOT_ALLOWED
         "RATE_LIMITED", "HTTP_429" -> PredictionNotice.RATE_LIMITED
+        ChatVoteResult.UNAUTHENTICATED, "HTTP_401" -> PredictionNotice.LOGIN
         // The id was already used: Twitch has that request, whatever it answered then.
         "DUPLICATE_TRANSACTION" -> PredictionNotice.ALREADY_SENT
         else -> PredictionNotice.FAILED

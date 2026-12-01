@@ -98,6 +98,7 @@ class ChatVotingViewModelTest {
             // A gateway refusal may be a passing integrity or token problem: voting stays open.
             "HTTP_403" to PollVote("poll", notice = PollNotice.FAILED),
             ChatVoteResult.INTEGRITY to PollVote("poll", notice = PollNotice.FAILED),
+            ChatVoteResult.UNAUTHENTICATED to PollVote("poll", notice = PollNotice.LOGIN),
         )
         for ((code, expected) in cases) {
             val model = ChatVotingViewModel(voting, rewards, SavedStateHandle(), sessions)
@@ -217,6 +218,8 @@ class ChatVotingViewModelTest {
             "EVENT_MANAGER" to PredictionNotice.NOT_ALLOWED,
             "HTTP_429" to PredictionNotice.RATE_LIMITED,
             ChatVoteResult.INTEGRITY to PredictionNotice.FAILED,
+            // Nothing ran, so the spend is not left unconfirmed.
+            ChatVoteResult.UNAUTHENTICATED to PredictionNotice.LOGIN,
         )
         balance(1000)
         for ((code, notice) in cases) {

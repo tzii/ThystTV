@@ -126,6 +126,11 @@ class ChatVotingRepositoryTest {
         // An error object without a code is still an error.
         assertEquals(ChatVoteResult.Refused("UNKNOWN"), result("""{"data":{"voteInPoll":{"error":{}}}}"""))
         assertEquals(ChatVoteResult.Refused(ChatVoteResult.INTEGRITY), result("""{"errors":[{"message":"failed integrity check"}]}"""))
+        // Twitch's answer to an expired or revoked token, before anything runs.
+        assertEquals(
+            ChatVoteResult.Refused(ChatVoteResult.UNAUTHENTICATED),
+            result("""{"errors":[{"message":"unauthenticated","path":["voteInPoll"],"extensions":{"code":"Unauthenticated"}}],"data":{"voteInPoll":null}}"""),
+        )
         assertEquals(ChatVoteResult.Unknown, result("""{"errors":[{"message":"service timeout"}],"data":{"voteInPoll":null}}"""))
         assertEquals(ChatVoteResult.Unknown, result("""{"data":{}}"""))
     }
@@ -140,6 +145,10 @@ class ChatVotingRepositoryTest {
         // Still running under this id: it may yet spend.
         assertEquals(ChatVoteResult.Unknown, result("""{"data":{"makePrediction":{"error":{"code":"TRANSACTION_IN_PROGRESS"}}}}"""))
         assertEquals(ChatVoteResult.Refused(ChatVoteResult.INTEGRITY), result("""{"errors":[{"message":"failed integrity check"}]}"""))
+        assertEquals(
+            ChatVoteResult.Refused(ChatVoteResult.UNAUTHENTICATED),
+            result("""{"errors":[{"message":"unauthenticated","path":["makePrediction"]}],"data":{"makePrediction":null}}"""),
+        )
         assertEquals(ChatVoteResult.Unknown, result("""{"errors":[{"message":"service error"}]}"""))
     }
 }

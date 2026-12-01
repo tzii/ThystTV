@@ -10,7 +10,7 @@ sealed interface ChatVoteResult {
 
     /**
      * Twitch refused it, so nothing was counted or spent. [code] is Twitch's error code,
-     * `HTTP_<status>` for a gateway refusal, or [INTEGRITY].
+     * `HTTP_<status>` for a gateway refusal, [INTEGRITY] or [UNAUTHENTICATED].
      */
     data class Refused(val code: String, val maxPoints: Int? = null, val pointsSpent: Int? = null) : ChatVoteResult
 
@@ -19,11 +19,19 @@ sealed interface ChatVoteResult {
 
     companion object {
         const val INTEGRITY = "INTEGRITY"
+        const val UNAUTHENTICATED = "UNAUTHENTICATED"
     }
 }
 
-/** Twitch refuses an unverified client before running the mutation, so nothing ran. */
-private fun List<Error>?.failedIntegrity() = this?.any { it.message == "failed integrity check" } == true
+/**
+ * Twitch refuses an unverified client, or a token it doesn't accept (expired or revoked),
+ * before running the mutation, so nothing ran.
+ */
+private fun List<Error>?.refusal() = when {
+    this?.any { it.message == "failed integrity check" } == true -> ChatVoteResult.INTEGRITY
+    this?.any { it.message == "unauthenticated" } == true -> ChatVoteResult.UNAUTHENTICATED
+    else -> null
+}
 
 @Serializable
 class PollVoteResponse(val errors: List<Error>? = null, val data: Data? = null) {
@@ -34,9 +42,10 @@ class PollVoteResponse(val errors: List<Error>? = null, val data: Data? = null) 
     // A present error object with no code is still an error, never success.
     fun result(): ChatVoteResult {
         val payload = data?.voteInPoll
+        val refusal = errors.refusal()
         return when {
             payload?.error != null -> ChatVoteResult.Refused(payload.error.code ?: "UNKNOWN")
-            errors.failedIntegrity() -> ChatVoteResult.Refused(ChatVoteResult.INTEGRITY)
+            refusal != null -> ChatVoteResult.Refused(refusal)
             !errors.isNullOrEmpty() || payload == null -> ChatVoteResult.Unknown
             else -> ChatVoteResult.Done()
         }
@@ -53,11 +62,12 @@ class PredictionResponse(val errors: List<Error>? = null, val data: Data? = null
     fun result(): ChatVoteResult {
         val payload = data?.makePrediction
         val error = payload?.error
+        val refusal = errors.refusal()
         return when {
             // Another request with this transaction id is still running: it may yet spend.
             error?.code == "TRANSACTION_IN_PROGRESS" -> ChatVoteResult.Unknown
             error != null -> ChatVoteResult.Refused(error.code ?: "UNKNOWN", error.maxPointsPerEvent, error.userPointsSpent)
-            errors.failedIntegrity() -> ChatVoteResult.Refused(ChatVoteResult.INTEGRITY)
+            refusal != null -> ChatVoteResult.Refused(refusal)
             !errors.isNullOrEmpty() || payload == null -> ChatVoteResult.Unknown
             else -> ChatVoteResult.Done(payload.prediction?.points)
         }

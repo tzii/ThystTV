@@ -136,3 +136,15 @@ card"). Reviews: Grok 4.7 (xhigh) and GLM 5.4 (max) before merge.
 ## Progress
 
 - 2026-12-01: plan written; GQL inputs and the PubSub fields checked against public sources.
+- 2026-12-01: implemented (`cb9d1d17e` and follow-ups).
+  - Both mutations were sent signed out with dummy ids to Twitch GQL. Twitch's query
+    validation accepted them: the resolver answered "unauthenticated". A misspelled control
+    field failed validation ("Cannot query field"), so the shapes match today's API.
+  - The same check showed that Twitch answers an expired or revoked token with an
+    `unauthenticated` error before anything runs. It is now a definite refusal with a
+    sign-in notice, so it can't leave a prediction unconfirmed.
+  - `User.viewablePoll` and `Channel.activePredictionEvents` resolve too. No checked
+    channel had an open poll or prediction at the time, so the live card check is still on
+    the Human QA list.
+  - The unused `poll_choice` and `poll_choice_winner` strings were removed from every
+    locale: the result rows replace them.

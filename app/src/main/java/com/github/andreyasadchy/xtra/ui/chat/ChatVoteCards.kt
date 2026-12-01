@@ -85,6 +85,7 @@ internal object ChatVoteCards {
                 PollNotice.RATE_LIMITED -> R.string.chat_vote_rate_limited
                 PollNotice.FAILED -> R.string.poll_vote_failed
                 PollNotice.UNCONFIRMED -> R.string.poll_vote_unconfirmed
+                PollNotice.LOGIN -> R.string.poll_vote_login
                 null -> null
             }
         }
