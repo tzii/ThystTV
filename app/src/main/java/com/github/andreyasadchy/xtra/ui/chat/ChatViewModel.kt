@@ -597,6 +597,7 @@ class ChatViewModel @Inject constructor(
                 val limit = applicationContext.prefs().getInt(C.CHAT_RECENT_LIMIT, 100)
                 val list = mutableListOf<ChatMessage>()
                 val twitchMessages = loadTwitchRecentMessages(networkLibrary, channelId, channelLogin)
+                // An empty list is Twitch's answer for a quiet chat, so it doesn't fall back.
                 if (twitchMessages != null) {
                     twitchMessages.takeLast(limit).forEach { list.addWithReplyHeader(RecentMessageUtils.parseTwitchMessage(it)) }
                 } else playerRepository.loadRecentMessages(networkLibrary, channelLogin, limit.toString()).messages.forEach { message ->

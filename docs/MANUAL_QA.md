@@ -32,7 +32,7 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
   the stream: recent messages still load (from recent-messages.robotty.de).
 - [ ] Signed out: recent messages still load (from the third-party service).
 - [ ] Recent message limit at a low value (for example 5): no more than that many history
-  messages appear.
+  messages appear, plus a gray quote row above each reply.
 - [ ] Floating chat shows the history the same way.
 
 ### 1.7.1 signed release candidate
