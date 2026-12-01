@@ -45,7 +45,8 @@ class CastSessionPreferenceTest {
     @Test fun `stop uses the current session and ends receiver playback`() {
         val manager = mock<SessionManager>()
         whenever(manager.currentCastSession).thenReturn(mock<CastSession>())
-        val controls = CastSessionPreference(preference) { manager }
+        // No playback service runs: only the session is left to end.
+        val controls = CastSessionPreference(preference, stopCasting = { false }) { manager }
         controls.start()
         assertTrue(preference.isVisible)
         preference.onPreferenceClickListener!!.onPreferenceClick(preference)
@@ -54,6 +55,19 @@ class CastSessionPreferenceTest {
         preference.onPreferenceClickListener!!.onPreferenceClick(preference)
         verify(manager, times(1)).endCurrentSession(true)
         assertFalse(preference.isVisible)
+        controls.stop()
+    }
+
+    @Test fun `stop goes through the playback service when one runs`() {
+        val manager = mock<SessionManager>()
+        whenever(manager.currentCastSession).thenReturn(mock<CastSession>())
+        var stops = 0
+        val controls = CastSessionPreference(preference, stopCasting = { stops++; true }) { manager }
+        controls.start()
+        preference.onPreferenceClickListener!!.onPreferenceClick(preference)
+        // The service clears the receiver before it ends the session itself.
+        assertEquals(1, stops)
+        verify(manager, never()).endCurrentSession(any())
         controls.stop()
     }
 

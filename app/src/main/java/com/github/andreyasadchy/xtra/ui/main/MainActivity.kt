@@ -881,11 +881,8 @@ class MainActivity : AppCompatActivity() {
         startPlayer(fragment)
     }
 
+    /** While casting, Media3 offers "Stop casting and play here"; the other players refuse in [startPlayer]. */
     fun startOfflineVideo(video: OfflineVideo) {
-        if (PlaybackSessionOwner.hasRemoteMedia() || playerFragment?.isRemotePlayback() == true) {
-            Toast.makeText(this, R.string.cast_disconnect_download, Toast.LENGTH_LONG).show()
-            return
-        }
         val fragment = when (prefs.getString(C.PLAYER, "ExoPlayer")) {
             "MediaPlayer" -> MediaPlayerFragment.newInstance(video)
             else -> {
@@ -929,7 +926,10 @@ class MainActivity : AppCompatActivity() {
         removePlayer(sourceFragment, closeSession = true)
     }
 
-    /** A rejected start must not close the unrelated service media it found. */
+    /**
+     * Removes a player without closing service media: a rejected start's, which belongs to
+     * something else, or one the user stopped casting outside the player, which is already closed.
+     */
     internal fun discardRejectedPlayer(sourceFragment: Media3Fragment) {
         lifecycleScope.launch {
             withResumed { removePlayer(sourceFragment, closeSession = false) }

@@ -1137,9 +1137,9 @@ bright and dark video. Repeat the core rows with an RTL language.
   resume position, or at the link's timestamp with saved positions off. Leave
   the app while the offer is open and return: the offer appears again. Retain a
   session after closing the app, reopen, open a VoD and decline: the TV keeps
-  playing and no VoD position changes. A download while the receiver has media
-  still shows "Stop casting before opening a download"; with a connected idle
-  receiver it gets the stop-casting offer.
+  playing and no VoD position changes. A download opened while casting, with
+  the receiver playing or idle, gets the same offer: Stop casting plays it on the
+  phone from its saved position, Cancel keeps the TV as it was.
 - [ ] Connect to an idle receiver (nothing playing), then start a live stream:
   the TV starts playing on its own within a few seconds and the phone does not
   fall back. Repeat while the TV is playing another stream.
@@ -1191,7 +1191,9 @@ Screenshots, videos, logs, or APK links:
 
 ### Stop casting outside the player
 
-- [ ] Start Cast on real hardware. Open Settings: Stop casting is at the top. Tap it: receiver stops, the row disappears, and local playback follows the existing handoff.
+- [ ] Start Cast on real hardware. Open Settings: Stop casting is at the top. Tap it: the receiver stops, the row disappears, nothing plays on the phone, and the player closes when you go back.
+- [ ] While casting, the expanded media notification shows Stop casting after rewind, play/pause and forward; on Android 13+ the media controls in the shade and on the lock screen show it too (Android 12 and older lock screens show only the three). Tap it with the player maximized, minimized, with ThystTV in the background, and after Keep casting after closing the app: the TV stops, nothing plays on the phone, the notification goes away, and the player closes instead of restarting the stream. Once playback is back on the phone (disconnect from the Cast dialog), the button is gone.
+- [ ] Stop casting from the notification with the player open in the background, then end ThystTV's process (`adb shell am kill com.tzii.thysttv`) and reopen it: the player stays closed and nothing plays.
 - [ ] Repeat after closing the player with Keep casting after closing the app on, and after reopening ThystTV with retained receiver playback. Repeat in wide Settings and with a TV remote.
 - [ ] Disconnect/reconnect externally while Settings is open; the row tracks the session. Return after background and rotation; no duplicate callbacks.
 - [ ] VoD opened during Cast still offers Stop casting and play here; cancel preserves the receiver, accept resumes the VoD locally.

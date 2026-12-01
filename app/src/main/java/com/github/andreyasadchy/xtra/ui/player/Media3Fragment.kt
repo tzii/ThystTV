@@ -127,6 +127,8 @@ class Media3Fragment : PlayerFragment() {
             // Releasing a controller that is still connecting cancels it, which runs this listener too.
             if (future.isCancelled || controllerFuture !== future) return@addListener
             val controller = controllerFuture?.get()
+            // A start resolved while stopped replaces the stopped source; otherwise don't restart it.
+            if (pendingSourceStart == null && closeStoppedSource()) return@addListener
             controller?.let(::refreshCastUi)
             controller?.let(::refreshSourceOwnership)
             if (controller?.isCommandAvailable(Player.COMMAND_SET_VIDEO_SURFACE) == true) {
@@ -136,6 +138,8 @@ class Media3Fragment : PlayerFragment() {
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     controller?.let(::refreshCastUi)
+                    // Closing releases this controller, so not from inside its own callback.
+                    if (mediaItem == null) view?.post { if (player === controller) closeStoppedSource() }
                 }
 
                 override fun onDeviceInfoChanged(deviceInfo: DeviceInfo) {
@@ -762,6 +766,18 @@ class Media3Fragment : PlayerFragment() {
         Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
         releaseController()
         (activity as? MainActivity)?.discardRejectedPlayer(this)
+    }
+
+    /**
+     * The user stopped casting this screen's source outside the player (the notification or
+     * Settings). The service already closed it; close this screen too instead of restarting it.
+     */
+    private fun closeStoppedSource(): Boolean {
+        if (!PlaybackSessionOwner.wasStopped(sourceRequest, context?.prefs())) return false
+        acceptedStart = false
+        releaseController()
+        (activity as? MainActivity)?.discardRejectedPlayer(this)
+        return true
     }
 
     private fun releaseController() {

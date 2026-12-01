@@ -39,6 +39,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.ParsingLoadable
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -140,6 +141,7 @@ class PlaybackService : MediaSessionService() {
     private var lastSavedPosition: Long? = null
     private var savePositionTimer: Timer? = null
     private var sourceRequest: String? = null
+    private var stopCastingShown = false
 
     /** A Cast setting restored from another build must not switch Cast on in one without it. */
     private fun castEnabled() = BuildFeatures.cast && prefs().getBoolean(C.PLAYER_CAST, false)
@@ -201,6 +203,10 @@ class PlaybackService : MediaSessionService() {
                 override fun onPlayerError(error: PlaybackException) {
                     backgroundRetry?.onError(error, background && liveRecovery?.isLiveSource != true &&
                         player.deviceInfo.playbackType != androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE)
+                }
+
+                override fun onDeviceInfoChanged(deviceInfo: androidx.media3.common.DeviceInfo) {
+                    showStopCasting(deviceInfo.playbackType == androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE)
                 }
 
                 override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -290,6 +296,10 @@ class PlaybackService : MediaSessionService() {
                                 Bundle().apply { putString(SOURCE_REQUEST, sourceRequest) }))
                             END_CAST_SESSION -> {
                                 bridge.endSession()
+                                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                            }
+                            STOP_CASTING -> {
+                                stopCasting()
                                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                             }
                             START_STREAM -> {
@@ -718,7 +728,53 @@ class PlaybackService : MediaSessionService() {
                 }
             )
         }.build()
-        mediaSession?.player?.let { PlaybackSessionOwner.register(it, bridge) }
+        mediaSession?.player?.let { PlaybackSessionOwner.register(it, bridge, ::stopCasting) }
+        // A service started while a receiver already plays gets no device change for that state.
+        showStopCasting(player.deviceInfo.playbackType == androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE)
+    }
+
+    /**
+     * The media notification offers Stop casting while playback is on a receiver. Media3 also
+     * gives it to the platform session as a custom action, which Android 13+ media controls
+     * (also on the lock screen) show; older lock screens show only the three compact actions.
+     */
+    private fun showStopCasting(show: Boolean) {
+        val session = mediaSession ?: return
+        if (show == stopCastingShown) return
+        stopCastingShown = show
+        session.setMediaButtonPreferences(if (show) listOf(
+            CommandButton.Builder(CommandButton.ICON_STOP)
+                .setDisplayName(getString(R.string.cast_stop))
+                .setSessionCommand(SessionCommand(STOP_CASTING, Bundle.EMPTY))
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build()
+        ) else emptyList())
+    }
+
+    /**
+     * Stop casting from outside the player (the notification or Settings). Nothing may play on
+     * the phone afterwards, so the receiver and the service's media are cleared first, the way
+     * closing the player does, and the screen that started the source closes instead of
+     * restarting it.
+     */
+    internal fun stopCasting() {
+        val player = mediaSession?.player
+        if (player?.deviceInfo?.playbackType != androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE) {
+            // Playback is already back on the phone (or there is none): only the session is left.
+            CastSdk.endCurrentSession()
+            return
+        }
+        val request = sourceRequest
+        if (request != null) {
+            PlaybackSessionOwner.sourceStopped(request, prefs())
+            closeSource(request, disconnect = true)
+        } else {
+            castBridge?.handoff?.cancelPending(clearOwnership = true)
+            player.pause()
+            player.stop()
+            player.clearMediaItems()
+            castBridge?.endSession()
+        }
     }
 
     private fun reinitializeDynamicsProcessing(audioSessionId: Int) {
@@ -927,6 +983,7 @@ class PlaybackService : MediaSessionService() {
         const val START_CLIP = "startClip"
         const val START_OFFLINE_VIDEO = "startOfflineVideo"
         const val END_CAST_SESSION = "endCastSession"
+        const val STOP_CASTING = "stopCasting"
         const val CLOSE_SOURCE = "closeSource"
         const val SOURCE_REQUEST = "sourceRequest"
         const val GET_SOURCE_REQUEST = "getSourceRequest"
