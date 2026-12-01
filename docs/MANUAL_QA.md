@@ -935,6 +935,11 @@ Launcher entry `ui/main/LaunchActivity.kt`
   returns to the main screen.
 - [ ] Rotate, fold/unfold, resize in split screen and switch dark mode during
   sign-in: the page and anything typed stay.
+- [ ] With Appearance → Follow system on, switch system dark mode from Quick Settings
+  during sign-in (#118): the screen's own buttons, text, status and navigation bar
+  icons change to the new theme at once, and the page and anything typed stay. The
+  open Twitch page keeps its colors until it loads its next page (Twitch picks its
+  theme once per load). Repeat in both directions, and on the device-code (TV) screen.
 - [ ] Cold start from the icon after a reboot or force stop: the main screen opens
   once (no extra screen in Back), with the same splash and timing as before.
 - [ ] With a stream playing in PiP, tap the icon: the player returns to full screen
