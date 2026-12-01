@@ -612,8 +612,6 @@
     <string name="prediction_title">目前賽況預測：%s</string>
     <string name="prediction_locked">已鎖定</string>
     <string name="prediction_refunded">退還</string>
-    <string name="poll_choice">%1$d%% (%2$s): %3$s</string>
-    <string name="poll_choice_winner">🏆%1$d%% (%2$s): %3$s</string>
     <string name="prediction_outcome">%1$d%% (%2$s💎, %3$s👥): %4$s</string>
     <string name="prediction_outcome_winner">🏆%1$d%% (%2$s💎, %3$s👥): %4$s</string>
     <string name="api_token_settings">API 權杖設定</string>

@@ -99,6 +99,7 @@ object PubSubUtils {
                         Poll.PollChoice(
                             title = title,
                             totalVotes = choice?.optJSONObject("votes")?.let { votes -> if (!votes.isNull("total")) votes.optInt("total") else null },
+                            id = if (choice?.isNull("choice_id") == false) choice.optString("choice_id").takeIf { it.isNotBlank() } else null,
                         )
                     )
                 }

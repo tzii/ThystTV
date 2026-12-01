@@ -331,26 +331,50 @@
             android:layout_marginEnd="4dp"
             android:layout_marginBottom="5dp"
             android:textAppearance="?attr/textAppearanceTitleMedium"
-            app:layout_constraintBottom_toTopOf="@id/pollChoices"
+            app:layout_constraintBottom_toTopOf="@id/pollBody"
             app:layout_constraintEnd_toStartOf="@id/pollClose"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
             tools:text="@string/poll_title" />
 
-        <TextView
-            android:id="@+id/pollChoices"
+        <!-- Choice buttons while the viewer can vote, result rows otherwise (ChatVoteCards). -->
+        <LinearLayout
+            android:id="@+id/pollBody"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
-            android:layout_marginTop="5dp"
-            android:layout_marginEnd="4dp"
-            android:layout_marginBottom="5dp"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
+            android:layout_marginEnd="8dp"
+            android:orientation="vertical"
             app:layout_constraintBottom_toTopOf="@id/pollStatus"
-            app:layout_constraintEnd_toStartOf="@id/pollClose"
+            app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/pollTitle"
-            tools:text="50% (20): title\n50% (20): title" />
+            app:layout_constraintTop_toBottomOf="@id/pollTitle">
+
+            <LinearLayout
+                android:id="@+id/pollChoices"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/pollNotice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:visibility="gone"
+                tools:text="@string/poll_vote_already"
+                tools:visibility="visible" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/pollSignIn"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/chat_vote_sign_in"
+                android:visibility="gone"
+                tools:visibility="visible" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/pollStatus"
@@ -364,7 +388,7 @@
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toStartOf="@id/pollClose"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/pollChoices"
+            app:layout_constraintTop_toBottomOf="@id/pollBody"
             tools:text="@string/remaining_time" />
 
         <ImageView
@@ -422,11 +446,51 @@
             android:layout_marginEnd="4dp"
             android:layout_marginBottom="5dp"
             android:textAppearance="?attr/textAppearanceTitleMedium"
-            app:layout_constraintBottom_toTopOf="@id/predictionStatus"
+            app:layout_constraintBottom_toTopOf="@id/predictionBody"
             app:layout_constraintEnd_toStartOf="@id/predictionClose"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/predictionTitle"
             tools:text="50% (20💎, 20👥): title\n50% (20💎, 20👥): title" />
+
+        <!-- Outcome buttons while the viewer can predict, and their prediction (ChatVoteCards). -->
+        <LinearLayout
+            android:id="@+id/predictionBody"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:orientation="vertical"
+            app:layout_constraintBottom_toTopOf="@id/predictionStatus"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/predictionOutcomes">
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/predictionChoices"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+            <TextView
+                android:id="@+id/predictionMine"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:visibility="gone"
+                tools:text="@string/prediction_yours"
+                tools:visibility="visible" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/predictionSignIn"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/chat_vote_sign_in"
+                android:visibility="gone"
+                tools:visibility="visible" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/predictionStatus"
@@ -440,7 +504,7 @@
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toStartOf="@id/predictionClose"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/predictionOutcomes"
+            app:layout_constraintTop_toBottomOf="@id/predictionBody"
             tools:text="@string/remaining_time" />
 
         <ImageView
