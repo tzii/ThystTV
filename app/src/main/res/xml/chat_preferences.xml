@@ -167,6 +167,14 @@
             app:iconSpaceReserved="false"
             app:singleLineTitle="false" />
 
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="chat_use_gql_recent_messages"
+            android:summary="@string/recentMsg_twitch_summary"
+            android:title="@string/recentMsg_twitch"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
         <SeekBarPreference
             android:defaultValue="100"
             android:key="chat_recent_limit"

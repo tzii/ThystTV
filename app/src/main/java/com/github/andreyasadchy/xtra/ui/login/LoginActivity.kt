@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.TypedValue
@@ -27,7 +28,6 @@ import androidx.core.view.updateLayoutParams
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebResourceErrorCompat
-import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewClientCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -38,6 +38,8 @@ import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.applyTheme
 import com.github.andreyasadchy.xtra.util.getAlertDialogBuilder
+import com.github.andreyasadchy.xtra.util.getSafeBoolean
+import com.github.andreyasadchy.xtra.util.isLightTheme
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
 import com.github.andreyasadchy.xtra.util.isTelevision
@@ -82,10 +84,14 @@ class LoginActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityLoginBinding
 
+    /** The night-mode bits of the configuration the screen is colored for. */
+    private var nightMode = Configuration.UI_MODE_NIGHT_UNDEFINED
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyTheme()
+        nightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
@@ -197,18 +203,7 @@ class LoginActivity : AppCompatActivity() {
             if (!preservesSignIn && savedInstanceState == null) {
                 CookieManager.getInstance().removeAllCookies(null)
             }
-            val isLightTheme = obtainStyledAttributes(intArrayOf(androidx.appcompat.R.attr.isLightTheme)).use {
-                it.getBoolean(0, false)
-            }
-            @Suppress("DEPRECATION")
-            if (!isLightTheme) {
-                if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
-                    WebSettingsCompat.setForceDark(webView.settings, WebSettingsCompat.FORCE_DARK_ON)
-                }
-                if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK_STRATEGY)) {
-                    WebSettingsCompat.setForceDarkStrategy(webView.settings, WebSettingsCompat.DARK_STRATEGY_WEB_THEME_DARKENING_ONLY)
-                }
-            }
+            LoginThemeRefresh.applyDarkMode(webView, this@LoginActivity.isLightTheme)
             webView.settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -267,7 +262,7 @@ class LoginActivity : AppCompatActivity() {
                                             .setNegativeButton(getString(android.R.string.cancel), null)
                                             .setOnDismissListener {
                                                 if (getTvToken) {
-                                                    setupSecondaryWebView(networkLibrary, helixClientId, helixAuthUrl, isLightTheme)
+                                                    setupSecondaryWebView(networkLibrary, helixClientId, helixAuthUrl)
                                                 } else {
                                                     done()
                                                 }
@@ -450,8 +445,28 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val newNightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        if (newNightMode == nightMode) return
+        nightMode = newNightMode
+        // The manifest keeps this screen alive through a uiMode change, so the sign-in in
+        // progress survives; its colors follow the system theme here instead (#118).
+        if (prefs().getSafeBoolean(C.UI_THEME_FOLLOW_SYSTEM, false)) refreshTheme()
+    }
+
+    private fun refreshTheme() {
+        applyTheme()
+        obtainStyledAttributes(intArrayOf(android.R.attr.windowBackground)).use { it.getDrawable(0) }
+            ?.let { window.setBackgroundDrawable(it) }
+        LoginThemeRefresh.apply(this, R.layout.activity_login, binding.root)
+        LoginThemeRefresh.applyDarkMode(binding.webView, isLightTheme)
+        // Only once it is set up: its profile must be chosen before anything else touches it.
+        if (binding.secondaryWebView.isVisible) LoginThemeRefresh.applyDarkMode(binding.secondaryWebView, isLightTheme)
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
-    private fun setupSecondaryWebView(networkLibrary: String?, helixClientId: String?, helixAuthUrl: String, isLightTheme: Boolean) {
+    private fun setupSecondaryWebView(networkLibrary: String?, helixClientId: String?, helixAuthUrl: String) {
         with(binding) {
             webView.visibility = View.INVISIBLE
             secondaryWebView.visibility = View.VISIBLE
@@ -489,15 +504,7 @@ class LoginActivity : AppCompatActivity() {
             } else {
                 CookieManager.getInstance().removeAllCookies(null)
             }
-            @Suppress("DEPRECATION")
-            if (!isLightTheme) {
-                if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
-                    WebSettingsCompat.setForceDark(secondaryWebView.settings, WebSettingsCompat.FORCE_DARK_ON)
-                }
-                if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK_STRATEGY)) {
-                    WebSettingsCompat.setForceDarkStrategy(secondaryWebView.settings, WebSettingsCompat.DARK_STRATEGY_WEB_THEME_DARKENING_ONLY)
-                }
-            }
+            LoginThemeRefresh.applyDarkMode(secondaryWebView, this@LoginActivity.isLightTheme)
             secondaryWebView.settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true

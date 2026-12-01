@@ -202,6 +202,8 @@
     <string name="show_tags">Show tags</string>
     <string name="recentMsg_enable">Load recent messages</string>
     <string name="recentMsg_limit">Recent message limit</string>
+    <string name="recentMsg_twitch" tools:ignore="MissingTranslation">Load recent messages from Twitch when signed in</string>
+    <string name="recentMsg_twitch_summary" tools:ignore="MissingTranslation">Otherwise, or if Twitch doesn\'t send them, they come from recent-messages.robotty.de.</string>
     <string name="last_broadcast_date">Last broadcast %s</string>
     <string name="followed_at">Followed at %s</string>
     <string name="show_usernotice">Show user notices (subs, raids...)</string>

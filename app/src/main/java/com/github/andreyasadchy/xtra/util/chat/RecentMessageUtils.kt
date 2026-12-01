@@ -3,6 +3,7 @@ package com.github.andreyasadchy.xtra.util.chat
 import android.content.Context
 import androidx.core.content.ContextCompat
 import com.github.andreyasadchy.xtra.R
+import com.github.andreyasadchy.xtra.graphql.UserRecentMessagesQuery
 import com.github.andreyasadchy.xtra.model.chat.Badge
 import com.github.andreyasadchy.xtra.model.chat.ChannelPointReward
 import com.github.andreyasadchy.xtra.model.chat.ChatMessage
@@ -149,6 +150,55 @@ object RecentMessageUtils {
         return ChatMessage(
             systemMsg = TwitchApiHelper.getNoticeString(context, msgId, text),
             fullMsg = message
+        )
+    }
+
+    /** A message from Twitch's own chat history (GraphQL), shaped like [parseChatMessage]'s result. */
+    fun parseTwitchMessage(message: UserRecentMessagesQuery.RecentChatMessage): ChatMessage {
+        val fragments = message.content?.fragments
+        val text = StringBuilder()
+        var bits: Int? = null
+        val emotes = mutableListOf<TwitchEmote>()
+        if (!fragments.isNullOrEmpty()) {
+            fragments.forEach { fragment ->
+                val fragmentText = fragment.text ?: return@forEach
+                val cheer = fragment.content?.onCheermoteToken?.bitsAmount
+                val emoteId = fragment.content?.onEmote?.id
+                if (cheer != null) {
+                    bits = (bits ?: 0) + cheer
+                } else if (!emoteId.isNullOrBlank() && fragmentText.isNotEmpty()) {
+                    // Positions in code points with an inclusive end, as in IRC's emotes tag.
+                    val begin = text.codePointCount(0, text.length)
+                    emotes.add(TwitchEmote(id = emoteId, begin = begin, end = begin + fragmentText.codePointCount(0, fragmentText.length) - 1))
+                }
+                text.append(fragmentText)
+            }
+        } else {
+            message.content?.text?.let { text.append(it) }
+        }
+        return ChatMessage(
+            id = message.id,
+            userId = message.sender?.id,
+            userLogin = message.sender?.login,
+            userName = message.sender?.displayName,
+            message = text.toString(),
+            color = message.senderChatColor,
+            emotes = emotes,
+            badges = message.senderBadges?.mapNotNull { badge ->
+                val setId = badge.setID
+                val version = badge.version
+                if (!setId.isNullOrBlank() && !version.isNullOrBlank()) Badge(setId, version) else null
+            },
+            bits = bits,
+            reply = message.threadParentMessage?.id?.let {
+                Reply(
+                    threadParentId = it,
+                    userLogin = message.parentMessage?.sender?.login,
+                    userName = message.parentMessage?.sender?.displayName,
+                    message = message.parentMessage?.content?.text,
+                )
+            },
+            timestamp = message.sentAt?.toString()?.let { TwitchApiHelper.parseIso8601DateUTC(it) },
         )
     }
 
