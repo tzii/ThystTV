@@ -729,9 +729,15 @@ class PlaybackService : MediaSessionService() {
             )
         }.build()
         mediaSession?.player?.let { PlaybackSessionOwner.register(it, bridge, ::stopCasting) }
+        // A service started while a receiver already plays gets no device change for that state.
+        showStopCasting(player.deviceInfo.playbackType == androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE)
     }
 
-    /** The media notification and lock screen offer Stop casting while playback is on a receiver. */
+    /**
+     * The media notification offers Stop casting while playback is on a receiver. Media3 also
+     * gives it to the platform session as a custom action, which Android 13+ media controls
+     * (also on the lock screen) show; older lock screens show only the three compact actions.
+     */
     private fun showStopCasting(show: Boolean) {
         if (show == stopCastingShown) return
         stopCastingShown = show
@@ -759,7 +765,7 @@ class PlaybackService : MediaSessionService() {
         }
         val request = sourceRequest
         if (request != null) {
-            PlaybackSessionOwner.sourceStopped(request)
+            PlaybackSessionOwner.sourceStopped(request, prefs())
             closeSource(request, disconnect = true)
         } else {
             castBridge?.handoff?.cancelPending(clearOwnership = true)

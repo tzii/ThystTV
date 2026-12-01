@@ -135,6 +135,13 @@ class RetainedPlaybackOwnerTest {
             assertTrue(PlaybackSessionOwner.wasStopped("stopped"))
             assertFalse(PlaybackSessionOwner.wasStopped("newer"))
             assertFalse(PlaybackSessionOwner.wasStopped(null))
+            // After process death only the saved copy is left.
+            val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("stopped", 0)
+            PlaybackSessionOwner.sourceStopped("before-death", prefs)
+            ReflectionHelpers.setField(PlaybackSessionOwner, "stoppedRequest", null)
+            assertTrue(PlaybackSessionOwner.wasStopped("before-death", prefs))
+            assertFalse(PlaybackSessionOwner.wasStopped("before-death"))
+            assertFalse(PlaybackSessionOwner.wasStopped("newer", prefs))
         } finally {
             ReflectionHelpers.setField(PlaybackSessionOwner, "stoppedRequest", null)
         }

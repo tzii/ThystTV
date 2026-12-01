@@ -180,6 +180,8 @@ object C {
     const val PLAYER_LIVE_DVR = "player_live_dvr"
     const val PLAYER_LIVE_DVR_SIZE = "player_live_dvr_size"
     const val PLAYER_CAST = "player_cast"
+    /** Not a setting: the source request last stopped from outside the player (PlaybackSessionOwner). */
+    const val CAST_STOPPED_SOURCE = "cast_stopped_source"
     const val PLAYER_CAST_KEEP_ON_EXIT = "player_cast_keep_on_exit"
     const val PLAYER_BACKGROUND_AUDIO = "player_background_audio"
     const val PLAYER_BACKGROUND_AUDIO_LOCKED = "player_background_audio_locked"

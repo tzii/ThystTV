@@ -773,7 +773,7 @@ class Media3Fragment : PlayerFragment() {
      * Settings). The service already closed it; close this screen too instead of restarting it.
      */
     private fun closeStoppedSource(): Boolean {
-        if (!PlaybackSessionOwner.wasStopped(sourceRequest)) return false
+        if (!PlaybackSessionOwner.wasStopped(sourceRequest, context?.prefs())) return false
         acceptedStart = false
         releaseController()
         (activity as? MainActivity)?.discardRejectedPlayer(this)

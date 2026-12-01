@@ -52,6 +52,7 @@ class CastCloseSessionTest {
         doReturn(View(context)).whenever(fragment).view
         doReturn(activity).whenever(fragment).activity
         doReturn(context).whenever(fragment).requireContext()
+        doReturn(context).whenever(fragment).context
         whenever(activity.supportFragmentManager).thenReturn(manager)
         whenever(manager.findFragmentById(R.id.playerContainer)).thenReturn(fragment)
         ReflectionHelpers.setField(fragment, "viewModel\$delegate", lazyOf(model))
@@ -339,6 +340,19 @@ class CastCloseSessionTest {
         } finally {
             ReflectionHelpers.setField(PlaybackSessionOwner, "stoppedRequest", null)
         }
+    }
+
+    @Test fun `a screen restored after process death still closes for a stop from outside the player`() {
+        val controller = mock<MediaController>()
+        val (fragment, _) = currentFragment(controller)
+        fun close() = call(fragment, "closeStoppedSource") as Boolean
+        assertFalse(close())
+        // The process that recorded the stop is gone; only the saved copy is left.
+        RuntimeEnvironment.getApplication().prefs().edit { putString(C.CAST_STOPPED_SOURCE, "accepted-source") }
+        assertTrue(close())
+        verify(controller).release()
+        verify(fragment.activity as MainActivity).discardRejectedPlayer(fragment)
+        verify(controller, never()).play()
     }
 
     @Test fun `recreated screen with a retained model recovers its own service acceptance`() {
