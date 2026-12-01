@@ -28,13 +28,14 @@ F-Droid builds `foss` from the tag), and adds poll and prediction voting from th
 chat cards (#129), signed-in chat history from Twitch GraphQL (on by default, with
 the third-party service as fallback), Cast stop from the notification, Settings and
 the Casting strip without a phone handoff, the sign-in screen following a live dark
-mode switch (#118) and the Cronet-to-OkHttp fallback where no provider exists.
+mode switch when it follows the device theme (#118) and the Cronet-to-OkHttp
+fallback where no provider exists.
 Database version remains 36. Version 1.7.1 is the upgrade baseline for the exact
 signed-candidate QA; debug acceptance does not certify a signed release APK.
-Cast stays experimental and off by default, and only in `full`. Authenticated TV sign-in and physical
-Cast/TV coverage retain their documented limitations. Keep player lifecycle and
-experimental Twitch sync work separate. Follow `RELEASE_PROCESS.md` for candidate
-verification, reviews, exact-APK approval and publication.
+Cast stays experimental and off by default, and only in `full`. Authenticated TV
+sign-in and physical Cast/TV coverage retain their documented limitations. Keep player
+lifecycle and experimental Twitch sync work separate. Follow `RELEASE_PROCESS.md` for
+candidate verification, reviews, exact-APK approval and publication.
 
 ## Contribution And Style Conventions
 

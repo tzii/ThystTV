@@ -9,14 +9,15 @@
 - Signed-in chat history from Twitch GraphQL (upstream `0804ce1bf`), on by default
   with a Chat → Messages switch; Twitch's history lacks sub/raid, timeout/ban,
   chat-cleared and deleted-message notices, and the third-party service remains the
-  fallback.
+  fallback when Twitch's history can't be loaded.
 - Cast stop outside the player: notification Stop casting (lock screen on Android
   13+), Settings and the new "Casting to <device>" strip end the session without a
   phone handoff and close the open player; downloads get the play-here offer.
-- Sign-in screen follows a live dark mode switch (#118); a restored Cronet choice
-  falls back to OkHttp where no provider exists.
-- First full/foss release: `full` is the only GitHub/Obtainium/IzzyOnDroid APK;
-  `foss` (no Google libraries or updater) is built by F-Droid from the tag.
+- Sign-in screen follows a live dark mode switch with "Change based on device theme"
+  on (#118); a restored Cronet choice falls back to OkHttp where no provider exists.
+- First full/foss release: `full` is the only GitHub/Obtainium APK (IzzyOnDroid
+  would take the same one); `foss` (no Google libraries or updater) is for F-Droid to
+  build from the tag.
 
 The source is prepared for 1.7.2; database version remains 36. Publication requires
 the signed candidate, upgrade from official 1.7.1, exact-APK device approval and

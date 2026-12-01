@@ -30,10 +30,13 @@ evidence; adding evidence must not change the frozen source tree.
   offline cold start: Saved/Bookmarks/Downloads remain usable; restore networking and
   retry.
 - [ ] The signed APK is the full version: Settings shows the Cast, chat translation
-  (arm64 only) and updater rows, About mentions built-in update support, and an
-  official 1.7.1 finds the 1.7.2 update and installs it over itself.
-- [ ] Foss: a `foss` debug build (separate `.debug` application ID) installed next to it
-  starts, plays live and VoD, loads chat with history, and has no Cast, translation or
+  (arm64 only) and updater rows, and About mentions built-in update support. (Finding
+  the update from an official 1.7.1 with Check for updates can only be checked after
+  publication; it is in `RELEASE_PROCESS.md`'s post-publication checks.)
+- [ ] Foss release build, as F-Droid will build it (R8 runs only on release builds):
+  `assembleFossRelease` from the frozen SHA, signed with the debug key, on an emulator
+  or device without the official app (same application ID). It starts, plays live and
+  VoD, loads chat with history, minimizes and restores, and has no Cast, translation or
   updater rows; restoring a backup from the full build keeps working (Network library
   without Cronet).
 - [ ] Chat history after the upgrade: "Load recent messages from Twitch when signed in"

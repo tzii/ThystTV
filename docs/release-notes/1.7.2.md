@@ -1,23 +1,23 @@
 # ThystTV 1.7.2
 
-ThystTV 1.7.2 lets you vote in chat polls and predictions from the chat cards, loads chat history from Twitch when you're signed in, lets you stop casting from the notification and a new Casting strip without the stream jumping to the phone, and makes the sign-in screen follow a dark mode switch. It's also the first release built in two versions: the APK from GitHub has every feature, as before, and a version for F-Droid leaves out every Google library.
+ThystTV 1.7.2 lets you vote in chat polls and predictions from the chat cards, loads chat history from Twitch by default when you're signed in, and makes the sign-in screen follow a dark mode switch. In the version from GitHub, you can also stop casting from the notification and a new Casting strip without the stream jumping to the phone. It's also the first release built in two versions: the APK on GitHub keeps every feature, as before, and a version meant for F-Droid leaves out every Google library.
 
 ## Polls and predictions
 
-- While a poll is open, each choice in its chat card is a button. One tap casts your free vote; the card then shows every choice with a bar and its share, with a check on yours and a trophy on the winner once the poll ends (#129).
+- While a poll is open, each choice in its chat card is a button. One tap casts your free vote; the card then shows every choice with a bar and its share, with a check on yours, and a trophy on the winner once the poll ends (#129).
 - While a prediction is open, tap an outcome to pick how many Channel Points to spend: the sheet shows your balance, 10, 100, 1,000 or a custom amount, and a **Predict <amount>** button. The card then says what you predicted, and the other outcome can't be picked.
-- Before spending, ThystTV reads your balance again and checks the 10-point minimum. If Twitch doesn't confirm a prediction, nothing is sent again on its own: **Try again** sends the same outcome and amount, and Twitch counts it at most once.
-- Signed out, the cards show the results with a **Sign in to vote** button. Signing in restarts ThystTV, as it always does, so the player closes.
+- Before spending, ThystTV reads your balance again and checks the 10-point minimum. If Twitch doesn't confirm a prediction, nothing is sent again on its own: **Try again** sends the same outcome and amount under the same transaction, so it isn't spent twice.
+- Without a Twitch web sign-in, the cards show the results with a **Sign in to vote** button. Signing in restarts ThystTV, as it always does, so the player closes.
 
 ## Chat history
 
-- When you're signed in, the recent messages shown when a live chat opens now come from Twitch itself instead of the third-party recent-messages.robotty.de. Signed out, or when Twitch sends nothing, they still come from the third-party service.
+- When you're signed in, the recent messages shown when a live chat opens now come from Twitch itself by default, instead of the third-party recent-messages.robotty.de. Signed out, or when Twitch's history can't be loaded, they still come from the third-party service.
 - Twitch's history has only chat messages. It leaves out the sub, raid and other notices, the timeout, ban and chat-cleared notices, and the deleted-message notices the third-party service included. Live chat still shows all of them as they happen.
-- To get them back in the history, turn off **Settings → Chat → Messages → Load recent messages from Twitch when signed in**. The history also keeps to your Recent message limit.
+- To get them back in the history, turn off **Settings → Chat → Messages → Load recent messages from Twitch when signed in**. Either way, the history stays within your Recent message limit.
 
 ## Google Cast
 
-Cast is only in the version from GitHub (also on Obtainium and IzzyOnDroid). It stays experimental and off by default.
+Cast is only in the version from GitHub. It stays experimental and off by default.
 
 - While casting, the media notification has a **Stop casting** button after rewind, play/pause and forward. On Android 13 and later it also shows in the media controls in the notification shade and on the lock screen; Android 12 and older lock screens show only the three.
 - **Stop casting** in the notification and in Settings now stops the TV without moving the stream to the phone, and the open player closes instead of restarting it. This also holds when Android had closed ThystTV in the background.
@@ -26,17 +26,17 @@ Cast is only in the version from GitHub (also on Obtainium and IzzyOnDroid). It 
 
 ## Sign-in and fixes
 
-- The sign-in screen follows a system dark mode switch while it's open, without losing what you typed or your 2FA progress (#118). The Twitch page already showing keeps its colors until it loads its next page.
+- With **Settings → Theme → Change based on device theme** on, the sign-in screen follows a system dark mode switch while it's open, without losing what you typed or your 2FA progress (#118). The Twitch page already showing keeps its colors until it loads its next page.
 - A settings backup that chose Cronet as the network library switches to OkHttp when restored where Cronet isn't available, such as the F-Droid version or a device without Google Play services, instead of failing to load streams and chat.
 
 ## Two versions
 
-- ThystTV now builds in two versions with the same app ID. The version from GitHub Releases, Obtainium and IzzyOnDroid is the one you have: it keeps Google Cast, chat translation and the in-app updater. The F-Droid version has none of these and no other Google library; F-Droid builds it from this source and signs it with its own key.
+- ThystTV now builds in two versions with the same app ID. The version on GitHub Releases, which Obtainium also installs, keeps Google Cast, chat translation and the in-app updater. The version meant for F-Droid has none of these and no other Google library; F-Droid builds it from this source and signs it with its own key.
 - Because the keys differ, moving between the two means uninstalling first. Use **Settings → Backup settings and data** before you do: it keeps your settings and the app's data, but downloaded videos are lost.
 
 ## Scope and limitations
 
-- Twitch's voting and history APIs are private and can change. If voting stops working, the card says it couldn't vote and nothing is spent; if the history stops working, it falls back to the third-party service.
+- Twitch's voting and history APIs are private and can change. If voting stops working, the card or the prediction sheet says it couldn't vote or predict. A prediction Twitch didn't confirm may have gone through, so the sheet only offers **Try again** with the same amount. If the history stops loading, it comes from the third-party service.
 - New strings are in English until they're translated.
 - With no player open, a Cast session ended somewhere else (on the TV, from Android's own Cast controls or from another app) can still move the stream to the phone, which then plays it with no screen open. Stop casting from the strip, the notification or Settings instead.
 
