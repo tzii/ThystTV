@@ -13,6 +13,7 @@ ThystTV is viewer-first. Protect stable playback, fast VoD controls, floating ch
 Read:
 
 - `docs/ROADMAP.md`
+- `docs/release-notes/1.7.2.md`
 - `docs/release-notes/1.7.1.md`
 - `docs/release-notes/1.7.0.md`
 - `docs/release-notes/1.6.0.md`
@@ -21,18 +22,16 @@ Read:
 - `docs/release-notes/1.5.0.md`
 - `CHANGELOG.md`
 
-This source targets 1.7.1/code 20, based on published 1.7.0/code 19. It rebuilds
-floating chat as a freely positioned rounded card with live **Aa** styling
-(Clear/Shade/Solid, text sizes, Bold, Fade old messages, Reply bar), controls-scoped
-corner resize, tap-through drag band and side-edge back-gesture exclusion; adds
-quiet Following → Live auto-refresh (#128); and fixes chat poll/prediction/banner
-tap shielding (#129), Helix `/timeout` duration units, Watch from beginning start
-position, VoD rebuffer controls, Display mode Cancel, gesture feedback edge cases
-(#121), clip chat downloads on deleted VoDs (#117), settings restore persistence
-(#120) and German translations.
-Database version remains 36. Version 1.7.0 is the upgrade baseline for the exact
+This source targets 1.7.2/code 21, based on published 1.7.1/code 20. It is the
+first release with `full` and `foss` flavors (only `full` is published on GitHub;
+F-Droid builds `foss` from the tag), and adds poll and prediction voting from the
+chat cards (#129), signed-in chat history from Twitch GraphQL (on by default, with
+the third-party service as fallback), Cast stop from the notification, Settings and
+the Casting strip without a phone handoff, the sign-in screen following a live dark
+mode switch (#118) and the Cronet-to-OkHttp fallback where no provider exists.
+Database version remains 36. Version 1.7.1 is the upgrade baseline for the exact
 signed-candidate QA; debug acceptance does not certify a signed release APK.
-Cast stays experimental and off by default. Authenticated TV sign-in and physical
+Cast stays experimental and off by default, and only in `full`. Authenticated TV sign-in and physical
 Cast/TV coverage retain their documented limitations. Keep player lifecycle and
 experimental Twitch sync work separate. Follow `RELEASE_PROCESS.md` for candidate
 verification, reviews, exact-APK approval and publication.
