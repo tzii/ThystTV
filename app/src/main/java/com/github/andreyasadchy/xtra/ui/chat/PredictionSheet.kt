@@ -157,7 +157,7 @@ class PredictionSheet : BottomSheetDialogFragment() {
         content.predictionSheetSignIn.isVisible = state.notice == PredictionNotice.LOGIN || state.notice == PredictionNotice.SIGN_IN_AGAIN
         content.predictionSheetConfirm.text = when {
             amount == null -> getString(R.string.prediction_confirm_empty)
-            offersRetry(pending != null, state.sending) -> getString(R.string.prediction_retry, number.format(amount))
+            offersRetry(pending != null, state.sending, state.retrying) -> getString(R.string.prediction_retry, number.format(amount))
             else -> getString(R.string.prediction_confirm, number.format(amount))
         }
         content.predictionSheetConfirm.isEnabled = !state.busy && amount != null && amount >= ChatVotingViewModel.MIN_POINTS &&
@@ -185,10 +185,12 @@ class PredictionSheet : BottomSheetDialogFragment() {
         private val PRESETS = listOf(R.id.predictionAmount10 to 10, R.id.predictionAmount100 to 100, R.id.predictionAmount1000 to 1000)
 
         /**
-         * "Try again" is for a spend an earlier try left unclear. A spend is saved as unconfirmed
-         * just before it is sent, so while it is on its way the button keeps "Predict <points>".
+         * "Try again" is for a spend an earlier try left unclear, also while it is sent again. A
+         * first spend is saved as unconfirmed just before it is sent, so while it is on its way
+         * the button keeps "Predict <points>".
          */
-        internal fun offersRetry(unconfirmed: Boolean, sending: Boolean) = unconfirmed && !sending
+        internal fun offersRetry(unconfirmed: Boolean, sending: Boolean, retrying: Boolean) =
+            unconfirmed && (!sending || retrying)
 
         fun newInstance(channelId: String, channelLogin: String, eventId: String, outcomeId: String) = PredictionSheet().apply {
             arguments = Bundle().apply {

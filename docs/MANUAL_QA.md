@@ -35,10 +35,11 @@ button read "Try again" while the first try was still on its way.
 - [ ] Picture-in-picture with the prediction sheet open, and with the Channel Points
   rewards dialog open: entering PiP closes it and the PiP window shows the video. A
   prediction already sent still reaches the card.
-- [ ] Poll and prediction cards are solid in the light, dark, AMOLED and blue themes, in
-  docked chat and in floating chat over video; no message shows through them.
+- [ ] Poll and prediction cards are solid in the light, dark, AMOLED and blue themes, also
+  with Material 3 turned off, in docked chat and in floating chat over video; no message
+  shows through them.
 - [ ] Predict: while "Predicting…" shows, the button keeps "Predict <amount>"; "Try again"
-  appears only after an unconfirmed answer.
+  appears only after an unconfirmed answer, and stays while that try is sent again.
 - [ ] Upgrade official 1.7.1 with the exact signed 1.7.2/code21 APK; preserve accounts,
   settings, Stats, bookmarks, downloads and saved floating chat positions. Signed-in
   offline cold start: Saved/Bookmarks/Downloads remain usable; restore networking and

@@ -23,7 +23,7 @@ All notable changes to ThystTV should be documented here.
 - With Settings → Theme → "Change based on device theme" on, the sign-in screen re-colors when the system dark mode changes while it is open, keeping the Twitch web session, typed text and 2FA progress (#118). The open Twitch page keeps its colors until its next load.
 - A saved Cronet network library falls back to OkHttp where no Cronet provider exists: at app start in the foss build, and after a settings restore on a device without Play services. Requests used to fail.
 - The release workflow runs the unit-test tasks that exist (`testFullDebugUnitTest`, `testFossDebugUnitTest`).
-- Entering picture-in-picture closes the Channel Points rewards dialog, as it already closed the message menus, instead of showing it in the small window.
+- Entering picture-in-picture closes the Channel Points rewards dialog and the prediction sheet, as it already closed the message menus, instead of showing them in the small window.
 
 ### Release metadata
 - Version 1.7.2 uses version code 21 and retains database version 36. Scope, residual limitations and upgrade guidance: `docs/release-notes/1.7.2.md`.
