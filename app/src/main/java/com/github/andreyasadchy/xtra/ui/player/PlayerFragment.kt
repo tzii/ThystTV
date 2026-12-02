@@ -93,7 +93,9 @@ import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.model.ui.Video
 import com.github.andreyasadchy.xtra.repository.AuthRepository
 import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragmentDirections
+import com.github.andreyasadchy.xtra.ui.chat.ChannelPointsDialog
 import com.github.andreyasadchy.xtra.ui.chat.ChatFragment
+import com.github.andreyasadchy.xtra.ui.chat.PredictionSheet
 import com.github.andreyasadchy.xtra.ui.common.BaseNetworkFragment
 import com.github.andreyasadchy.xtra.ui.common.IntegrityDialog
 import com.github.andreyasadchy.xtra.ui.common.RadioButtonDialogFragment
@@ -4080,6 +4082,10 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 (chatFragment?.childFragmentManager?.findFragmentByTag("messageDialog") as? BottomSheetDialogFragment)?.dismiss()
                 (chatFragment?.childFragmentManager?.findFragmentByTag("replyDialog") as? BottomSheetDialogFragment)?.dismiss()
                 (chatFragment?.childFragmentManager?.findFragmentByTag("imageDialog") as? BottomSheetDialogFragment)?.dismiss()
+                // Otherwise the sheet fills the PiP window instead of the video. A prediction already
+                // on its way keeps going; its answer still reaches the card.
+                (chatFragment?.childFragmentManager?.findFragmentByTag(PredictionSheet.TAG) as? DialogFragment)?.dismiss()
+                (chatFragment?.childFragmentManager?.findFragmentByTag(ChannelPointsDialog.TAG) as? DialogFragment)?.dismiss()
             } else {
                 chatFragment?.setPipMode(false)
                 useController = true

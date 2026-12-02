@@ -8,6 +8,7 @@ ThystTV 1.7.2 lets you vote in chat polls and predictions from the chat cards, l
 - While a prediction is open, tap an outcome to pick how many Channel Points to spend: the sheet shows your balance, 10, 100, 1,000 or a custom amount, and a **Predict <amount>** button. The card then says what you predicted, and the other outcome can't be picked.
 - Before spending, ThystTV reads your balance again and checks the 10-point minimum. If Twitch doesn't confirm a prediction, nothing is sent again on its own: **Try again** sends the same outcome and amount under the same transaction, so it isn't spent twice.
 - Without a Twitch web sign-in, the cards show the results with a **Sign in to vote** button. Signing in restarts ThystTV, as it always does, so the player closes.
+- The poll and prediction cards now have a solid background, so chat no longer shows through them.
 
 ## Chat history
 

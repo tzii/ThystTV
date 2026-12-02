@@ -72,6 +72,8 @@ internal data class PredictionSheetState(
     val pointsLeft: Int? = null,
     /** Set once Twitch confirms the prediction: the sheet closes. */
     val placed: Boolean = false,
+    /** The latest send repeats an unclear spend, so its button keeps "Try again". */
+    val retrying: Boolean = false,
 )
 
 /**
@@ -202,7 +204,7 @@ class ChatVotingViewModel @Inject constructor(
             return
         }
         // Set synchronously, before launch, to reject repeated taps.
-        _sheet.value = state.copy(busy = true, notice = null, pointsLeft = null)
+        _sheet.value = state.copy(busy = true, notice = null, pointsLeft = null, retrying = retry != null)
         val requestRevision = ++revision
         sheetJob = viewModelScope.launch {
             var dispatched = false

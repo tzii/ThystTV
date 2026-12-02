@@ -237,6 +237,31 @@ class ChatVotingViewModelTest {
         verify(voting, times(1)).predict(any(), any(), any(), any(), any())
     }
 
+    @Test fun `only a retry is marked as one while it is sent`() = runTest {
+        balance(1000)
+        vm.openPrediction(session, "event", "yes")
+        advanceUntilIdle()
+        var during: PredictionSheetState? = null
+        whenever(voting.predict(any(), any(), any(), any(), any())).doSuspendableAnswer {
+            during = vm.sheet.value
+            throw IOException("fixture")
+        }
+        vm.predict(session, "event", "yes", 100)
+        advanceUntilIdle()
+        // The first try is already saved as unconfirmed while it is sent, but it isn't a retry.
+        assertTrue(during!!.sending)
+        assertFalse(during!!.retrying)
+        whenever(voting.predict(any(), any(), any(), any(), any())).doSuspendableAnswer {
+            during = vm.sheet.value
+            ChatVoteResult.Done()
+        }
+        vm.predict(session, "event", "yes", 100)
+        advanceUntilIdle()
+        assertTrue(during!!.sending)
+        assertTrue(during!!.retrying)
+        assertTrue(vm.sheet.value.placed)
+    }
+
     @Test fun `a retry refused before Twitch looked at it keeps the unclear spend`() = runTest {
         balance(1000)
         vm.openPrediction(session, "event", "yes")

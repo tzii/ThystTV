@@ -303,7 +303,7 @@
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- Takes taps so they don't open the message behind it (#129); nothing to activate,
-         so not a keyboard target. -->
+         so not a keyboard target. Solid, so messages don't show through its text and buttons. -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/pollLayout"
         android:layout_width="match_parent"
@@ -315,7 +315,7 @@
         android:layout_marginTop="4dp"
         android:layout_marginEnd="4dp"
         android:layout_marginBottom="4dp"
-        android:background="?attr/chatStatus"
+        android:background="?attr/colorSurfaceContainer"
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -406,7 +406,7 @@
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- Takes taps so they don't open the message behind it (#129); nothing to activate,
-         so not a keyboard target. -->
+         so not a keyboard target. Solid, so messages don't show through its text and buttons. -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/predictionLayout"
         android:layout_width="match_parent"
@@ -418,7 +418,7 @@
         android:layout_marginTop="4dp"
         android:layout_marginEnd="4dp"
         android:layout_marginBottom="4dp"
-        android:background="?attr/chatStatus"
+        android:background="?attr/colorSurfaceContainer"
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
