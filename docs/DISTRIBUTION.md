@@ -2,7 +2,8 @@
 
 Where ThystTV is published, which version each channel gets, and what each one needs from us.
 Checked against the IzzyOnDroid inclusion policy and the F-Droid build metadata reference on
-2026-11-30.
+2026-11-30. Store decisions and the F-Droid recipe checks updated after the 1.7.2 release, on
+2026-12-02.
 
 ## Two versions, one package name
 
@@ -14,20 +15,20 @@ The app builds in two versions (Gradle product flavors). Both use the package na
 | Features | Everything, including chat translation (ML Kit), Google Cast, Cronet from Google Play services and the in-app updater | Everything else. No translation, no Cast button, no updater. Both versions use OkHttp by default; the Cronet choice in the debug network setting needs Google Play services, so foss offers only OkHttp and, on devices that have it, Android's HttpEngine |
 | Google libraries | Yes | None. CI fails if one reaches it (`scripts/check-foss-build.sh`) |
 | Built and signed by | Our release workflow, with the official ThystTV key | F-Droid, with F-Droid's key |
-| Release APK size | ~34.5 MB (1.7.1 is 34.6 MB) | ~15.3 MB |
+| Release APK size | 34.7 MB (1.7.2) | ~15.4 MB (1.7.2, local unsigned build) |
 
-| Channel | Version | Signed by |
-|---|---|---|
-| GitHub Releases | full | ThystTV |
-| Obtainium | full (from GitHub Releases) | ThystTV |
-| IzzyOnDroid | full (from GitHub Releases) | ThystTV |
-| F-Droid main repository | foss (built from source) | F-Droid |
-| Droid-ify, Neo Store and other F-Droid clients | whichever repo the user enables | as above |
+| Channel | Version | Signed by | Status |
+|---|---|---|---|
+| GitHub Releases | full | ThystTV | Live |
+| Obtainium | full (from GitHub Releases) | ThystTV | Live; badge in the README and on the website |
+| F-Droid main repository | foss (built from source) | F-Droid | [fdroiddata !60245](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60245) open since 2026-12-02 |
+| Droid-ify, Neo Store and other F-Droid clients | foss (from the F-Droid main repository) | F-Droid | Follows F-Droid |
+| IzzyOnDroid | none | none | Not submitted (maintainer's decision, 2026-12-02) |
 
 ### Switching between them
 
-Android refuses an update signed with a different key. GitHub, Obtainium and IzzyOnDroid
-all ship the same APK with the same signature, so users can move between those three freely.
+Android refuses an update signed with a different key. GitHub and Obtainium ship the same APK
+with the same signature, so users can move between them freely.
 F-Droid's build has F-Droid's signature, so moving between F-Droid and any other channel
 means uninstalling first, which deletes the app's data. Settings → "Backup settings and data"
 saves the settings and the database (watch history, stats, follows, download list) to a folder,
@@ -62,8 +63,9 @@ Users verify builds with [`APK_VERIFICATION.md`](APK_VERIFICATION.md). The in-ap
 ## Obtainium
 
 [Obtainium](https://github.com/ImranR98/Obtainium) installs and updates apps straight from
-GitHub Releases, so it needs nothing from us beyond the releases themselves. The README badge
-links through Obtainium's redirect page (`apps.obtainium.imranr.dev/redirect`), which opens
+GitHub Releases, so it needs nothing from us beyond the releases themselves. The badges in the
+README and in the website's install section link through Obtainium's redirect page
+(`apps.obtainium.imranr.dev/redirect`), which opens
 the app with ThystTV prefilled, or offers Obtainium when it isn't installed. That page carries
 Obtainium's own analytics and ad script.
 
@@ -82,8 +84,15 @@ What the badge relies on:
 
 ## IzzyOnDroid
 
-[IzzyOnDroid](https://izzyondroid.org/) ships **our signed APK** and picks it up from tagged
-GitHub releases. It takes the full version, the same file as GitHub.
+**Not submitted.** On 2026-12-02 the maintainer decided not to apply. IzzyOnDroid refuses apps
+"fully or in part created by generative AI tools", and this project is developed with AI
+assistance in the open (`AGENTS.md`, `.agent/`). The full APK (34.7 MB for 1.7.2) is also over
+its 30 MB limit. Droid-ify and Neo Store users who want the full version can use Obtainium or
+GitHub instead.
+
+The notes below are kept in case this is revisited. [IzzyOnDroid](https://izzyondroid.org/)
+would ship **our signed APK**, picked up from tagged GitHub releases: the full version, the
+same file as GitHub.
 
 ### Readiness (against their [inclusion policy](https://izzyondroid.org/docs/general/AppInclusionPolicy/))
 
@@ -99,7 +108,7 @@ GitHub releases. It takes the full version, the same file as GitHub.
 | Self-updater: no downloads without explicit, opt-in consent | ✅ `update_check_enabled` defaults to `false`; installs need the user to confirm. The "Check for updates on startup" switch has no summary saying where APKs come from, which a reviewer may ask for |
 | Fastlane metadata in the repo | ✅ `fastlane/metadata/android/en-US` |
 | Per-release changelog `changelogs/<versionCode>.txt` | ✅ committed before each tag |
-| APK size: "up to 30 megabytes per app" | ⚠️ ~34.5 MB, see below |
+| APK size: "up to 30 megabytes per app" | ⚠️ 34.7 MB, see below |
 | No proprietary components, except ones essential to core functionality; no trackers | ⚠️ Google Play services Cronet, Cast and ML Kit are non-free. They are not trackers, but they are optional (foss runs without them), so expect pushback and the `NonFreeComp` anti-feature at best |
 | AI policy: apps "fully or in part created by generative AI tools" are refused, and the code "should be free of it"; lack of transparency can lead to rejection | ⚠️ **Maintainer's decision before any request.** This repo documents agent-assisted development openly (`AGENTS.md`, `.agent/`, review lanes), so a request should state it up front. See "How to submit" |
 
@@ -107,7 +116,7 @@ GitHub releases. It takes the full version, the same file as GitHub.
 
 IzzyOnDroid reserves "up to 30 megabytes per app" and keeps up to three versions only when
 they fit in that budget. Its inclusion page says it cannot currently accept APKs over 30 MB, so
-the full APK (about 34.5 MB) needs an exception and would leave room for one version only. The
+the full APK (about 34.7 MB) needs an exception and would leave room for one version only. The
 largest part is ML Kit's arm64 translation library (16.4 MB uncompressed); its
 x86, x86_64 and armeabi-v7a copies are already stripped, because ML Kit translation only runs
 on arm64. Conscrypt's native library is the other large part, about 2 MB for each of the four
@@ -140,7 +149,7 @@ an IzzyOnDroid `ApkMatch` pattern first. Measure the split APK before proposing 
    7f8a843b92561e0fff49d77589f54d95169f6b739fcf235b52d4ca6b8ab71f4a
    ```
 
-5. Say up front: the APK is ~34.5 MB and why (size exception), the non-free components
+5. Say up front: the APK is ~34.7 MB and why (size exception), the non-free components
    (Google Play services Cronet, Cast, ML Kit translation, no trackers), and that the
    updater is off by default.
 
@@ -178,13 +187,27 @@ It needs no `prebuild` or `sudo` steps:
   The current server image (Debian trixie) installs JDK 21 by default. If the build reports a
   missing toolchain, add a `sudo` step that installs `openjdk-21-jdk-headless`.
 
-The first build must be the **first release tag that contains the foss flavor** (after
-1.7.1). Fill in its `versionName`, `versionCode` and `commit` before opening the merge
-request.
+The first build is **1.7.2** (versionCode 21), the first release with the foss flavor. Its
+`commit` is the full hash of the `v1.7.2` commit, `6b36fb4ef530afc0be27ea1b5bf56f4a80cc0fe6`,
+as fdroiddata's merge request checklist asks; `checkupdates` adds the builds after it.
 
 Local check: a clean checkout of `master` built with `assembleFossRelease` and no signing
 keys, also with the fallback `sed` applied, produces an unsigned 15.3 MB foss APK that passes
 `scripts/check-foss-build.sh`.
+
+Checked for 1.7.2 on 2026-12-02 with fdroidserver 2.4.6, in a clone of fdroiddata with the
+recipe at `metadata/com.tzii.thysttv.yml`:
+
+- `fdroid lint com.tzii.thysttv` reports nothing.
+- `fdroid rewritemeta com.tzii.thysttv` only rewrapped the two anti-feature lines; the draft
+  here has its output.
+- `fdroid checkupdates -v --allow-dirty com.tzii.thysttv` finds `v1.7.2` / 21 as current and
+  skips the `debug-*` tags.
+- `fdroid scanner -v com.tzii.thysttv:21` finds 0 problems, so the `fullImplementation`
+  lines need no `prebuild`.
+- `fdroid readmeta` stops on another app's metadata in that clone, not on this file.
+- A full `fdroid build` was not run locally: it needs F-Droid's build-server setup.
+  fdroiddata's CI builds the recipe on the merge request.
 
 ### Anti-features
 
@@ -199,23 +222,38 @@ describe this app:
   TTV.lol's, so turning it on sends the viewer's IP address and the channel being watched to
   that service.
 
-F-Droid's reviewers decide the final list. Removing the prefilled URL would weaken the case
-for `Tracking`, but that is a separate app change and not guaranteed to drop the flag.
+F-Droid's reviewers decide the final list. Decision (2026-12-02): submit 1.7.2 with both.
+F-Droid doesn't apply `Tracking` to a feature that is opt-in, off by default and asks for
+informed consent. The switch is opt-in and off, but the consent part is missing: opening the
+proxy settings screen saves the TTV.lol URL (the preference stores its default when it is
+shown), the screen shows a fixed summary instead of the URL (only the field's edit dialog
+shows it), and nothing says what the server receives. So turning the switch on sends the
+viewer's IP address and channel names to TTV.lol without the screen naming it. Xtra's entry
+carries `Tracking` for the same setting.
+
+The cost: the F-Droid client hides apps marked `Tracking` unless the user allows them in its
+Anti-Features settings. To drop it, an app release has to show what the proxy sends before it
+is used, for example by leaving the URL empty by default or by showing the URL and what the
+server sees in the setting's summary. A small fdroiddata merge request can then remove the
+flag, with the change linked.
 
 ### Metadata
 
-F-Droid and IzzyOnDroid both read `fastlane/metadata/android/en-US` from the tagged commit,
-so the description can't promise full-only features without saying so. The feature list
-names the updater as part of the APK on GitHub Releases (what Obtainium and IzzyOnDroid
-install), and doesn't list translation or Cast. F-Droid also reads per-flavor metadata from
-`app/src/foss/fastlane/metadata/android/`, so a foss-only description is possible later;
-IzzyOnDroid reads only the root folder. F-Droid shows `changelogs/<versionCode>.txt` for each
+F-Droid reads `fastlane/metadata/android/en-US` from the tagged commit (IzzyOnDroid would
+too), so the description can't promise full-only features without saying so. The feature list
+names the updater as part of the APK on GitHub Releases (what Obtainium installs), and doesn't
+list translation or Cast. F-Droid also reads per-flavor metadata from
+`app/src/foss/fastlane/metadata/android/`, so a foss-only description is possible later
+(IzzyOnDroid reads only the root folder). F-Droid shows `changelogs/<versionCode>.txt` for each
 build.
 
 ### How to submit (maintainer, after the first release with foss)
 
-1. Fork fdroiddata on GitLab and copy the draft to `metadata/com.tzii.thysttv.yml` with the
-   first build filled in.
+fdroiddata and its issue tracker are on GitLab, so this needs a free GitLab account.
+
+1. Fork fdroiddata on GitLab (the fork must be public), make a branch and add the draft as
+   `metadata/com.tzii.thysttv.yml`, with Unix line endings (the copy in this repo has the
+   repo's CRLF endings). The first build is already filled in.
 2. Run `fdroid readmeta`, `fdroid rewritemeta com.tzii.thysttv`, `fdroid lint
    com.tzii.thysttv` and, if possible, `fdroid build -v -l com.tzii.thysttv` (fdroiddata's
    CI runs the same checks on the merge request). `fdroid build` also runs the scanner.
@@ -225,20 +263,31 @@ build.
    fills in each new build's `commit` from the tag it found (resolved to the commit hash), so
    it needs no pattern; a `Version v%v` pattern would be ignored. New builds copy the last
    one, so check that they keep `subdir: app` and `gradle: [foss]`.
-3. Open the merge request. Mention that it is a fork of Xtra with a different package name,
-   that the foss flavor exists for F-Droid, and that the GitHub build is signed differently.
+3. Open the merge request from that branch against fdroiddata's `master`, titled
+   "New app: ThystTV", with fdroiddata's default template filled in. Mention that it is a fork
+   of Xtra with a different package name and its own name and icon, what it adds over Xtra,
+   that the foss flavor exists for F-Droid, why the build isn't reproducible (F-Droid signs
+   it; we don't publish a foss APK), and why each anti-feature is listed. With no request for
+   packaging (RFP) issue, remove the "Closes rfp#" line.
+4. Answer the reviewers on the merge request. They may ask for changes to the recipe or the
+   app; recipe changes go in the same branch, and app changes need a new release tag.
+
+Submitted on 2026-12-02 as [fdroiddata !60245](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60245), from the `thysttv` branch of the
+maintainer's public fork, with "allow commits from members" on. GitLab doesn't run CI for an
+unverified account (it asks for a phone number or card), so, as the template says, a note on
+the merge request asks F-Droid to run it.
 
 ## Droid-ify, Neo Store and other F-Droid clients
 
-Nothing extra to do: these clients read F-Droid-format repos. Once ThystTV is on IzzyOnDroid,
-Droid-ify and Neo Store users get the full version by enabling the IzzyOnDroid repo (bundled
-in both); once it is on F-Droid, they get the foss version from the main repo. Add a line to
-the README install section when each one is live, with the reinstall warning above.
+Nothing extra to do: these clients read F-Droid-format repos. Once ThystTV is on F-Droid,
+their users get the foss version from the main repo. ThystTV isn't on IzzyOnDroid, so there's
+no full version in these clients; Obtainium covers that. Add a line to the README install
+section when F-Droid is live, with the reinstall warning above.
 
 ## Release checklist additions (any channel)
 
 - Commit `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` **before** creating
-  the tag. F-Droid and IzzyOnDroid both read it from the tagged commit.
+  the tag. F-Droid reads it from the tagged commit.
 - Keep the changelog text true for both versions: name full-only features as full-only.
 - Keep `docs/APK_VERIFICATION.md` checksum table updated per release.
 - Never change the release signing key silently (see APK_VERIFICATION).

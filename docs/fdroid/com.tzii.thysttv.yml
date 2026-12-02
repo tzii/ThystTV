@@ -1,10 +1,10 @@
 AntiFeatures:
   NonFreeNet:
-    en-US: Twitch is a non-free network service. Emotes load from BetterTTV, FrankerFaceZ and
-      7TV, and the optional stream proxy uses TTV.lol.
+    en-US: Twitch is a non-free network service. Emotes load from BetterTTV, FrankerFaceZ
+      and 7TV, and the optional stream proxy uses TTV.lol.
   Tracking:
-    en-US: The optional stream proxy (off by default) is prefilled with a TTV.lol URL, which sends
-      your IP address and Twitch channel requests to that service.
+    en-US: The optional stream proxy (off by default) is prefilled with a TTV.lol
+      URL, which sends your IP address and Twitch channel requests to that service.
 Categories:
   - Internet
   - Multimedia
@@ -21,9 +21,9 @@ RepoType: git
 Repo: https://github.com/tzii/ThystTV.git
 
 Builds:
-  - versionName: X.Y.Z
+  - versionName: 1.7.2
     versionCode: 21
-    commit: vX.Y.Z
+    commit: 6b36fb4ef530afc0be27ea1b5bf56f4a80cc0fe6
     subdir: app
     gradle:
       - foss
@@ -31,5 +31,5 @@ Builds:
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v\d+\.\d+\.\d+$
 UpdateCheckData: app/build.gradle.kts|versionCode\s*=\s*(\d+)|.|versionName\s*=\s*"([^"]+)"
-CurrentVersion: X.Y.Z
+CurrentVersion: 1.7.2
 CurrentVersionCode: 21

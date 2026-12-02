@@ -1,6 +1,6 @@
 # Roadmap
 
-## 1.7.2 / code 21
+## 1.7.2 / code 21 (published December 2, 2026)
 
 - Vote in chat polls and predictions from the chat cards (#129): one-tap free poll
   votes with result bars, and a prediction sheet with balance, 10/100/1K/custom
@@ -15,17 +15,15 @@
   phone handoff and close the open player; downloads get the play-here offer.
 - Sign-in screen follows a live dark mode switch with "Change based on device theme"
   on (#118); a restored Cronet choice falls back to OkHttp where no provider exists.
-- First full/foss release: `full` is the only GitHub/Obtainium APK (IzzyOnDroid
-  would take the same one); `foss` (no Google libraries or updater) is for F-Droid to
-  build from the tag.
+- First full/foss release: `full` is the only GitHub/Obtainium APK; `foss` (no Google
+  libraries or updater) is for F-Droid to build from the tag.
 
-The source is prepared for 1.7.2; database version remains 36. Publication requires
-the signed candidate, upgrade from official 1.7.1, exact-APK device approval and
-independent release reviews. See `release-notes/1.7.2.md`, `MANUAL_QA.md` and
-`RELEASE_PROCESS.md`; candidate evidence belongs in the release PR/workflow record
-so recording QA does not change the frozen source SHA. The F-Droid submission
-(`docs/fdroid/com.tzii.thysttv.yml`, `DISTRIBUTION.md`) follows the published tag
-and needs the maintainer's go-ahead.
+Published from RC2 (`6b36fb4ef`, release run 46880004931); database version remains
+36. RC1 was withdrawn after device QA, and #152 fixed what it found. The candidate
+evidence is recorded on #151. See `release-notes/1.7.2.md`. The F-Droid recipe
+(`docs/fdroid/com.tzii.thysttv.yml`) is filled in and checked for `v1.7.2`, and was
+submitted as fdroiddata !60245. IzzyOnDroid is not planned
+(`DISTRIBUTION.md`).
 
 ## Upgrade baseline: 1.7.1 / code 20 (published November 29, 2026)
 
