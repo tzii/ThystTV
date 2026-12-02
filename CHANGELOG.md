@@ -4,6 +4,9 @@ All notable changes to ThystTV should be documented here.
 
 ## [Unreleased]
 
+### Fixed
+- The Android TV sign-in steps said to return to "Xtra"; they now say ThystTV, in every language.
+
 ## [1.7.2] - 2026-12-01
 
 ### Added
