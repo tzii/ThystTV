@@ -21,8 +21,8 @@
 Published from RC2 (`6b36fb4ef`, release run 46880004931); database version remains
 36. RC1 was withdrawn after device QA, and #152 fixed what it found. The candidate
 evidence is recorded on #151. See `release-notes/1.7.2.md`. The F-Droid recipe
-(`docs/fdroid/com.tzii.thysttv.yml`) is filled in and checked for `v1.7.2`; the
-maintainer opens the fdroiddata merge request. IzzyOnDroid is not planned
+(`docs/fdroid/com.tzii.thysttv.yml`) is filled in and checked for `v1.7.2`, and was
+submitted as fdroiddata !60245. IzzyOnDroid is not planned
 (`DISTRIBUTION.md`).
 
 ## Upgrade baseline: 1.7.1 / code 20 (published November 29, 2026)

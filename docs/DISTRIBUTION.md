@@ -21,7 +21,7 @@ The app builds in two versions (Gradle product flavors). Both use the package na
 |---|---|---|---|
 | GitHub Releases | full | ThystTV | Live |
 | Obtainium | full (from GitHub Releases) | ThystTV | Live; badge in the README and on the website |
-| F-Droid main repository | foss (built from source) | F-Droid | Recipe checked for 1.7.2; not in fdroiddata yet |
+| F-Droid main repository | foss (built from source) | F-Droid | [fdroiddata !60245](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60245) open since 2026-12-02 |
 | Droid-ify, Neo Store and other F-Droid clients | foss (from the F-Droid main repository) | F-Droid | Follows F-Droid |
 | IzzyOnDroid | none | none | Not submitted (maintainer's decision, 2026-12-02) |
 
@@ -271,6 +271,11 @@ fdroiddata and its issue tracker are on GitLab, so this needs a free GitLab acco
    packaging (RFP) issue, remove the "Closes rfp#" line.
 4. Answer the reviewers on the merge request. They may ask for changes to the recipe or the
    app; recipe changes go in the same branch, and app changes need a new release tag.
+
+Submitted on 2026-12-02 as [fdroiddata !60245](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60245), from the `thysttv` branch of the
+maintainer's public fork, with "allow commits from members" on. GitLab doesn't run CI for an
+unverified account (it asks for a phone number or card), so, as the template says, a note on
+the merge request asks F-Droid to run it.
 
 ## Droid-ify, Neo Store and other F-Droid clients
 
