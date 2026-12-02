@@ -11,7 +11,7 @@ What ThystTV adds on top of the base client:
 * Custom Channel Points rewards from chat, with explicit redemption confirmation
 * Local watch-history and screen-time stats: category breakdowns, viewing patterns, favorite channels — all stored only on your device
 * Layouts tuned for phones, tablets, and wide screens
-* Organized Settings and rendered changelogs; the APK from GitHub Releases (also what Obtainium and IzzyOnDroid install) adds optional in-app update checks, off by default
+* Organized Settings and rendered changelogs; the APK from GitHub Releases (also what Obtainium installs) adds optional in-app update checks, off by default
 
 Base features inherited from Xtra:
 
