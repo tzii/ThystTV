@@ -189,6 +189,9 @@ html:not(.js-ready) .stage-float, html:not(.js-ready) .chat-sticker { animation:
 .get-app > div > p:last-child { color: var(--muted); font-size: .875rem; }
 .get-app .eyebrow { font-size: .75rem; }
 .install-actions { text-align: right; }
+.install-buttons { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 14px; }
+.obtainium-badge { display: block; border-radius: 10px; transition: transform .4s var(--ease); }
+.obtainium-badge:hover { transform: translateY(-3px); }
 .install-actions > p { color: var(--muted); line-height: 1.65; font-size: .75rem; margin-top: 12px; }
 .install-actions > p a { text-decoration: underline; text-underline-offset: 3px; }
 .site-footer { padding: 26px 0 24px; }
@@ -317,6 +320,7 @@ body:has(.demo-dialog[open]) { overflow: hidden; }
   .space-notes { font-size: .75rem; }
   .get-app { flex-direction: column; align-items: flex-start; gap: 20px; }
   .install-actions { text-align: left; }
+  .install-buttons { justify-content: flex-start; }
   .footer-top { gap: 18px; }
   .site-footer nav { gap: 18px; }
   .demo-dialog { padding: 18px; border-radius: 18px; }
