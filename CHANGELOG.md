@@ -16,12 +16,14 @@ All notable changes to ThystTV should be documented here.
 - Signed in, chat history comes from Twitch's own GraphQL `recentChatMessages` instead of recent-messages.robotty.de (upstream Xtra `0804ce1bf`). It is on by default; Twitch's history has no sub, raid or other user notices and no timeout, ban, chat-cleared or deleted-message notices, so turning off Settings → Chat → Messages → "Load recent messages from Twitch when signed in" brings the third-party history back. Signed out, or when Twitch's history can't be loaded, the third-party service is still used (an empty Twitch history is kept), and the Recent message limit applies to both.
 - Stop casting in the notification and in Settings now ends the session without handing the stream to the phone, and closes the open player instead of restarting it, also after process death.
 - A download opened while casting offers "Stop casting and play here" like a VoD instead of a "disconnect first" message.
+- Chat poll and prediction cards have a solid background instead of a see-through one, so messages no longer show through their text and buttons.
 - Release APKs no longer carry AGP's dependency-info signing block or `META-INF/version-control-info.textproto`.
 
 ### Fixed
 - With Settings → Theme → "Change based on device theme" on, the sign-in screen re-colors when the system dark mode changes while it is open, keeping the Twitch web session, typed text and 2FA progress (#118). The open Twitch page keeps its colors until its next load.
 - A saved Cronet network library falls back to OkHttp where no Cronet provider exists: at app start in the foss build, and after a settings restore on a device without Play services. Requests used to fail.
 - The release workflow runs the unit-test tasks that exist (`testFullDebugUnitTest`, `testFossDebugUnitTest`).
+- Entering picture-in-picture closes the Channel Points rewards dialog, as it already closed the message menus, instead of showing it in the small window.
 
 ### Release metadata
 - Version 1.7.2 uses version code 21 and retains database version 36. Scope, residual limitations and upgrade guidance: `docs/release-notes/1.7.2.md`.

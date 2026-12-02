@@ -25,6 +25,20 @@ sign-in for another app. Debug builds do not certify the signed release APK. Rec
 exact candidate SHA, run ID, APK hash, device and results in the release PR/RC
 evidence; adding evidence must not change the frozen source tree.
 
+The first candidate (`5e4a50354`, run 46754577402) was tried on December 2 on a foldable
+in landscape: predictions of 1,000 and then 2,222 points on one outcome were placed and
+added up on the card. It found three problems, fixed before the next candidate: the
+prediction sheet stayed open in picture-in-picture and filled the small window, the
+see-through card let chat messages show through its text and buttons, and the sheet's
+button read "Try again" while the first try was still on its way.
+
+- [ ] Picture-in-picture with the prediction sheet open, and with the Channel Points
+  rewards dialog open: entering PiP closes it and the PiP window shows the video. A
+  prediction already sent still reaches the card.
+- [ ] Poll and prediction cards are solid in the light, dark, AMOLED and blue themes, in
+  docked chat and in floating chat over video; no message shows through them.
+- [ ] Predict: while "Predicting…" shows, the button keeps "Predict <amount>"; "Try again"
+  appears only after an unconfirmed answer.
 - [ ] Upgrade official 1.7.1 with the exact signed 1.7.2/code21 APK; preserve accounts,
   settings, Stats, bookmarks, downloads and saved floating chat positions. Signed-in
   offline cold start: Saved/Bookmarks/Downloads remain usable; restore networking and
@@ -102,7 +116,7 @@ token. Voting uses the tester's free poll vote and their Channel Points.
   same button.
 - [ ] Floating chat, landscape and a tablet: the buttons and bars stay readable on video and
   never cover the close button, and tapping the X closes the card without voting; PiP still
-  hides the cards.
+  hides the cards, and entering PiP with the prediction sheet open closes the sheet.
 - [ ] TalkBack: each result row is read once (choice, share, your choice or the winner), and
   "Voting…", a vote notice and "You predicted …" are announced.
 - [ ] Results after the poll ends: the winner is marked and no buttons remain.
