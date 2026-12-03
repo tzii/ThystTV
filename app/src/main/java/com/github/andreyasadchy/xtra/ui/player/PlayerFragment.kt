@@ -350,6 +350,24 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     open fun startAudioOnly(): Boolean = true
     open fun downloadVideo() {}
     open fun close() {}
+
+    internal fun resumeProbeVideoId(): String? =
+        if (videoType == VIDEO && liveRewindOrigin() == null) {
+            arguments?.getString(KEY_VIDEO_ID)?.takeIf(String::isNotBlank)
+        } else null
+
+    internal fun showTwitchResumeProbe() {
+        if (!requireContext().prefs().getBoolean(TwitchResumeProbeDialog.PREFERENCE, false) || !isMaximized ||
+            childFragmentManager.isStateSaved || childFragmentManager.findFragmentByTag(TwitchResumeProbeDialog.TAG) != null
+        ) return
+        resumeProbeVideoId()?.let {
+            TwitchResumeProbeDialog.newInstance(it).show(childFragmentManager, TwitchResumeProbeDialog.TAG)
+        }
+    }
+
+    private fun dismissTwitchResumeProbe() {
+        (childFragmentManager.findFragmentByTag(TwitchResumeProbeDialog.TAG) as? TwitchResumeProbeDialog)?.dismissAllowingStateLoss()
+    }
     open fun closeSession() { close() }
 
     /** Called when the activity finishes; [keepCasting] leaves active receiver playback running. */
@@ -4010,6 +4028,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
+        dismissTwitchResumeProbe()
         super.onConfigurationChanged(newConfig)
         with(binding) {
             val wasPortrait = isPortrait
@@ -4043,6 +4062,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
+        dismissTwitchResumeProbe()
         with(binding) {
             if (isInPictureInPictureMode) {
                 seekPreview?.hide()
@@ -4132,6 +4152,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     fun minimize() {
+        dismissTwitchResumeProbe()
         liveRewindDiscovery?.cancel()
         liveRewindDialog?.dismiss()
         clipDialog?.dismiss()

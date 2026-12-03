@@ -99,6 +99,10 @@ internal class PlayerMorePopupBinder(
             }
 
             if (videoType == PlayerFragment.VIDEO) {
+                if (prefs.getBoolean(TwitchResumeProbeDialog.PREFERENCE, false) && fragment.resumeProbeVideoId() != null) {
+                    menuResumeProbe.visibility = View.VISIBLE
+                    menuResumeProbe.setOnClickListener { dismissThen(fragment::showTwitchResumeProbe) }
+                }
                 if (fragment.liveRewindOrigin() != null) {
                     menuGoLive.visibility = View.VISIBLE
                     menuGoLive.setOnClickListener { dismissThen(fragment::returnToLiveFromRecording) }
@@ -345,6 +349,7 @@ internal class PlayerMorePopupBinder(
             menuMediaPlaylistTags,
             menuMultivariantPlaylistTags,
             menuGestureGuide,
+            menuResumeProbe,
         )
     }
 }
