@@ -48,6 +48,7 @@ Human QA covers clean APK installation, launch and optional Full-to-FOSS replace
 
 - 2026-12-03: Confirmed the source, F-Droid recipe and public stable assets. Prepared the dedicated workflow and metadata changes.
 - 2026-12-03: GLM 5.4 reviewed PR #156. Updated the release instructions, reused the official certificate pin, and extended the workflow contract tests. Retrieved the unsigned F-Droid build from job 18606664801 for comparison.
+- 2026-12-03: GitHub Actions run 47107845333 built an unsigned APK with the same SHA-256 as F-Droid's unsigned APK, `21c599b37aad2088a758184caeec1579b838ce3733a4866704b7a22b7595f770`. The signing runner already has build-tools 34.0.0, so check the tool by absolute path before running the signing step.
 
 ## Decisions
 
