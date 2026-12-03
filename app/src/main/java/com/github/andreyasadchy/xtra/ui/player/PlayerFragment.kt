@@ -357,7 +357,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         } else null
 
     internal fun showTwitchResumeProbe() {
-        if (!requireContext().prefs().getBoolean(TwitchResumeProbeDialog.PREFERENCE, false) || !isMaximized ||
+        if (!isAdded || !requireContext().prefs().getBoolean(TwitchResumeProbeDialog.PREFERENCE, false) || !isMaximized ||
             childFragmentManager.isStateSaved || childFragmentManager.findFragmentByTag(TwitchResumeProbeDialog.TAG) != null
         ) return
         resumeProbeVideoId()?.let {
@@ -366,6 +366,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     private fun dismissTwitchResumeProbe() {
+        if (!isAdded) return
         (childFragmentManager.findFragmentByTag(TwitchResumeProbeDialog.TAG) as? TwitchResumeProbeDialog)?.dismissAllowingStateLoss()
     }
     open fun closeSession() { close() }
