@@ -8,11 +8,13 @@ const buildGradle = fs.readFileSync("app/build.gradle.kts", "utf8");
 const ciWorkflow = fs.readFileSync(".github/workflows/ci.yml", "utf8");
 const debugWorkflow = fs.readFileSync(".github/workflows/debug-build.yml", "utf8");
 const workflow = fs.readFileSync(".github/workflows/release.yml", "utf8");
+const fossCompanion = fs.readFileSync(".github/workflows/foss-companion.yml", "utf8");
 const publisher = fs.readFileSync("scripts/release/publish-release.mjs", "utf8");
 const workflows = [
   ["release", workflow],
   ["CI", ciWorkflow],
   ["debug build", debugWorkflow],
+  ["FOSS companion", fossCompanion],
 ];
 const permittedActions = new Set([
   "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
@@ -100,16 +102,17 @@ test("every build and release workflow action is on the exact allowlist", () => 
   }
 });
 
-test("CI and debug workflows explicitly default to read-only contents", () => {
+test("CI, debug and FOSS companion workflows explicitly default to read-only contents", () => {
   assert.ok(hasContentsReadPermission(ciWorkflow), "CI workflow must set contents: read");
   assert.ok(hasContentsReadPermission(debugWorkflow), "debug workflow must set contents: read");
+  assert.ok(hasContentsReadPermission(fossCompanion), "FOSS companion must set contents: read");
 });
 
 test("every checkout step disables persisted credentials", () => {
   const checkouts = workflows
     .flatMap(([name, contents]) => actionSteps(name, contents))
     .filter((step) => step.uses === "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1");
-  assert.equal(checkouts.length, 4);
+  assert.equal(checkouts.length, 6);
   for (const step of checkouts) {
     assert.equal(
       actionInput(step, "persist-credentials"),
@@ -117,6 +120,26 @@ test("every checkout step disables persisted credentials", () => {
       `${step.workflowName} step ${step.stepName} must disable persisted credentials`,
     );
   }
+});
+
+test("FOSS companion limits release credentials to the signing job and tracks the F-Droid recipe", () => {
+  const [build, signing] = fossCompanion.split(/^ {2}sign_foss:\s*$/m);
+  assert.match(build, /^on:\s*\r?\n {2}workflow_dispatch:\s*\r?\n\s*permissions:/m);
+  assert.match(build, /github\.ref == 'refs\/heads\/master'/);
+  assert.doesNotMatch(build, /secrets\./);
+  assert.match(signing, /^ {4}needs: build_foss$/m);
+  assert.doesNotMatch(signing, /\.\/gradlew/);
+  assert.match(signing, /official-signing-certificate\.sha256/);
+
+  const recipe = fs.readFileSync("docs/fdroid/com.tzii.thysttv.yml", "utf8");
+  const certificate = fs.readFileSync("scripts/release/official-signing-certificate.sha256", "utf8").trim();
+  const source = build.match(/^ {10}ref: ([0-9a-f]{40})$/m)?.[1];
+  const tagFilter = new RegExp(recipe.match(/^UpdateCheckMode: Tags (.+)$/m)[1]);
+  assert.ok(source);
+  assert.ok(recipe.includes(`commit: ${source}`));
+  assert.equal(recipe.match(/^AllowedAPKSigningKeys:\s*\r?\n {2}- ([0-9a-f]{64})$/m)?.[1], certificate);
+  assert.ok(tagFilter.test("v1.7.2"));
+  assert.ok(!tagFilter.test("foss-v1.7.2"));
 });
 
 test("every Gradle setup step selects the basic cache provider", () => {

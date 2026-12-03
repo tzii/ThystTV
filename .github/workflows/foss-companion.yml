@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: foss-release-companion
+  cancel-in-progress: false
+
 jobs:
   build_foss:
     if: github.repository == 'tzii/ThystTV' && github.ref == 'refs/heads/master'
@@ -21,7 +25,7 @@ jobs:
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: "21"
 
       - name: Build and check the unsigned FOSS APK
         run: |
@@ -43,6 +47,8 @@ jobs:
   sign_foss:
     needs: build_foss
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
       - name: Check out the release verifier from the dispatch commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,7 +60,7 @@ jobs:
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: "21"
 
       - name: Install Android build-tools 34.0.0
         run: sdkmanager 'build-tools;34.0.0'
@@ -94,9 +100,9 @@ jobs:
           EXPECTED_PACKAGE_ID: com.tzii.thysttv
           EXPECTED_VERSION_NAME: '1.7.2'
           EXPECTED_VERSION_CODE: '21'
-          EXPECTED_CERT_SHA256: 7f8a843b92561e0fff49d77589f54d95169f6b739fcf235b52d4ca6b8ab71f4a
         run: |
           set -euo pipefail
+          export EXPECTED_CERT_SHA256="$(cat scripts/release/official-signing-certificate.sha256)"
           bash scripts/release/verify-apk.sh
           cd foss-companion
           sha256sum ThystTV-1.7.2-foss.apk > ThystTV-1.7.2-foss.apk.sha256

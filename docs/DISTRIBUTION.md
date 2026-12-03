@@ -21,7 +21,7 @@ The app builds in two versions (Gradle product flavors). Both use the package na
 |---|---|---|---|
 | GitHub Releases | full | ThystTV | Live |
 | Obtainium | full (from GitHub Releases) | ThystTV | Live; badge in the README and on the website |
-| F-Droid main repository | foss (verified build from source) | ThystTV | Proposed in [fdroiddata !60245](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60245) |
+| F-Droid main repository | foss | ThystTV (proposed) | [fdroiddata !60245](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60245) is pending independent verification against the signed APK |
 | Droid-ify, Neo Store and other F-Droid clients | foss (from the F-Droid main repository) | ThystTV | Follows F-Droid |
 | IzzyOnDroid | none | none | Not submitted (maintainer's decision, 2026-12-02) |
 
@@ -29,9 +29,9 @@ The app builds in two versions (Gradle product flavors). Both use the package na
 
 GitHub and Obtainium ship the same full APK. The signed FOSS companion uses the same package
 name and signing key, so either flavor can replace the other and keep app data when the version
-code allows it. F-Droid clients can offer FOSS as an update to a Full installation. Installing
-it replaces Google Cast, ML Kit translation, Play services Cronet and the in-app updater with
-the FOSS build, which gets its updates through the store.
+code allows it. Once listed, F-Droid clients can offer a newer FOSS build as an update to a
+Full installation. Installing it removes Google Cast, ML Kit translation, Play services
+Cronet and the in-app updater. FOSS gets its updates through the store.
 
 ## GitHub Releases
 
@@ -189,13 +189,14 @@ as fdroiddata's merge request checklist asks; `checkupdates` adds the builds aft
 
 Dispatch `FOSS release companion` on protected `master`. The workflow builds from the exact
 published 1.7.2 commit on Linux with JDK 21. A separate job signs the unsigned artifact and
-verifies the package, version and official certificate. Download the signed artifact and
-verify its SHA-256 before uploading the APK and checksum to a GitHub **prerelease** named
-`foss-v1.7.2`, pointing at the same commit as `v1.7.2`.
+verifies the package, version and official certificate. Download the signed artifact, verify
+its SHA-256 and compare it with F-Droid's unsigned APK. Upload the APK and checksum to a GitHub
+**prerelease** named `foss-v1.7.2`, pointing at the same commit as `v1.7.2`.
 
 The recipe's `Binaries` template points at the separate `foss-v%v` asset. Keep the companion
-tag outside the `v*` release workflow and the F-Droid stable tag filter. Check the download
-without signing in and confirm GitHub's `/releases/latest` still offers the full APK as its
+tag outside the `v*` release workflow and the F-Droid stable tag filter. Preserve the published
+tag and APK asset permanently. Check the download without signing in and confirm GitHub's
+`/releases/latest` still offers the full APK as its
 only APK. Future F-Droid versions require a companion at the matching URL. Update the
 workflow's pinned source and expected metadata when preparing the next release.
 

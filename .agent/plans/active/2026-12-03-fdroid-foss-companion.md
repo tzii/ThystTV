@@ -36,17 +36,18 @@ The maintainer approved use of the existing signing identity, a separate `foss-v
 
 ## Verification
 
-- [ ] Workflow syntax and diff checks
+- [x] Workflow syntax, release contract tests and diff checks
 - [ ] Signed Linux build, official certificate and APK checksum
 - [ ] Public prerelease asset and stable endpoint check
 - [ ] F-Droid independently verifies against the reference APK
-- [ ] GLM 5.4 independent review
+- [x] GLM 5.4 independent review
 
 Human QA covers clean APK installation, launch and optional Full-to-FOSS replacement on a test device with backed-up data.
 
 ## Progress log
 
 - 2026-12-03: Confirmed the source, F-Droid recipe and public stable assets. Prepared the dedicated workflow and metadata changes.
+- 2026-12-03: GLM 5.4 reviewed PR #156. Updated the release instructions, reused the official certificate pin, and extended the workflow contract tests. Retrieved the unsigned F-Droid build from job 18606664801 for comparison.
 
 ## Decisions
 

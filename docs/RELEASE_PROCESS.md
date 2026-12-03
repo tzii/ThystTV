@@ -6,9 +6,9 @@ then promotes those exact bytes without rebuilding or re-signing anything.
 
 ## Branch gate
 
-Releases ship only the `full` version (`assembleFullRelease`, from
-`app/build/outputs/apk/full/release`). F-Droid builds and signs `foss` itself
-from the release tag.
+Stable `v*` releases ship the `full` version (`assembleFullRelease`, from
+`app/build/outputs/apk/full/release`). The [FOSS companion](#foss-companion-for-f-droid)
+has its own prerelease and reuses the official signing key.
 
 Before any release work is merged:
 
@@ -41,6 +41,22 @@ $rcSha
 
 Record `$rcSha` out of tree in the merged PR/review record. Evidence added after this freeze
 belongs in merged-PR comments/attachments or workflow artifacts, never in a new source commit.
+
+## FOSS companion for F-Droid
+
+After the stable release is public, dispatch `foss-companion.yml` on protected `master`.
+It builds the exact published source commit, signs the FOSS artifact in a separate job and
+verifies its package, version and official certificate. Start a fresh dispatch if a run needs
+to be repeated. Compare the signed artifact with F-Droid's unsigned build before publishing.
+
+Verify the companion checksum and publish the exact bytes manually as the `foss-vX.Y.Z`
+prerelease on the same commit as the stable tag. Keep the tag and APK asset permanent so
+the F-Droid recipe's `Binaries` URL stays valid. Confirm `/releases/latest` still points
+to the stable release with the Full APK as its sole APK asset.
+
+F-Droid compares its independent build against the reference APK and pins the ThystTV
+certificate. If verification fails, resolve the build difference before F-Droid can ship
+that version. See [distribution instructions](DISTRIBUTION.md#signed-foss-reference-apk).
 
 ## Signed verification-only workflow dispatch
 
