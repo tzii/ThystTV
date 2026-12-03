@@ -15,6 +15,9 @@ off. It never writes progress just because a VoD opens or plays.
    in the probe's readback and in the official app on its next ordinary open.
 4. Repeat with a backwards seek, zero, an expired or changed account, and a
    network failure. An interrupted or uncertain write must not retry itself.
+5. On API 23–27, open the probe and press Home or lock the device. Repeat with
+   the confirmation dialog open and Don't keep activities enabled. On return,
+   any fresh write must still require an explicit confirmation.
 
 The probe keeps its results in memory and uses private Twitch GraphQL. Unit
 fixtures cannot establish live compatibility. No automatic watch reporting,
