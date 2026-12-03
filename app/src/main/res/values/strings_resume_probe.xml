@@ -1,7 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="resume_probe_title">Twitch resume test</string>
     <string name="resume_probe_setting">Enable Twitch resume test</string>
-    <string name="resume_probe_setting_summary">Adds a manual test to the VoD player’s More menu. Automatic sync has separate account controls in Twitch sync.</string>
+    <string name="resume_probe_setting_summary">Adds a manual Twitch position test to the VoD player’s More menu.</string>
     <string name="resume_probe_intro">Experimental account compatibility test.\nAccount ID: %1$s\nVoD: %2$s\n\nReads preserve local progress. Sending requires confirmation and changes this VoD’s resume position on Twitch. Keep other Twitch players closed during the test.</string>
     <string name="resume_probe_read">Read Twitch position</string>
     <string name="resume_probe_seek">Seek to the Twitch position</string>
@@ -16,7 +16,7 @@
     <string name="resume_probe_empty">Account verified. Continue Watching returned no entries.</string>
     <string name="resume_probe_verified">Write accepted and read back at %1$s. Close this player, then check the official Twitch app to complete the test. This does not verify watch-streak credit.</string>
     <string name="resume_probe_accepted_unverified">Twitch accepted the write, but verification could not finish: %1$s. Read the position again before deciding to send another write.</string>
-    <string name="resume_probe_different">Twitch accepted %1$s, but readback returned %2$s. Another player or Twitch processing may have changed it. Automatic sync is still off.</string>
+    <string name="resume_probe_different">Twitch accepted %1$s, but readback returned %2$s. Another player or Twitch processing may have changed it.</string>
     <string name="resume_probe_write_uncertain">If a request reached Twitch before the failure, the position may have changed. Read it again before retrying. Nothing will retry automatically.</string>
     <string name="resume_probe_sign_in">A signed-in account and GraphQL token/client ID are required. A Helix login alone is insufficient.</string>
     <string name="resume_probe_account_mismatch">The token belongs to a different account. No further operation was sent.</string>

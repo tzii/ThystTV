@@ -32,7 +32,7 @@ import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** Twitch compatibility transport shared by the manual probe and account sync. No local Stats writes. */
+/** Account-scoped Twitch VoD progress transport for the manual compatibility test. */
 @Singleton
 class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient, private val json: Json) {
     class Account(val id: String, headers: Map<String, String>) {
