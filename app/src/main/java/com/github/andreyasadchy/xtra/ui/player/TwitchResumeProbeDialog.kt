@@ -69,10 +69,15 @@ class TwitchResumeProbeDialog : DialogFragment() {
             }
         }
         seekButton = action(R.string.resume_probe_seek) {
-            val player = currentPlayer() ?: return@action
             val seconds = remote?.seconds ?: return@action
-            if (!isCurrent() || seconds * 1000L > player.getDuration()) {
+            val player = currentPlayer()
+            if (!isCurrent() || player == null) {
                 status?.text = getString(R.string.resume_probe_session_changed)
+                return@action
+            }
+            val duration = player.getDuration()
+            if (duration <= 0 || seconds * 1000L > duration) {
+                status?.text = getString(R.string.resume_probe_position_unavailable)
                 return@action
             }
             // Explicit user action only. Reading remote progress never seeks the player.
@@ -123,7 +128,7 @@ class TwitchResumeProbeDialog : DialogFragment() {
             .setMessage(getString(R.string.resume_probe_confirm, format(position / 1000L), account.id, videoId))
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.resume_probe_send_confirm) { _, _ ->
-                runProbe(writing = true) {
+                runProbe {
                     val result = repository.writeAndReadBack(account, videoId, position, ::isCurrent)
                     remote = if (result.readbackFailure == null) TwitchResumeProbeRepository.Position(videoId, result.observed) else null
                     when {
@@ -135,7 +140,7 @@ class TwitchResumeProbeDialog : DialogFragment() {
             }.show()
     }
 
-    private fun runProbe(writing: Boolean = false, operation: suspend () -> String) {
+    private fun runProbe(operation: suspend () -> String) {
         if (job?.isActive == true) return
         if (!isCurrent() || currentPlayer() == null) {
             status?.text = getString(R.string.resume_probe_session_changed)
@@ -152,7 +157,12 @@ class TwitchResumeProbeDialog : DialogFragment() {
                 throw error
             } catch (error: ProbeException) {
                 if (sessionActive) {
-                    status?.text = failureText(error.failure) + if (writing) "\n\n" + getString(R.string.resume_probe_write_uncertain) else ""
+                    val message = failureText(error.failure)
+                    status?.text = if (error.mutationEnqueued) {
+                        message + "\n\n" + getString(R.string.resume_probe_write_uncertain)
+                    } else {
+                        message
+                    }
                 }
             } finally {
                 if (sessionActive) {

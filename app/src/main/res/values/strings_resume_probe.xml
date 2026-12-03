@@ -31,4 +31,5 @@
     <string name="resume_probe_invalid_response">Twitch returned an unexpected response or identity. The result was not applied locally.</string>
     <string name="resume_probe_unavailable">This VoD is unavailable for the position query.</string>
     <string name="resume_probe_wait_for_player">Wait for the VoD to load and play before capturing its position.</string>
+    <string name="resume_probe_position_unavailable">That position is outside the loaded VoD timeline.</string>
 </resources>

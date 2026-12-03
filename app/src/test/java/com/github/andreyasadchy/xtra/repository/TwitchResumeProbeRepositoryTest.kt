@@ -49,8 +49,14 @@ class TwitchResumeProbeRepositoryTest {
         return TwitchResumeProbeRepository(client, Json)
     }
 
-    private fun assertFailure(expected: Failure, block: suspend () -> Unit) = runBlocking {
-        try { block(); fail("Expected $expected") } catch (error: ProbeException) { assertEquals(expected, error.failure) }
+    private fun assertFailure(expected: Failure, mutationEnqueued: Boolean = false, block: suspend () -> Unit) = runBlocking {
+        try {
+            block()
+            fail("Expected $expected")
+        } catch (error: ProbeException) {
+            assertEquals(expected, error.failure)
+            assertEquals(mutationEnqueued, error.mutationEnqueued)
+        }
     }
 
     @Test fun `reads zero as a valid position and separates validation headers`() = runBlocking {
@@ -241,7 +247,7 @@ class TwitchResumeProbeRepositoryTest {
     }
 
     @Test fun `failed mutation does not retry or read back`() {
-        assertFailure(Failure.HTTP) {
+        assertFailure(Failure.HTTP, mutationEnqueued = true) {
             repository(validation, "failure", codeAt = 1 to 503).writeAndReadBack(account, "456", 10000) { true }
         }
         assertEquals(2, requests.size)

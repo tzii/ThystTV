@@ -46,7 +46,7 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
         UNAVAILABLE_VIDEO, INVALID_POSITION,
     }
 
-    class ProbeException(val failure: Failure) : Exception(failure.name)
+    class ProbeException(val failure: Failure, val mutationEnqueued: Boolean = false) : Exception(failure.name)
     data class Position(val videoId: String, val seconds: Long?)
     data class Recent(val videoId: String, val seconds: Long, val updatedAt: String?, val title: String)
     data class WriteResult(val seconds: Long, val observed: Long?, val readbackFailure: Failure? = null) {
@@ -93,16 +93,21 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
         val seconds = toSeconds(positionMs)
         if (!validId(videoId)) fail(Failure.UNAVAILABLE_VIDEO)
         validate(account, isCurrent)
-        val data = operation(account, WRITE, buildJsonObject {
-            putJsonObject("input") {
-                put("userID", account.id)
-                put("videoID", videoId)
-                put("videoType", "VOD")
-                put("position", seconds)
+        var mutationEnqueued = false
+        try {
+            val data = operation(account, WRITE, buildJsonObject {
+                putJsonObject("input") {
+                    put("userID", account.id)
+                    put("videoID", videoId)
+                    put("videoType", "VOD")
+                    put("position", seconds)
+                }
+            }, isCurrent, onEnqueued = { mutationEnqueued = true })
+            if (data.obj("updateUserViewedVideo")?.obj("video")?.string("id") != videoId) {
+                fail(Failure.INVALID_RESPONSE)
             }
-        }, isCurrent)
-        if (data.obj("updateUserViewedVideo")?.obj("video")?.string("id") != videoId) {
-            fail(Failure.INVALID_RESPONSE)
+        } catch (error: ProbeException) {
+            throw ProbeException(error.failure, mutationEnqueued)
         }
         try {
             WriteResult(seconds, readPosition(account, videoId, isCurrent).seconds)
@@ -162,6 +167,7 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
 
     private suspend fun operation(
         account: Account, operation: Pair<String, String>, variables: JsonObject, isCurrent: () -> Boolean,
+        onEnqueued: (() -> Unit)? = null,
     ): JsonObject {
         val body = JsonArray(listOf(buildJsonObject {
             put("operationName", operation.first)
@@ -177,7 +183,7 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
         } catch (_: IllegalArgumentException) {
             fail(Failure.AUTHENTICATION)
         }
-        val envelope = request(request, isCurrent)
+        val envelope = request(request, isCurrent, onEnqueued)
         val result = (envelope as? JsonArray)?.singleOrNull() as? JsonObject ?: fail(Failure.INVALID_RESPONSE)
         val errors = result["errors"]
         if (errors != null && errors !is kotlinx.serialization.json.JsonNull) {
@@ -195,10 +201,14 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
         return result.obj("data") ?: fail(Failure.INVALID_RESPONSE)
     }
 
-    private suspend fun request(request: Request, isCurrent: () -> Boolean): JsonElement {
+    private suspend fun request(
+        request: Request,
+        isCurrent: () -> Boolean,
+        onEnqueued: (() -> Unit)? = null,
+    ): JsonElement {
         checkCurrent(isCurrent)
         val body = try {
-            readBody(request)
+            readBody(request, onEnqueued)
         } catch (error: CancellationException) {
             throw error
         } catch (_: IOException) {
@@ -209,7 +219,7 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
         return try { json.parseToJsonElement(body) } catch (_: IllegalArgumentException) { fail(Failure.INVALID_RESPONSE) }
     }
 
-    private suspend fun readBody(request: Request): String = suspendCancellableCoroutine { continuation ->
+    private suspend fun readBody(request: Request, onEnqueued: (() -> Unit)?): String = suspendCancellableCoroutine { continuation ->
         val call = client.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
@@ -232,6 +242,7 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
                 if (continuation.isActive) result.fold(continuation::resume, continuation::resumeWithException)
             }
         })
+        onEnqueued?.invoke()
     }
 
     private suspend fun checkCurrent(isCurrent: () -> Boolean) {
