@@ -1,0 +1,112 @@
+name: FOSS release companion
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build_foss:
+    if: github.repository == 'tzii/ThystTV' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the published 1.7.2 source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 6b36fb4ef530afc0be27ea1b5bf56f4a80cc0fe6
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build and check the unsigned FOSS APK
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleFossRelease --no-daemon --console=plain
+          ./gradlew :app:dependencies --configuration fossReleaseRuntimeClasspath \
+            --no-daemon --console=plain > foss-dependencies.txt
+          bash scripts/check-foss-build.sh foss-dependencies.txt \
+            app/build/outputs/apk/foss/release/app-foss-release-unsigned.apk
+
+      - name: Save unsigned APK
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: thysttv-1.7.2-foss-unsigned
+          path: app/build/outputs/apk/foss/release/app-foss-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  sign_foss:
+    needs: build_foss
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the release verifier from the dispatch commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/release
+
+      - name: Set up Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android build-tools 34.0.0
+        run: sdkmanager 'build-tools;34.0.0'
+
+      - name: Download the unsigned APK from this run
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: thysttv-1.7.2-foss-unsigned
+          path: unsigned-foss
+
+      - name: Sign the FOSS companion
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Missing release keystore}"
+          : "${KEYSTORE_PASSWORD:?Missing release keystore password}"
+          : "${KEY_ALIAS:?Missing release key alias}"
+          : "${KEY_PASSWORD:?Missing release key password}"
+          umask 077
+          keystore_dir="$(mktemp -d)"
+          trap 'rm -f -- "$keystore_dir/release.jks"; rmdir -- "$keystore_dir"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore_dir/release.jks"
+          unset KEYSTORE_BASE64
+          mkdir -p foss-companion
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" sign --v4-signing-enabled false \
+            --ks "$keystore_dir/release.jks" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out foss-companion/ThystTV-1.7.2-foss.apk unsigned-foss/app-foss-release-unsigned.apk
+
+      - name: Verify the signed package and checksum
+        env:
+          APK_PATH: foss-companion/ThystTV-1.7.2-foss.apk
+          EXPECTED_PACKAGE_ID: com.tzii.thysttv
+          EXPECTED_VERSION_NAME: '1.7.2'
+          EXPECTED_VERSION_CODE: '21'
+          EXPECTED_CERT_SHA256: 7f8a843b92561e0fff49d77589f54d95169f6b739fcf235b52d4ca6b8ab71f4a
+        run: |
+          set -euo pipefail
+          bash scripts/release/verify-apk.sh
+          cd foss-companion
+          sha256sum ThystTV-1.7.2-foss.apk > ThystTV-1.7.2-foss.apk.sha256
+
+      - name: Save signed prerelease assets
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: thysttv-1.7.2-foss-companion
+          path: |
+            foss-companion/ThystTV-1.7.2-foss.apk
+            foss-companion/ThystTV-1.7.2-foss.apk.sha256
+          if-no-files-found: error
+          retention-days: 14

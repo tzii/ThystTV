@@ -14,31 +14,24 @@ The app builds in two versions (Gradle product flavors). Both use the package na
 |---|---|---|
 | Features | Everything, including chat translation (ML Kit), Google Cast, Cronet from Google Play services and the in-app updater | Everything else. No translation, no Cast button, no updater. Both versions use OkHttp by default; the Cronet choice in the debug network setting needs Google Play services, so foss offers only OkHttp and, on devices that have it, Android's HttpEngine |
 | Google libraries | Yes | None. CI fails if one reaches it (`scripts/check-foss-build.sh`) |
-| Built and signed by | Our release workflow, with the official ThystTV key | F-Droid, with F-Droid's key |
+| Built and signed by | Our release workflow, with the official ThystTV key | The FOSS companion workflow signs with the official ThystTV key. F-Droid rebuilds from source and verifies the signed APK. |
 | Release APK size | 34.7 MB (1.7.2) | ~15.4 MB (1.7.2, local unsigned build) |
 
 | Channel | Version | Signed by | Status |
 |---|---|---|---|
 | GitHub Releases | full | ThystTV | Live |
 | Obtainium | full (from GitHub Releases) | ThystTV | Live; badge in the README and on the website |
-| F-Droid main repository | foss (built from source) | F-Droid | [fdroiddata !60245](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60245) open since 2026-12-02 |
-| Droid-ify, Neo Store and other F-Droid clients | foss (from the F-Droid main repository) | F-Droid | Follows F-Droid |
+| F-Droid main repository | foss (verified build from source) | ThystTV | Proposed in [fdroiddata !60245](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60245) |
+| Droid-ify, Neo Store and other F-Droid clients | foss (from the F-Droid main repository) | ThystTV | Follows F-Droid |
 | IzzyOnDroid | none | none | Not submitted (maintainer's decision, 2026-12-02) |
 
 ### Switching between them
 
-Android refuses an update signed with a different key. GitHub and Obtainium ship the same APK
-with the same signature, so users can move between them freely.
-F-Droid's build has F-Droid's signature, so moving between F-Droid and any other channel
-means uninstalling first, which deletes the app's data. Settings → "Backup settings and data"
-saves the settings and the database (watch history, stats, follows, download list) to a folder,
-and "Restore settings and data" brings them back after the reinstall. Downloaded videos stored
-in the app's own storage are not part of the backup and are lost.
-
-We don't publish a foss APK ourselves, so F-Droid can't ship one with our signature. A
-reproducible build (F-Droid verifies its own build matches our signed APK, then ships ours)
-would remove the reinstall step. It needs us to publish a signed foss APK and to make the
-build byte-identical on F-Droid's servers. That is out of scope for now.
+GitHub and Obtainium ship the same full APK. The signed FOSS companion uses the same package
+name and signing key, so either flavor can replace the other and keep app data when the version
+code allows it. F-Droid clients can offer FOSS as an update to a Full installation. Installing
+it replaces Google Cast, ML Kit translation, Play services Cronet and the in-app updater with
+the FOSS build, which gets its updates through the store.
 
 ## GitHub Releases
 
@@ -158,7 +151,8 @@ within about a day.
 
 ## F-Droid (main repository)
 
-F-Droid **builds from source** on its own servers and signs with its own key. Upstream Xtra is
+F-Droid **builds from source** on its own servers and checks the result against the signed
+ThystTV companion APK. Upstream Xtra is
 already there (`com.github.andreyasadchy.xtra`). The foss version exists for F-Droid: no
 Google libraries, no self-updater.
 
@@ -190,6 +184,24 @@ It needs no `prebuild` or `sudo` steps:
 The first build is **1.7.2** (versionCode 21), the first release with the foss flavor. Its
 `commit` is the full hash of the `v1.7.2` commit, `6b36fb4ef530afc0be27ea1b5bf56f4a80cc0fe6`,
 as fdroiddata's merge request checklist asks; `checkupdates` adds the builds after it.
+
+### Signed FOSS reference APK
+
+Dispatch `FOSS release companion` on protected `master`. The workflow builds from the exact
+published 1.7.2 commit on Linux with JDK 21. A separate job signs the unsigned artifact and
+verifies the package, version and official certificate. Download the signed artifact and
+verify its SHA-256 before uploading the APK and checksum to a GitHub **prerelease** named
+`foss-v1.7.2`, pointing at the same commit as `v1.7.2`.
+
+The recipe's `Binaries` template points at the separate `foss-v%v` asset. Keep the companion
+tag outside the `v*` release workflow and the F-Droid stable tag filter. Check the download
+without signing in and confirm GitHub's `/releases/latest` still offers the full APK as its
+only APK. Future F-Droid versions require a companion at the matching URL. Update the
+workflow's pinned source and expected metadata when preparing the next release.
+
+F-Droid publishes the upstream-signed APK after its independent source build verifies it.
+The signed artifact and checksum verify the publisher and file integrity. The F-Droid build
+result establishes reproducibility.
 
 Local check: a clean checkout of `master` built with `assembleFossRelease` and no signing
 keys, also with the fallback `sed` applied, produces an unsigned 15.3 MB foss APK that passes
@@ -266,8 +278,8 @@ fdroiddata and its issue tracker are on GitLab, so this needs a free GitLab acco
 3. Open the merge request from that branch against fdroiddata's `master`, titled
    "New app: ThystTV", with fdroiddata's default template filled in. Mention that it is a fork
    of Xtra with a different package name and its own name and icon, what it adds over Xtra,
-   that the foss flavor exists for F-Droid, why the build isn't reproducible (F-Droid signs
-   it; we don't publish a foss APK), and why each anti-feature is listed. With no request for
+   that the foss flavor exists for F-Droid, where `Binaries` retrieves the signed reference
+   APK, and why each anti-feature is listed. With no request for
    packaging (RFP) issue, remove the "Closes rfp#" line.
 4. Answer the reviewers on the merge request. They may ask for changes to the recipe or the
    app; recipe changes go in the same branch, and app changes need a new release tag.
@@ -282,7 +294,7 @@ the merge request asks F-Droid to run it.
 Nothing extra to do: these clients read F-Droid-format repos. Once ThystTV is on F-Droid,
 their users get the foss version from the main repo. ThystTV isn't on IzzyOnDroid, so there's
 no full version in these clients; Obtainium covers that. Add a line to the README install
-section when F-Droid is live, with the reinstall warning above.
+section when F-Droid is live, with the flavor-switching details above.
 
 ## Release checklist additions (any channel)
 
