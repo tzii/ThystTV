@@ -37,9 +37,9 @@ The maintainer approved use of the existing signing identity, a separate `foss-v
 ## Verification
 
 - [x] Workflow syntax, release contract tests and diff checks
-- [ ] Signed Linux build, official certificate and APK checksum
-- [ ] Public prerelease asset and stable endpoint check
-- [ ] F-Droid independently verifies against the reference APK
+- [x] Signed Linux build, official certificate and APK checksum
+- [x] Public prerelease asset and stable endpoint check
+- [x] F-Droid independently verifies against the reference APK ([build job](https://gitlab.com/fdroid/fdroiddata/-/jobs/18639410019))
 - [x] GLM 5.4 independent review
 
 Human QA covers clean APK installation, launch and optional Full-to-FOSS replacement on a test device with backed-up data.
@@ -49,6 +49,7 @@ Human QA covers clean APK installation, launch and optional Full-to-FOSS replace
 - 2026-12-03: Confirmed the source, F-Droid recipe and public stable assets. Prepared the dedicated workflow and metadata changes.
 - 2026-12-03: GLM 5.4 reviewed PR #156. Updated the release instructions, reused the official certificate pin, and extended the workflow contract tests. Retrieved the unsigned F-Droid build from job 18606664801 for comparison.
 - 2026-12-03: GitHub Actions run 47107845333 built an unsigned APK with the same SHA-256 as F-Droid's unsigned APK, `21c599b37aad2088a758184caeec1579b838ce3733a4866704b7a22b7595f770`. The signing runner already has build-tools 34.0.0, so check the tool by absolute path before running the signing step.
+- 2026-12-04: F-Droid verified the published signature. Its reviewer requested canonical signing-key formatting and update detection via `foss-v*` tags. Gemini 4 Neon independently verified both requests.
 
 ## Decisions
 
@@ -56,4 +57,4 @@ Use the official key to support switching between flavors. Build and sign in iso
 
 ## Final PR summary draft
 
-Build and verify a release-signed FOSS companion for F-Droid reproducibility. The signed artifact has a separate prerelease URL. F-Droid's independent verification and install QA remain release checks.
+F-Droid verified the official signature on its independent build. The companion prerelease provides the APK, and F-Droid follows the companion tag. Device install QA remains open.

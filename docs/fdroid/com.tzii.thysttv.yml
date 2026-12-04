@@ -20,8 +20,6 @@ AutoName: ThystTV
 RepoType: git
 Repo: https://github.com/tzii/ThystTV.git
 Binaries: https://github.com/tzii/ThystTV/releases/download/foss-v%v/ThystTV-%v-foss.apk
-AllowedAPKSigningKeys:
-  - 7f8a843b92561e0fff49d77589f54d95169f6b739fcf235b52d4ca6b8ab71f4a
 
 Builds:
   - versionName: 1.7.2
@@ -31,8 +29,10 @@ Builds:
     gradle:
       - foss
 
+AllowedAPKSigningKeys: 7f8a843b92561e0fff49d77589f54d95169f6b739fcf235b52d4ca6b8ab71f4a
+
 AutoUpdateMode: Version
-UpdateCheckMode: Tags ^v\d+\.\d+\.\d+$
+UpdateCheckMode: Tags ^foss-v\d+\.\d+\.\d+$
 UpdateCheckData: app/build.gradle.kts|versionCode\s*=\s*(\d+)|.|versionName\s*=\s*"([^"]+)"
 CurrentVersion: 1.7.2
 CurrentVersionCode: 21

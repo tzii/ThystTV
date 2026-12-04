@@ -21,7 +21,7 @@ The app builds in two versions (Gradle product flavors). Both use the package na
 |---|---|---|---|
 | GitHub Releases | full | ThystTV | Live |
 | Obtainium | full (from GitHub Releases) | ThystTV | Live; badge in the README and on the website |
-| F-Droid main repository | foss | ThystTV (proposed) | [fdroiddata !60245](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60245) is pending independent verification against the signed APK |
+| F-Droid main repository | foss | ThystTV (proposed) | [Signed APK verified by F-Droid CI](https://gitlab.com/fdroid/fdroiddata/-/jobs/18639410019). [fdroiddata !60245](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60245) is open. |
 | Droid-ify, Neo Store and other F-Droid clients | foss (from the F-Droid main repository) | ThystTV | Follows F-Droid |
 | IzzyOnDroid | none | none | Not submitted (maintainer's decision, 2026-12-02) |
 
@@ -162,8 +162,8 @@ Google libraries, no self-updater.
 `metadata/com.tzii.thysttv.yml` in [fdroiddata](https://gitlab.com/fdroid/fdroiddata). It:
 
 - builds `gradle: [foss]` from `subdir: app`, so F-Droid runs `assembleFossRelease`;
-- checks for updates with `UpdateCheckMode: Tags ^v\d+\.\d+\.\d+$` so `debug-*` tags are
-  ignored, and adds new builds itself with `AutoUpdateMode: Version`;
+- checks `foss-vX.Y.Z` companion tags with `UpdateCheckMode: Tags ^foss-v\d+\.\d+\.\d+$`,
+  and adds new builds with `AutoUpdateMode: Version`;
 - reads `versionCode` and `versionName` at each tag through `UpdateCheckData`. fdroidserver's
   own Gradle parsing looks for an `id("com.android.application")` or `apply plugin:` line,
   and this build declares the plugin as `alias(libs.plugins.android.application)`, so the
@@ -193,10 +193,10 @@ verifies the package, version and official certificate. Download the signed arti
 its SHA-256 and compare it with F-Droid's unsigned APK. Upload the APK and checksum to a GitHub
 **prerelease** named `foss-v1.7.2`, pointing at the same commit as `v1.7.2`.
 
-The recipe's `Binaries` template points at the separate `foss-v%v` asset. Keep the companion
-tag outside the `v*` release workflow and the F-Droid stable tag filter. Preserve the published
-tag and APK asset permanently. Check the download without signing in and confirm GitHub's
-`/releases/latest` still offers the full APK as its
+The recipe's `Binaries` template points at the separate `foss-v%v` asset. Publish the companion
+tag and its signed APK together so F-Droid can download the reference when it discovers the tag.
+Preserve the published tag and APK asset permanently. Check the download without signing in and
+confirm GitHub's `/releases/latest` still offers the full APK as its
 only APK. Future F-Droid versions require a companion at the matching URL. Update the
 workflow's pinned source and expected metadata when preparing the next release.
 
@@ -214,8 +214,8 @@ recipe at `metadata/com.tzii.thysttv.yml`:
 - `fdroid lint com.tzii.thysttv` reports nothing.
 - `fdroid rewritemeta com.tzii.thysttv` only rewrapped the two anti-feature lines; the draft
   here has its output.
-- `fdroid checkupdates -v --allow-dirty com.tzii.thysttv` finds `v1.7.2` / 21 as current and
-  skips the `debug-*` tags.
+- The initial `fdroid checkupdates -v --allow-dirty com.tzii.thysttv` check found `v1.7.2` / 21
+  before the recipe switched to the companion tags.
 - `fdroid scanner -v com.tzii.thysttv:21` finds 0 problems, so the `fullImplementation`
   lines need no `prebuild`.
 - `fdroid readmeta` stops on another app's metadata in that clone, not on this file.
@@ -305,5 +305,5 @@ section when F-Droid is live, with the flavor-switching details above.
 - Keep `docs/APK_VERIFICATION.md` checksum table updated per release.
 - Never change the release signing key silently (see APK_VERIFICATION).
 - Publish every `debug-*` test release as a pre-release (see Obtainium above).
-- Never move or reuse a `v*` tag. F-Droid builds from the tag, and the rulesets forbid it
-  anyway.
+- Preserve every published `v*` release tag and `foss-v*` companion tag. F-Droid uses the
+  companion tag to find the source and verify the corresponding APK.
