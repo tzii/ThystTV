@@ -51,7 +51,8 @@ to be repeated. Compare the signed artifact with F-Droid's unsigned build before
 
 Verify the companion checksum and publish the exact bytes manually as the `foss-vX.Y.Z`
 prerelease on the same commit as the stable tag. Keep the tag and APK asset permanent so
-the F-Droid recipe's `Binaries` URL stays valid. Confirm `/releases/latest` still points
+the F-Droid recipe's `Binaries` URL stays valid. Publish the companion tag and APK together
+so F-Droid finds the signed APK when it discovers the tag. Confirm `/releases/latest` still points
 to the stable release with the Full APK as its sole APK asset.
 
 F-Droid compares its independent build against the reference APK and pins the ThystTV

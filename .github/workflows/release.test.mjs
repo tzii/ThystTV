@@ -134,12 +134,16 @@ test("FOSS companion limits release credentials to the signing job and tracks th
   const recipe = fs.readFileSync("docs/fdroid/com.tzii.thysttv.yml", "utf8");
   const certificate = fs.readFileSync("scripts/release/official-signing-certificate.sha256", "utf8").trim();
   const source = build.match(/^ {10}ref: ([0-9a-f]{40})$/m)?.[1];
-  const tagFilter = new RegExp(recipe.match(/^UpdateCheckMode: Tags (.+)$/m)[1]);
+  const tagFilter = new RegExp(recipe.match(/^UpdateCheckMode: Tags (.+?)\r?$/m)[1]);
+  const signingKey = recipe.match(/^AllowedAPKSigningKeys: ([0-9a-f]{64})\r?$/m);
   assert.ok(source);
   assert.ok(recipe.includes(`commit: ${source}`));
-  assert.equal(recipe.match(/^AllowedAPKSigningKeys:\s*\r?\n {2}- ([0-9a-f]{64})$/m)?.[1], certificate);
-  assert.ok(tagFilter.test("v1.7.2"));
-  assert.ok(!tagFilter.test("foss-v1.7.2"));
+  assert.equal(signingKey?.[1], certificate);
+  assert.ok(recipe.indexOf("Builds:") < signingKey.index);
+  assert.ok(signingKey.index < recipe.indexOf("AutoUpdateMode:"));
+  assert.ok(tagFilter.test("foss-v1.7.2"));
+  assert.ok(!tagFilter.test("v1.7.2"));
+  assert.ok(!tagFilter.test("debug-1.7.2"));
 });
 
 test("every Gradle setup step selects the basic cache provider", () => {
