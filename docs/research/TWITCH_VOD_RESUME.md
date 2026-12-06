@@ -42,3 +42,18 @@ test account with the Android TV device grant:
   alone doesn't add a VoD to the list.
 - **Still open.** Confirm a ThystTV write in the official Twitch app or
   website, and an official-client position in ThystTV (steps 2 and 3).
+
+Why Continue Watching stayed empty (research by Gemini 4 Neon, same day):
+
+- Confirmed from Twitch's web bundle: `FollowedStreamsContinueWatching`
+  reads `currentUser.viewedVideos` and isn't limited to followed channels.
+  The web shelf hides entries outside 0–95% progress or older than 14 days.
+  So the 5% figure is an upper bound, not a minimum.
+- Open-source clients report that official players send three signals while
+  a VoD plays: signed HLS requests, `sendSpadeEvents` (`video-play`,
+  `minute-watched` with `content_mode: "vod"`) and `updateUserViewedVideo`
+  every 20 s.
+- Inferred: `updateUserViewedVideo` sets the per-video position, but the
+  `viewedVideos` list needs the playback telemetry as well. Test: play the
+  VoD for about a minute on twitch.tv as the same account, then run
+  **Read Continue Watching** in ThystTV.
