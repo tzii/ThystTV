@@ -160,7 +160,8 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
         val history = self["viewingHistory"]
         return Position(videoId, when (history) {
             kotlinx.serialization.json.JsonNull -> null
-            is JsonObject -> position(history)
+            // Signed-in reads of an unwatched VoD return a history object with a null position.
+            is JsonObject -> if (history["position"] is kotlinx.serialization.json.JsonNull) null else position(history)
             else -> fail(Failure.INVALID_RESPONSE)
         })
     }

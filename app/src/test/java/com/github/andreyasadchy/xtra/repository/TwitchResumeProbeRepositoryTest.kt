@@ -75,6 +75,18 @@ class TwitchResumeProbeRepositoryTest {
         assertNull(repository(validation, body).read(account, "456") { true }.seconds)
     }
 
+    @Test fun `signed-in history without a position is missing history`() = runBlocking {
+        // Shape Twitch returned on 2026-12-06 for a signed-in account that never watched the VoD.
+        val body = """[{"data":{"video":{"id":"456","self":{"viewingHistory":{"position":null,"__typename":"history"}}}}}]"""
+        assertNull(repository(validation, body).read(account, "456") { true }.seconds)
+    }
+
+    @Test fun `history without a position key remains malformed`() {
+        assertFailure(Failure.INVALID_RESPONSE) {
+            repository(validation, """[{"data":{"video":{"id":"456","self":{"viewingHistory":{}}}}}]""").read(account, "456") { true }
+        }
+    }
+
     @Test fun `validation uses the exact last header values that graphql sends`() = runBlocking {
         val custom = Account("123", linkedMapOf(
             "Authorization" to "OAuth obsolete-token",
