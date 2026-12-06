@@ -40,8 +40,13 @@ test account with the Android TV device grant:
 - **Continue Watching.** Still empty more than 10 minutes after writes of
   0.2% and 10% progress, and after following the VoD's channel. A write
   alone doesn't add a VoD to the list.
-- **Still open.** Confirm a ThystTV write in the official Twitch app or
-  website, and an official-client position in ThystTV (steps 2 and 3).
+- **ThystTV to Twitch.** On twitch.tv, signed in as the test account, the VoD
+  that ThystTV last wrote to 45:13 opened at 0:45:15.
+- **Twitch to ThystTV.** After about 3 minutes of playback on twitch.tv that
+  stopped at 0:04:02, ThystTV's read showed 04:02.
+- **Continue Watching after official playback.** Still empty right after
+  that twitch.tv session. So the telemetry hypothesis below doesn't hold
+  either: official playback updated the position but didn't fill this list.
 
 Why Continue Watching stayed empty (research by Gemini 4 Neon, same day):
 
@@ -54,6 +59,8 @@ Why Continue Watching stayed empty (research by Gemini 4 Neon, same day):
   `minute-watched` with `content_mode: "vod"`) and `updateUserViewedVideo`
   every 20 s.
 - Inferred: `updateUserViewedVideo` sets the per-video position, but the
-  `viewedVideos` list needs the playback telemetry as well. Test: play the
-  VoD for about a minute on twitch.tv as the same account, then run
-  **Read Continue Watching** in ThystTV.
+  `viewedVideos` list needs the playback telemetry as well. Tested the same
+  day by playing the VoD for about 3 minutes on twitch.tv: the list stayed
+  empty, so this is not confirmed. The list may be filled with a delay, or
+  the persisted hash may now serve a retired backend. Don't build anything
+  on Continue Watching until a populated reply has been seen.
