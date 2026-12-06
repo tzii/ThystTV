@@ -357,7 +357,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         } else null
 
     internal fun showTwitchResumeProbe() {
-        if (!isAdded || !requireContext().prefs().getBoolean(TwitchResumeProbeDialog.PREFERENCE, false) || !isMaximized ||
+        if (!isAdded || !TwitchResumeProbeDialog.isEnabled(requireContext()) || !isMaximized ||
             childFragmentManager.isStateSaved || childFragmentManager.findFragmentByTag(TwitchResumeProbeDialog.TAG) != null
         ) return
         resumeProbeVideoId()?.let {

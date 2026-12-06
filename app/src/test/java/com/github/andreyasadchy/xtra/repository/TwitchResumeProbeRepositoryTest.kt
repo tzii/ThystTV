@@ -265,6 +265,51 @@ class TwitchResumeProbeRepositoryTest {
         assertEquals(2, requests.size)
     }
 
+    @Test fun `graphql bodies are one-shot so OkHttp cannot replay the write`() = runBlocking {
+        // OkHttp re-sends replayable bodies on 503 + Retry-After: 0 and on 421, even without retryOnConnectionFailure.
+        repository(validation, writeAck, readResponse(10)).writeAndReadBack(account, "456", 10_000) { true }
+        assertEquals(listOf(true, true), requests.drop(1).map { it.body!!.isOneShot() })
+    }
+
+    @Test fun `account change after the write is sent reports an uncertain write and skips readback`() {
+        assertFailure(Failure.SESSION_CHANGED, mutationEnqueued = true) {
+            repository(validation, writeAck).writeAndReadBack(account, "456", 10_000) { requests.size < 2 }
+        }
+        assertEquals(2, requests.size)
+    }
+
+    @Test fun `unexpected write acknowledgements keep the uncertain write status`() {
+        for ((ack, failure) in listOf(
+            writeAck.replace("456", "999") to Failure.INVALID_RESPONSE,
+            """[{"errors":[{"message":"service error"}],"data":null}]""" to Failure.GRAPHQL,
+        )) {
+            requests.clear()
+            assertFailure(failure, mutationEnqueued = true) {
+                repository(validation, ack).writeAndReadBack(account, "456", 10_000) { true }
+            }
+            assertEquals(2, requests.size)
+        }
+    }
+
+    @Test fun `validation without user or client id is malformed, not a mismatch`() {
+        for (body in listOf("""{"client_id":"test-client","expires_in":3600}""", """{"user_id":"123","expires_in":3600}""")) {
+            requests.clear()
+            assertFailure(Failure.INVALID_RESPONSE) { repository(body).writeAndReadBack(account, "456", 5000) { true } }
+            assertEquals(1, requests.size)
+        }
+    }
+
+    @Test fun `a token that can't be sent as a header fails without a request or crash`() {
+        val broken = Account("123", mapOf("Authorization" to "OAuth bad\u0001token", "Client-ID" to "test-client"))
+        assertFailure(Failure.SIGN_IN_REQUIRED) { repository().read(broken, "456") { true } }
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test fun `recent entry without a position is kept as no saved position`() = runBlocking {
+        val body = """[{"data":{"currentUser":{"id":"123","viewedVideos":{"edges":[{"history":{"position":null},"node":{"id":"456","title":"Example"}}]}}}}]"""
+        assertNull(repository(validation, body).recent(account) { true }.single().seconds)
+    }
+
     @Test fun `recent list checks account and includes available timestamps`() = runBlocking {
         val body = """[{"data":{"currentUser":{"id":"123","viewedVideos":{"edges":[{"history":{"position":0,"updatedAt":"2026-09-08T12:00:00Z"},"node":{"id":"456","title":"Example"}}]}}}}]"""
         val recent = repository(validation, body).recent(account) { true }.single()

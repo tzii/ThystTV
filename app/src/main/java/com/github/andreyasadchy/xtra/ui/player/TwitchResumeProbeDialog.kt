@@ -11,6 +11,7 @@ import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import com.github.andreyasadchy.xtra.BuildConfig
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.repository.TwitchResumeProbeRepository
 import com.github.andreyasadchy.xtra.repository.TwitchResumeProbeRepository.Account
@@ -76,7 +77,11 @@ class TwitchResumeProbeDialog : DialogFragment() {
                 return@action
             }
             val duration = player.getDuration()
-            if (duration <= 0 || seconds * 1000L > duration) {
+            if (duration <= 0) {
+                status?.text = getString(R.string.resume_probe_wait_for_player)
+                return@action
+            }
+            if (seconds * 1000L > duration) {
                 status?.text = getString(R.string.resume_probe_position_unavailable)
                 return@action
             }
@@ -108,7 +113,7 @@ class TwitchResumeProbeDialog : DialogFragment() {
     override fun onStart() {
         super.onStart()
         sessionActive = true
-        if (!appContext.prefs().getBoolean(PREFERENCE, false) || currentPlayer() == null) dismiss()
+        if (!isEnabled(appContext) || currentPlayer() == null) dismiss()
     }
 
     private fun confirmPosition() {
@@ -180,7 +185,7 @@ class TwitchResumeProbeDialog : DialogFragment() {
 
     // Called from both UI and network threads. SharedPreferences is thread-safe; no Views here.
     private fun isCurrent(): Boolean {
-        if (!sessionActive || !appContext.prefs().getBoolean(PREFERENCE, false)) return false
+        if (!sessionActive || !isEnabled(appContext)) return false
         val current = currentAccount()
         return current.id == account.id && current.headers == account.headers
     }
@@ -227,6 +232,10 @@ class TwitchResumeProbeDialog : DialogFragment() {
         const val PREFERENCE = "debug_twitch_resume_probe"
         const val TAG = "twitch_resume_probe"
         private const val VIDEO_ID = "videoId"
+
+        /** Debug builds only: the experiment uses private GraphQL and stays out of releases. */
+        fun isEnabled(context: Context) = BuildConfig.DEBUG && context.prefs().getBoolean(PREFERENCE, false)
+
         fun newInstance(videoId: String) = TwitchResumeProbeDialog().apply {
             arguments = Bundle().apply { putString(VIDEO_ID, videoId) }
         }

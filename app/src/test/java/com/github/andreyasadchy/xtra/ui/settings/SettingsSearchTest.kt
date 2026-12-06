@@ -47,7 +47,7 @@ class SettingsSearchTest {
     }
 
     @Test fun `search leaves out rows for features the build lacks`() {
-        val hidden = BuildFeatures.hiddenPreferenceKeys(translation = false, cast = false, selfUpdater = false)
+        val hidden = BuildFeatures.hiddenPreferenceKeys(translation = false, cast = false, selfUpdater = false, debug = false)
         val withFeatures = settingsSearchItems(context, settingsSearchScreens(context), emptySet()).map { it.key }
         val without = settingsSearchItems(context, settingsSearchScreens(context), hidden).map { it.key }
         for (key in hidden) {

@@ -99,7 +99,7 @@ internal class PlayerMorePopupBinder(
             }
 
             if (videoType == PlayerFragment.VIDEO) {
-                if (prefs.getBoolean(TwitchResumeProbeDialog.PREFERENCE, false) && fragment.resumeProbeVideoId() != null) {
+                if (TwitchResumeProbeDialog.isEnabled(context) && fragment.resumeProbeVideoId() != null) {
                     menuResumeProbe.visibility = View.VISIBLE
                     menuResumeProbe.setOnClickListener { dismissThen(fragment::showTwitchResumeProbe) }
                 }
@@ -282,7 +282,7 @@ internal class PlayerMorePopupBinder(
     private fun updateGroupVisibilities() {
         with(binding) {
             streamGroupHeader.isVisible =
-                listOf(menuLiveRewind, menuCreateClip, menuGoLive, menuViewerList, menuVodGames, menuDownload, menuBookmark, menuTimer, menuRestart).any { it.isVisible }
+                listOf(menuLiveRewind, menuCreateClip, menuGoLive, menuResumeProbe, menuViewerList, menuVodGames, menuDownload, menuBookmark, menuTimer, menuRestart).any { it.isVisible }
             chatGroupHeader.isVisible =
                 listOf(menuChatBar, menuChatToggle, menuTranslateAll, menuReloadEmotes, menuChatDisconnect).any { it.isVisible }
             playbackGroupHeader.isVisible =

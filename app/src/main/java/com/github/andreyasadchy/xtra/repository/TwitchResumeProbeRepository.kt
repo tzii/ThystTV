@@ -22,9 +22,10 @@ import okhttp3.CookieJar
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
 import okhttp3.Response
 import okhttp3.logging.HttpLoggingInterceptor
+import okio.BufferedSink
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -48,7 +49,7 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
 
     class ProbeException(val failure: Failure, val mutationEnqueued: Boolean = false) : Exception(failure.name)
     data class Position(val videoId: String, val seconds: Long?)
-    data class Recent(val videoId: String, val seconds: Long, val updatedAt: String?, val title: String)
+    data class Recent(val videoId: String, val seconds: Long?, val updatedAt: String?, val title: String)
     data class WriteResult(val seconds: Long, val observed: Long?, val readbackFailure: Failure? = null) {
         val matched: Boolean get() = readbackFailure == null && seconds == observed
     }
@@ -82,7 +83,7 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
             val node = item.obj("node") ?: fail(Failure.INVALID_RESPONSE)
             val history = item.obj("history") ?: fail(Failure.INVALID_RESPONSE)
             val id = node.string("id")?.takeIf(::validId) ?: fail(Failure.INVALID_RESPONSE)
-            Recent(id, position(history), history.string("updatedAt")?.take(64), node.string("title").orEmpty().take(200))
+            Recent(id, optionalPosition(history), history.string("updatedAt")?.take(64), node.string("title").orEmpty().take(200))
         }
     }
 
@@ -130,16 +131,23 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
         ) fail(Failure.SIGN_IN_REQUIRED)
         val clientId = account.headers.entries.lastOrNull { it.key.equals("Client-ID", true) }?.value
             ?.takeIf { it.isNotBlank() } ?: fail(Failure.SIGN_IN_REQUIRED)
+        val validation = try {
+            Request.Builder().url("https://id.twitch.tv/oauth2/validate").header("Authorization", "OAuth $token").build()
+        } catch (_: IllegalArgumentException) {
+            // A stored token with control characters can't be sent as a header.
+            fail(Failure.SIGN_IN_REQUIRED)
+        }
         val data = try {
-            request(Request.Builder().url("https://id.twitch.tv/oauth2/validate")
-                .header("Authorization", "OAuth $token").build(), isCurrent) as? JsonObject
-                ?: fail(Failure.INVALID_RESPONSE)
+            request(validation, isCurrent) as? JsonObject ?: fail(Failure.INVALID_RESPONSE)
         } catch (error: ProbeException) {
             if (error.failure == Failure.AUTHENTICATION) fail(Failure.TOKEN_REJECTED)
             throw error
         }
-        if (data.string("user_id") != account.id) fail(Failure.ACCOUNT_MISMATCH)
-        if (data.string("client_id") != clientId) fail(Failure.CLIENT_MISMATCH)
+        // A reply without these fields isn't a user-token validation; don't report it as a mismatch.
+        val userId = data.string("user_id") ?: fail(Failure.INVALID_RESPONSE)
+        val tokenClientId = data.string("client_id") ?: fail(Failure.INVALID_RESPONSE)
+        if (userId != account.id) fail(Failure.ACCOUNT_MISMATCH)
+        if (tokenClientId != clientId) fail(Failure.CLIENT_MISMATCH)
         // Twitch's live validation response determines validity. Legacy tokens can
         // have expires_in=0 (or omit it) without being expired; never cache that as
         // permanent authorization. https://dev.twitch.tv/docs/authentication/validate-tokens/
@@ -160,8 +168,7 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
         val history = self["viewingHistory"]
         return Position(videoId, when (history) {
             kotlinx.serialization.json.JsonNull -> null
-            // Signed-in reads of an unwatched VoD return a history object with a null position.
-            is JsonObject -> if (history["position"] is kotlinx.serialization.json.JsonNull) null else position(history)
+            is JsonObject -> optionalPosition(history)
             else -> fail(Failure.INVALID_RESPONSE)
         })
     }
@@ -177,10 +184,18 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
                 putJsonObject("persistedQuery") { put("version", 1); put("sha256Hash", operation.second) }
             }
         }))
+        val bytes = body.toString().encodeToByteArray()
         val request = try {
             Request.Builder().url(TwitchEndpoints.GRAPHQL).apply {
                 account.headers.forEach { (name, value) -> header(name, value) }
-            }.post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+            }.post(object : RequestBody() {
+                override fun contentType() = "application/json; charset=utf-8".toMediaType()
+                override fun contentLength() = bytes.size.toLong()
+                // OkHttp replays non-one-shot bodies on 503 + Retry-After: 0 and on 421, even
+                // with retryOnConnectionFailure(false). The probe never sends a request twice.
+                override fun isOneShot() = true
+                override fun writeTo(sink: BufferedSink) { sink.write(bytes) }
+            }).build()
         } catch (_: IllegalArgumentException) {
             fail(Failure.AUTHENTICATION)
         }
@@ -250,6 +265,11 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
         currentCoroutineContext().ensureActive()
         if (!isCurrent()) fail(Failure.SESSION_CHANGED)
     }
+
+    // Signed-in reads of an unwatched VoD return a history object with a null position.
+    // A missing key is still malformed.
+    private fun optionalPosition(history: JsonObject): Long? =
+        if (history["position"] is kotlinx.serialization.json.JsonNull) null else position(history)
 
     private fun position(history: JsonObject): Long = (history["position"] as? JsonPrimitive)
         ?.takeUnless { it.isString }?.longOrNull?.takeIf { it in 0..Int.MAX_VALUE.toLong() }

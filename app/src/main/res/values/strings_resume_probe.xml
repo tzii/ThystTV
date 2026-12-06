@@ -15,14 +15,14 @@
     <string name="resume_probe_no_position">No saved position</string>
     <string name="resume_probe_empty">Account verified. Continue Watching returned no entries.</string>
     <string name="resume_probe_verified">Write accepted and read back at %1$s. Close this player, then check the official Twitch app to complete the test. This does not verify watch-streak credit.</string>
-    <string name="resume_probe_accepted_unverified">Twitch accepted the write, but verification could not finish: %1$s. Read the position again before deciding to send another write.</string>
+    <string name="resume_probe_accepted_unverified">Twitch accepted the write, but verification could not finish.\n\n%1$s\n\nRead the position again before deciding to send another write.</string>
     <string name="resume_probe_different">Twitch accepted %1$s, but readback returned %2$s. Another player or Twitch processing may have changed it.</string>
     <string name="resume_probe_write_uncertain">If a request reached Twitch before the failure, the position may have changed. Read it again before retrying. Nothing will retry automatically.</string>
     <string name="resume_probe_sign_in">A signed-in account and GraphQL token/client ID are required. A Helix login alone is insufficient.</string>
     <string name="resume_probe_account_mismatch">The token belongs to a different account. No further operation was sent.</string>
     <string name="resume_probe_client_mismatch">The token’s client ID does not match the configured GraphQL client. Check the account settings.</string>
     <string name="resume_probe_session_changed">The account, credentials or player session changed. Close and reopen this test.</string>
-    <string name="resume_probe_token_rejected">Twitch rejected the saved sync token during account validation. Sign in again, then refresh.</string>
+    <string name="resume_probe_token_rejected">Twitch rejected the saved sync token during account validation. Sign in again, then reopen this test.</string>
     <string name="resume_probe_authentication">Twitch accepted the account token, but the viewing-history request could not authenticate. Other app features may still work.</string>
     <string name="resume_probe_unsupported">Twitch no longer recognizes this captured operation. A current protocol capture is needed.</string>
     <string name="resume_probe_graphql">Twitch returned a GraphQL error. This operation has not been verified.</string>

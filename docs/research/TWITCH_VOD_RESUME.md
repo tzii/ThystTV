@@ -5,7 +5,8 @@ The prototype brings the manual compatibility probe from the September
 that branch's account, client and request-identity checks. The option starts
 off. It never writes progress just because a VoD opens or plays.
 
-1. Enable **Twitch resume test** in Settings → Debug. Start an ordinary
+1. In a debug build, enable **Twitch resume test** in Settings → Debug.
+   Release builds hide the setting and ignore it. Start an ordinary
    online VoD using the same account as the official Twitch app.
 2. Save an identifiable position in the official app. In ThystTV open
    More → Twitch resume test and read the remote position. Check it matches,
@@ -64,3 +65,35 @@ Why Continue Watching stayed empty (research by Gemini 4 Neon, same day):
   empty, so this is not confirmed. The list may be filled with a delay, or
   the persisted hash may now serve a retired backend. Don't build anything
   on Continue Watching until a populated reply has been seen.
+
+## Review, 2026-12-06
+
+GLM 5.4 (OpenCode `zai-coding-plan/glm-5.4`, max) reviewed 1e451a97f..32190ef86
+and reported 3 medium and 7 low findings. Fixed:
+
+- **Replayable write.** OkHttp re-sends a request body on 503 with
+  `Retry-After: 0` and on 421, whatever `retryOnConnectionFailure` says.
+  Every probe GraphQL body is now one-shot, as in `OneShotMutation`.
+- **Release exposure.** The setting showed in release builds' Debug screen
+  and search. The probe now needs a debug build, and release builds hide
+  the row.
+- **Tests.** Added tests for:
+  - one-shot bodies;
+  - an account change after the write is sent;
+  - wrong write acknowledgements and GraphQL errors on the write;
+  - validation replies missing `user_id` or `client_id`;
+  - tokens that can't be sent as a header;
+  - Continue Watching entries with a null position.
+- **Smaller fixes.**
+  - Validation replies missing `user_id` or `client_id` now read as
+    malformed, not as a mismatch.
+  - A token with control characters now fails cleanly instead of crashing.
+  - Seek before the VoD has loaded says to wait.
+  - The menu row moved into the Stream group.
+  - A doubled period and a stale "refresh" step are gone from the strings.
+  - Continue Watching keeps entries that have no position.
+
+Not changed: the notice that a write may not have finished is lost if the
+screen rotates while the write is in flight. The write is cancelled and never
+retried, so nothing unsafe happens. There are also no Robolectric tests for
+the dialog's lifecycle; manual QA covers it (steps 4 and 5).

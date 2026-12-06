@@ -14,7 +14,7 @@ class FossBuildFeaturesTest {
         assertNull(BuildFeatures.chatTranslation)
         assertEquals(
             BuildFeatures.TRANSLATION_KEYS + BuildFeatures.CAST_KEYS + BuildFeatures.UPDATER_KEYS,
-            BuildFeatures.hiddenPreferenceKeys(),
+            BuildFeatures.hiddenPreferenceKeys(debug = true),
         )
     }
 }
