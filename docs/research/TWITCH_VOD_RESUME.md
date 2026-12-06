@@ -23,3 +23,22 @@ The probe keeps its results in memory and uses private Twitch GraphQL. Unit
 fixtures cannot establish live compatibility. No automatic watch reporting,
 background sync, or local Stats import is part of this branch. Leave it out
 of release builds until the authenticated two-way round trip is confirmed.
+
+## QA log, 2026-12-06
+
+FOSS debug build on the CornerTV_QA_Phone emulator (API 36), signed in to a
+test account with the Android TV device grant:
+
+- **Read on an unwatched VoD.** Twitch answers signed-in reads with
+  `viewingHistory: {position: null}`, not `viewingHistory: null` (anonymous
+  reads get the null form). The probe reported this as an unexpected response.
+  Fixed to read as "No saved position". Unit tests cover both shapes.
+- **Write and read back.** 00:57 on one VoD, then 1:05:13 and a backwards
+  write to 45:13 on another, were each accepted and read back exactly.
+- **Seek.** With the player at 5:02, "Seek to the Twitch position" moved it
+  to the Twitch value, 00:57.
+- **Continue Watching.** Still empty more than 10 minutes after writes of
+  0.2% and 10% progress, and after following the VoD's channel. A write
+  alone doesn't add a VoD to the list.
+- **Still open.** Confirm a ThystTV write in the official Twitch app or
+  website, and an official-client position in ThystTV (steps 2 and 3).
