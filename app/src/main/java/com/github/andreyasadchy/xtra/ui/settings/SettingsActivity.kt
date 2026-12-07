@@ -1874,6 +1874,7 @@ class SettingsActivity : AppCompatActivity() {
     class DebugSettingsFragment : MaterialPreferenceFragment() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.debug_preferences, rootKey)
+            hideUnavailablePreferences()
             findPreference<Preference>("api_settings")?.setOnPreferenceClickListener { preference ->
                 var newId = 1000
                 val view = LinearLayout(requireContext()).apply {

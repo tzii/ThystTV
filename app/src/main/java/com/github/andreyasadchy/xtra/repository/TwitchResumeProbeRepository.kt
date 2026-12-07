@@ -28,6 +28,7 @@ import okhttp3.logging.HttpLoggingInterceptor
 import okio.BufferedSink
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -94,7 +95,7 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
         val seconds = toSeconds(positionMs)
         if (!validId(videoId)) fail(Failure.UNAVAILABLE_VIDEO)
         validate(account, isCurrent)
-        var mutationEnqueued = false
+        val mutationUncertain = AtomicBoolean(false)
         try {
             val data = operation(account, WRITE, buildJsonObject {
                 putJsonObject("input") {
@@ -103,12 +104,15 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
                     put("videoType", "VOD")
                     put("position", seconds)
                 }
-            }, isCurrent, onEnqueued = { mutationEnqueued = true })
+            }, isCurrent,
+                onEnqueued = { mutationUncertain.set(true) },
+                onRefused = { mutationUncertain.set(false) },
+            )
             if (data.obj("updateUserViewedVideo")?.obj("video")?.string("id") != videoId) {
                 fail(Failure.INVALID_RESPONSE)
             }
         } catch (error: ProbeException) {
-            throw ProbeException(error.failure, mutationEnqueued)
+            throw ProbeException(error.failure, mutationUncertain.get())
         }
         try {
             WriteResult(seconds, readPosition(account, videoId, isCurrent).seconds)
@@ -176,6 +180,7 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
     private suspend fun operation(
         account: Account, operation: Pair<String, String>, variables: JsonObject, isCurrent: () -> Boolean,
         onEnqueued: (() -> Unit)? = null,
+        onRefused: (() -> Unit)? = null,
     ): JsonObject {
         val body = JsonArray(listOf(buildJsonObject {
             put("operationName", operation.first)
@@ -199,7 +204,7 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
         } catch (_: IllegalArgumentException) {
             fail(Failure.AUTHENTICATION)
         }
-        val envelope = request(request, isCurrent, onEnqueued)
+        val envelope = request(request, isCurrent, onEnqueued, onRefused)
         val result = (envelope as? JsonArray)?.singleOrNull() as? JsonObject ?: fail(Failure.INVALID_RESPONSE)
         val errors = result["errors"]
         if (errors != null && errors !is kotlinx.serialization.json.JsonNull) {
@@ -221,10 +226,11 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
         request: Request,
         isCurrent: () -> Boolean,
         onEnqueued: (() -> Unit)? = null,
+        onRefused: (() -> Unit)? = null,
     ): JsonElement {
         checkCurrent(isCurrent)
         val body = try {
-            readBody(request, onEnqueued)
+            readBody(request, onEnqueued, onRefused)
         } catch (error: CancellationException) {
             throw error
         } catch (_: IOException) {
@@ -235,9 +241,15 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
         return try { json.parseToJsonElement(body) } catch (_: IllegalArgumentException) { fail(Failure.INVALID_RESPONSE) }
     }
 
-    private suspend fun readBody(request: Request, onEnqueued: (() -> Unit)?): String = suspendCancellableCoroutine { continuation ->
+    private suspend fun readBody(
+        request: Request,
+        onEnqueued: (() -> Unit)?,
+        onRefused: (() -> Unit)?,
+    ): String = suspendCancellableCoroutine { continuation ->
         val call = client.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
+        if (!continuation.isActive) return@suspendCancellableCoroutine
+        onEnqueued?.invoke()
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 if (continuation.isActive) continuation.resumeWithException(e)
@@ -246,7 +258,11 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
             override fun onResponse(call: Call, response: Response) {
                 val result = runCatching {
                     response.use {
-                        if (it.code == 401 || it.code == 403) fail(Failure.AUTHENTICATION)
+                        if (it.code in REFUSED_BEFORE_RUN) {
+                            // The gateway answers these before running the mutation, as in OneShotMutation.
+                            onRefused?.invoke()
+                            fail(if (it.code == 401 || it.code == 403) Failure.AUTHENTICATION else Failure.HTTP)
+                        }
                         if (!it.isSuccessful) fail(Failure.HTTP)
                         val body = it.body ?: fail(Failure.INVALID_RESPONSE)
                         if (body.contentLength() > MAX_BYTES) fail(Failure.INVALID_RESPONSE)
@@ -258,7 +274,6 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
                 if (continuation.isActive) result.fold(continuation::resume, continuation::resumeWithException)
             }
         })
-        onEnqueued?.invoke()
     }
 
     private suspend fun checkCurrent(isCurrent: () -> Boolean) {
@@ -280,6 +295,8 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
 
     companion object {
         private const val MAX_BYTES = 512L * 1024L
+        // Bad request, invalid token, forbidden and rate limited. Other failures may follow execution.
+        private val REFUSED_BEFORE_RUN = setOf(400, 401, 403, 429)
         // Historical official-client captures; unsupported hashes are reported, never guessed.
         // https://github.com/crackededed/Xtra/issues/329#issuecomment-2943100913
         private val READ = "queryUserViewedVideo" to "86bf57f2a04e2f4705ce456d082bcffd80a372b6641a9c9120c409b10959a7a5"

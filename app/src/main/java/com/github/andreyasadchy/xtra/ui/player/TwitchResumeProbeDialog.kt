@@ -39,10 +39,22 @@ class TwitchResumeProbeDialog : DialogFragment() {
     private var job: Job? = null
     private var remote: TwitchResumeProbeRepository.Position? = null
     private var confirmation: Dialog? = null
+    private var restored = false
     @Volatile private var sessionActive = false
     private lateinit var account: Account
     private lateinit var appContext: Context
     private val videoId get() = requireArguments().getString(VIDEO_ID).orEmpty()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            // Never restore a probe after activity/process recreation: an in-flight write may
+            // have been interrupted, so showing "No request has been sent" would be misleading.
+            restored = true
+            showsDialog = false
+            dismissAllowingStateLoss()
+        }
+    }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val context = requireContext()
@@ -112,12 +124,17 @@ class TwitchResumeProbeDialog : DialogFragment() {
 
     override fun onStart() {
         super.onStart()
+        if (restored) return
         sessionActive = true
         if (!isEnabled(appContext) || currentPlayer() == null) dismiss()
     }
 
     private fun confirmPosition() {
-        val player = currentPlayer() ?: return
+        val player = currentPlayer()
+        if (player == null) {
+            status?.text = getString(R.string.resume_probe_session_changed)
+            return
+        }
         val position = player.getCurrentPosition()
         if (position == null || position < 0 || player.getDuration() <= 0 || position > player.getDuration()) {
             status?.text = getString(R.string.resume_probe_wait_for_player)
@@ -157,7 +174,13 @@ class TwitchResumeProbeDialog : DialogFragment() {
         job = lifecycleScope.launch {
             try {
                 val message = operation()
-                if (isCurrent() && currentPlayer() != null) status?.text = message
+                if (sessionActive) {
+                    status?.text = if (isCurrent() && currentPlayer() != null) {
+                        message
+                    } else {
+                        getString(R.string.resume_probe_session_changed)
+                    }
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: ProbeException) {

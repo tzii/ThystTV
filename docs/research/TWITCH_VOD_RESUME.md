@@ -97,3 +97,52 @@ Not changed: the notice that a write may not have finished is lost if the
 screen rotates while the write is in flight. The write is cancelled and never
 retried, so nothing unsafe happens. There are also no Robolectric tests for
 the dialog's lifecycle; manual QA covers it (steps 4 and 5).
+
+## Review, 2026-12-07
+
+Grok 4.7 (`cursor/grok-4.7`, high) reviewed `1e451a97f..8324386e2` and reported
+1 medium and 3 low findings. All fixed:
+
+- **Release Debug screen exposure (Medium).** `DebugSettingsFragment` never
+  called `hideUnavailablePreferences()`, so release builds still showed
+  **Enable Twitch resume test** in Settings → Debug (even though search and
+  the player More menu hid it). Fixed by calling `hideUnavailablePreferences()`
+  in `DebugSettingsFragment.onCreatePreferences`.
+- **Dialog recreation under Don't keep activities (Low).** `onStop()` runs
+  after `onSaveInstanceState()`, so Don't keep activities could restore the
+  dialog showing "No request has been sent." even after a write had been cut
+  off. Fixed by dismissing in `onCreate` with `showsDialog = false` when
+  `savedInstanceState != null`.
+- **Uncertain-write flag timing and 4xx refusals (Low).** `onEnqueued` now
+  runs immediately before `call.enqueue` (with an `AtomicBoolean` and an
+  active-continuation guard), and pre-mutation HTTP refusals (`400`, `401`,
+  `403`, `429`, matching `OneShotMutation`) clear the uncertain flag. Unit
+  tests cover those refusal codes and mid-write `IOException`.
+- **Stuck loading text on mid-flight session change (Low).** `runProbe` and
+  `confirmPosition` now show `resume_probe_session_changed` when the account
+  or player changes instead of leaving the loading text or returning silently.
+
+## QA log, 2026-12-07
+
+FOSS debug build on `CornerTV_QA_Phone` (API 36), signed in to the test account:
+
+- **Zero write (`00:00`).** Scrubbed the VoD to `00:00`, confirmed send, and
+  verified readback: *"Write accepted and read back at 00:00."*
+- **Network failure during write.** Enabled airplane mode before confirming
+  send: failed cleanly with *"The request failed or timed out. No automatic
+  retry will occur."* After disabling airplane mode and reading back, Twitch
+  still held the prior `45:15` position (no silent retry on reconnect).
+- **Home + Don't keep activities (`always_finish_activities = 1`).** Tested both
+  with the probe dialog open and with the Send confirmation dialog open. On
+  return, neither dialog was restored (no stale *"No request has been sent."*
+  status, no automatic request), and `logcat` had zero crashes,
+  `FragmentManager` errors, or window leaks (`TwitchResumeProbeDialog` reached
+  `onDestroy()` cleanly).
+
+Still remaining for human/device QA:
+- **Expired or changed account** on device (left untested to avoid signing out
+  the emulator's test account; unit tests cover revoked/mismatched/changed tokens).
+- **API 23–27 emulator (Conscrypt + lock/Home)** — no API 23–27 AVD is installed
+  on this machine yet.
+- **Release build spot-check** on `full` and `foss` release builds (confirming
+  Settings → Debug, search, and player More menu all hide the probe).

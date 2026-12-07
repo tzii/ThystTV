@@ -265,6 +265,33 @@ class TwitchResumeProbeRepositoryTest {
         assertEquals(2, requests.size)
     }
 
+    @Test fun `pre-mutation gateway refusals are not marked uncertain`() {
+        for ((code, expected) in listOf(
+            400 to Failure.HTTP,
+            401 to Failure.AUTHENTICATION,
+            403 to Failure.AUTHENTICATION,
+            429 to Failure.HTTP,
+        )) {
+            requests.clear()
+            assertFailure(expected, mutationEnqueued = false) {
+                repository(validation, "refused", codeAt = 1 to code).writeAndReadBack(account, "456", 10_000) { true }
+            }
+            assertEquals(2, requests.size)
+        }
+    }
+
+    @Test fun `network error during write reports an uncertain write without retrying`() {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val index = requests.size
+            requests.add(chain.request())
+            if (index == 0) response(chain.request(), validation) else throw java.io.IOException("connection reset")
+        }.build()
+        assertFailure(Failure.NETWORK, mutationEnqueued = true) {
+            TwitchResumeProbeRepository(client, Json).writeAndReadBack(account, "456", 10_000) { true }
+        }
+        assertEquals(2, requests.size)
+    }
+
     @Test fun `graphql bodies are one-shot so OkHttp cannot replay the write`() = runBlocking {
         // OkHttp re-sends replayable bodies on 503 + Retry-After: 0 and on 421, even without retryOnConnectionFailure.
         repository(validation, writeAck, readResponse(10)).writeAndReadBack(account, "456", 10_000) { true }
