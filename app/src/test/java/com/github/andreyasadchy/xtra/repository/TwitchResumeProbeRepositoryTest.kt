@@ -280,6 +280,19 @@ class TwitchResumeProbeRepositoryTest {
         }
     }
 
+    @Test fun `pre-mutation graphql refusals on write are not marked uncertain`() {
+        for ((body, expected) in listOf(
+            """[{"errors":[{"message":"PersistedQueryNotFound"}]}]""" to Failure.UNSUPPORTED_OPERATION,
+            """[{"errors":[{"message":"failed integrity check"}]}]""" to Failure.AUTHENTICATION,
+        )) {
+            requests.clear()
+            assertFailure(expected, mutationEnqueued = false) {
+                repository(validation, body).writeAndReadBack(account, "456", 10_000) { true }
+            }
+            assertEquals(2, requests.size)
+        }
+    }
+
     @Test fun `network error during write reports an uncertain write without retrying`() {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val index = requests.size

@@ -185,11 +185,15 @@ class TwitchResumeProbeDialog : DialogFragment() {
                 throw error
             } catch (error: ProbeException) {
                 if (sessionActive) {
-                    val message = failureText(error.failure)
-                    status?.text = if (error.mutationEnqueued) {
-                        message + "\n\n" + getString(R.string.resume_probe_write_uncertain)
+                    status?.text = if (isCurrent() && currentPlayer() != null) {
+                        val message = failureText(error.failure)
+                        if (error.mutationEnqueued) {
+                            message + "\n\n" + getString(R.string.resume_probe_write_uncertain)
+                        } else {
+                            message
+                        }
                     } else {
-                        message
+                        getString(R.string.resume_probe_session_changed)
                     }
                 }
             } finally {

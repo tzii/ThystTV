@@ -212,11 +212,16 @@ class TwitchResumeProbeRepository @Inject constructor(okHttpClient: OkHttpClient
             if (errors.isNotEmpty()) {
                 // Never put server error text in UI/logs: it can contain request details.
                 val text = errors.toString().lowercase()
-                fail(when {
+                val failure = when {
                     "persistedquerynotfound" in text || "persistedquerynotsupported" in text -> Failure.UNSUPPORTED_OPERATION
                     "unauthorized" in text || "integrity" in text || "authentication" in text -> Failure.AUTHENTICATION
                     else -> Failure.GRAPHQL
-                })
+                }
+                // Persisted-query and auth/integrity rejections happen before the mutation runs.
+                if (failure == Failure.UNSUPPORTED_OPERATION || failure == Failure.AUTHENTICATION) {
+                    onRefused?.invoke()
+                }
+                fail(failure)
             }
         }
         return result.obj("data") ?: fail(Failure.INVALID_RESPONSE)
