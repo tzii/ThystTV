@@ -18,6 +18,7 @@ import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -87,7 +88,9 @@ import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.UpdateUtils
 import com.github.andreyasadchy.xtra.util.applyTheme
+import com.github.andreyasadchy.xtra.util.applyTvFocusOutline
 import com.github.andreyasadchy.xtra.util.getAlertDialogBuilder
+import com.github.andreyasadchy.xtra.util.isTelevision
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
 import com.github.andreyasadchy.xtra.util.update.UpdateHost
@@ -136,6 +139,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var binding: ActivitySettingsBinding
     private var changed = false
     var searchItem: String? = null
+    private var tvFocusChangeListener: ViewTreeObserver.OnGlobalFocusChangeListener? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -147,6 +151,19 @@ class SettingsActivity : AppCompatActivity() {
         setContentView(binding.root)
         UpdateDialogController(this, updateViewModel.updater, UpdateHost.SETTINGS)
         val ignoreCutouts = prefs().getBoolean(C.UI_DRAW_BEHIND_CUTOUTS, false)
+        val tvOverscanHorizontalPx = if (isTelevision()) {
+            TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, TV_OVERSCAN_HORIZONTAL_DP, resources.displayMetrics).toInt()
+        } else 0
+        if (isTelevision()) {
+            // Match MainActivity's TV focus behavior: keep toolbar actions reachable even when
+            // a TV advertises touch input, and show crisp focus rings on every setting row.
+            configureTvSettingsToolbarFocus(binding.appBar, binding.toolbar)
+            val listener = ViewTreeObserver.OnGlobalFocusChangeListener { _, focused ->
+                focused?.applyTvFocusOutline()
+            }
+            tvFocusChangeListener = listener
+            binding.root.viewTreeObserver.addOnGlobalFocusChangeListener(listener)
+        }
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             binding.toolbar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
@@ -157,13 +174,15 @@ class SettingsActivity : AppCompatActivity() {
             } else {
                 insets
             }
+            val leftInset = maxOf(cutoutInsets.left, tvOverscanHorizontalPx)
+            val rightInset = maxOf(cutoutInsets.right, tvOverscanHorizontalPx)
             binding.appBar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                leftMargin = cutoutInsets.left
-                rightMargin = cutoutInsets.right
+                leftMargin = leftInset
+                rightMargin = rightInset
             }
             (binding.panes ?: binding.navHostFragment).updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                leftMargin = cutoutInsets.left
-                rightMargin = cutoutInsets.right
+                leftMargin = leftInset
+                rightMargin = rightInset
             }
             windowInsets
         }
@@ -358,9 +377,24 @@ class SettingsActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    override fun onDestroy() {
+        tvFocusChangeListener?.let { listener ->
+            if (::binding.isInitialized && binding.root.viewTreeObserver.isAlive) {
+                binding.root.viewTreeObserver.removeOnGlobalFocusChangeListener(listener)
+            }
+        }
+        tvFocusChangeListener = null
+        super.onDestroy()
+    }
+
     companion object {
         const val KEY_CHANGED = "changed"
         private const val KEY_SELECTED_SECTION = "selected_section"
+        private const val TV_OVERSCAN_HORIZONTAL_DP = 24f
+
+        internal fun configureTvSettingsToolbarFocus(vararg containers: ViewGroup) {
+            containers.forEach { it.touchscreenBlocksFocus = false }
+        }
     }
 
     class SettingsFragment : MaterialPreferenceFragment() {

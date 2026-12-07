@@ -153,6 +153,50 @@ class PlayerTvRemoteTest {
         assertFalse(fragment.dispatchTvKeyEvent(event))
     }
 
+    @Test fun `TV Info key toggles controls and Menu key toggles More popup`() {
+        val (fragment, binding) = player()
+        var menuClicks = 0
+        binding.playerControls.menu.visibility = View.VISIBLE
+        binding.playerControls.menu.setOnClickListener { menuClicks++ }
+
+        assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_INFO)))
+        assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_INFO)))
+        assertEquals(View.VISIBLE, binding.playerControls.root.visibility)
+
+        assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_INFO)))
+        assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_INFO)))
+        assertEquals(View.GONE, binding.playerControls.root.visibility)
+
+        assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU)))
+        assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MENU)))
+        assertEquals(View.VISIBLE, binding.playerControls.root.visibility)
+        assertEquals(1, menuClicks)
+    }
+
+    @Test fun `TV Rewind and Fast Forward keys trigger seek buttons only when seekable`() {
+        val (fragment, binding) = player()
+        var rewinds = 0
+        var forwards = 0
+        binding.playerControls.rewind.setOnClickListener { rewinds++ }
+        binding.playerControls.fastForward.setOnClickListener { forwards++ }
+
+        binding.playerControls.rewind.visibility = View.GONE
+        binding.playerControls.fastForward.visibility = View.GONE
+        assertFalse(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_REWIND)))
+        assertFalse(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)))
+        assertEquals(0, rewinds)
+        assertEquals(0, forwards)
+
+        binding.playerControls.rewind.visibility = View.VISIBLE
+        binding.playerControls.fastForward.visibility = View.VISIBLE
+        assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_REWIND)))
+        assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_REWIND)))
+        assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)))
+        assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)))
+        assertEquals(1, rewinds)
+        assertEquals(1, forwards)
+    }
+
     @Test fun `TV close delegates full player removal and mini-player center restores once`() {
         val (fragment, binding) = player()
         val mainActivity = Mockito.mock(MainActivity::class.java)
