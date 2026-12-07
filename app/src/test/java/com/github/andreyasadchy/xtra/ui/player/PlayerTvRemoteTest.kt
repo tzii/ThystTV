@@ -190,8 +190,11 @@ class PlayerTvRemoteTest {
         binding.playerControls.rewind.visibility = View.VISIBLE
         binding.playerControls.fastForward.visibility = View.VISIBLE
         assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_REWIND)))
+        assertTrue(fragment.dispatchTvKeyEvent(KeyEvent(0, 100, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_REWIND, 1)))
         assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_REWIND)))
+        assertEquals(View.VISIBLE, binding.playerControls.root.visibility)
         assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)))
+        assertTrue(fragment.dispatchTvKeyEvent(KeyEvent(0, 100, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, 1)))
         assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)))
         assertEquals(1, rewinds)
         assertEquals(1, forwards)

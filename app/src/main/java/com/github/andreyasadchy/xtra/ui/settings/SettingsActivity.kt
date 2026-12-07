@@ -154,6 +154,9 @@ class SettingsActivity : AppCompatActivity() {
         val tvOverscanHorizontalPx = if (isTelevision()) {
             TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, TV_OVERSCAN_HORIZONTAL_DP, resources.displayMetrics).toInt()
         } else 0
+        val tvOverscanVerticalPx = if (isTelevision()) {
+            TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, TV_OVERSCAN_VERTICAL_DP, resources.displayMetrics).toInt()
+        } else 0
         if (isTelevision()) {
             // Match MainActivity's TV focus behavior: keep toolbar actions reachable even when
             // a TV advertises touch input, and show crisp focus rings on every setting row.
@@ -167,7 +170,7 @@ class SettingsActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, windowInsets ->
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             binding.toolbar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                topMargin = insets.top
+                topMargin = maxOf(insets.top, tvOverscanVerticalPx)
             }
             val cutoutInsets = if (ignoreCutouts) {
                 windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -180,9 +183,14 @@ class SettingsActivity : AppCompatActivity() {
                 leftMargin = leftInset
                 rightMargin = rightInset
             }
-            (binding.panes ?: binding.navHostFragment).updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                leftMargin = leftInset
-                rightMargin = rightInset
+            (binding.panes ?: binding.navHostFragment).apply {
+                updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    leftMargin = leftInset
+                    rightMargin = rightInset
+                }
+                if (tvOverscanVerticalPx > 0) {
+                    updatePadding(bottom = tvOverscanVerticalPx)
+                }
             }
             windowInsets
         }
@@ -391,6 +399,7 @@ class SettingsActivity : AppCompatActivity() {
         const val KEY_CHANGED = "changed"
         private const val KEY_SELECTED_SECTION = "selected_section"
         private const val TV_OVERSCAN_HORIZONTAL_DP = 24f
+        private const val TV_OVERSCAN_VERTICAL_DP = 16f
 
         internal fun configureTvSettingsToolbarFocus(vararg containers: ViewGroup) {
             containers.forEach { it.touchscreenBlocksFocus = false }

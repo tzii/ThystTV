@@ -98,6 +98,18 @@ Human QA completed:
 ## Progress log
 
 - 2026-12-07: Created plan and `feat/tv-polish` worktree off `origin/master`.
+- 2026-12-08: First run of `PlayerTvRemoteTest` failed on `KEYCODE_INFO`
+  expecting immediate `View.GONE` because `hideController()` animated; fixed to
+  cancel `controllerHideAction` and call `hideController(force = true, immediate = true)`.
+- 2026-12-08: Addressed Grok 4.7 and GLM 5.4 review findings: replaced vector
+  banner with a 320×180 `drawable-xhdpi/tv_banner.png` (includes ThystTV
+  wordmark and works on API 23+), suppressed key repeats and added controller
+  feedback on Rewind/Fast Forward, made `Info` close non-volume popups, added
+  vertical TV overscan margins in Settings, and updated `docs/PLAYER.md`.
+- 2026-12-08: `Google_TV_1080p_API_33` booted and installed APK, but
+  `agent-device open` failed (`Exception occurred while executing 'start':`)
+  because the emulator is on the initial Google TV setup wizard; live TV QA
+  remains pending after completing setup.
 
 ## Decisions
 

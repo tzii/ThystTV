@@ -895,9 +895,14 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 if (event.repeatCount > 0) return true
                 tvRevealKeyCode = KeyEvent.KEYCODE_INFO
                 if (activePlayerPopup != null) {
-                    activeVolumePopupBinder?.onRemoteInteraction()
+                    if (activeVolumePopupBinder != null) {
+                        activeVolumePopupBinder?.onRemoteInteraction()
+                    } else {
+                        hidePlayerPopup()
+                    }
                 } else if (binding.playerControls.root.isVisible) {
-                    hideController()
+                    binding.playerControls.root.removeCallbacks(controllerHideAction)
+                    hideController(force = true, immediate = true)
                 } else {
                     showTvController()
                 }
@@ -913,8 +918,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 if (target.visibility != View.VISIBLE || !target.isEnabled) return false
                 if (event.action == KeyEvent.ACTION_UP) return true
                 if (event.action != KeyEvent.ACTION_DOWN || event.isCanceled) return false
+                if (event.repeatCount > 0) return true
                 target.performClick()
-                if (binding.playerControls.root.isVisible) showController(force = true)
+                showController(force = true)
                 true
             }
             else -> false

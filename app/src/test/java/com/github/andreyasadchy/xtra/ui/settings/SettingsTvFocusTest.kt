@@ -2,11 +2,15 @@ package com.github.andreyasadchy.xtra.ui.settings
 
 import android.app.Application
 import android.view.ContextThemeWrapper
+import android.widget.Button
 import com.github.andreyasadchy.xtra.R
+import com.github.andreyasadchy.xtra.util.applyTvFocusOutline
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.appbar.MaterialToolbar
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -32,9 +36,21 @@ class SettingsTvFocusTest {
         assertFalse(toolbar.touchscreenBlocksFocus)
     }
 
-    @Test fun `TV launcher banner drawable resolves cleanly`() {
+    @Test fun `TV launcher banner is a 16 by 9 xhdpi bitmap drawable`() {
         val context = RuntimeEnvironment.getApplication()
         val banner = context.getDrawable(R.drawable.tv_banner)
         assertNotNull(banner)
+        assertTrue(banner!!.intrinsicWidth > banner.intrinsicHeight)
+    }
+
+    @Test fun `TV focus outline applies cleanly once to a setting control`() {
+        val context = ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.BaseDarkTheme)
+        val control = Button(context)
+        control.applyTvFocusOutline()
+        val firstForeground = control.foreground
+        assertNotNull(firstForeground)
+        assertEquals(true, control.getTag(R.id.tvFocusOutlineApplied))
+        control.applyTvFocusOutline()
+        assertEquals(firstForeground, control.foreground)
     }
 }

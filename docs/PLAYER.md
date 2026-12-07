@@ -381,8 +381,11 @@ Back dismisses a popup, then hides controls, then uses existing minimize behavio
 A focused mini-player restores with CENTER/Enter; a TV-only Close action invokes
 the existing player close path. Speed/volume slider changes persist from remote
 input. Speed labels round the slider's float to two decimal places before compact
-formatting, so a 1.05x setting cannot appear as 1.04x. Existing media-session
-hardware keys keep their original handling.
+formatting, so a 1.05x setting cannot appear as 1.04x. On TV, `Menu` toggles
+the More popup, `Info` toggles player controls (or closes a non-volume popup),
+and `Rewind`/`Fast Forward` invoke the visible seek buttons on seekable media
+(ignoring key repeats and briefly showing controls). `Play/Pause` and other
+media-session hardware keys keep their original handling.
 
 See `TESTING.md` for emulator evidence and its limits. Real live/VoD decoding,
 switching, minimize/restore, close/reopen, PiP/background, speed/quality, gestures
