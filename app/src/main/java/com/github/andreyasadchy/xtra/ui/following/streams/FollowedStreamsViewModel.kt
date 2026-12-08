@@ -50,4 +50,6 @@ class FollowedStreamsViewModel @Inject constructor(
             networkLibrary = applicationContext.prefs().getString(C.NETWORK_LIBRARY, "OkHttp"),
         )
     }.flow.cachedIn(viewModelScope)
+
+    suspend fun hasLocalFollows(): Boolean = localFollowsChannel.loadFollows().isNotEmpty()
 }

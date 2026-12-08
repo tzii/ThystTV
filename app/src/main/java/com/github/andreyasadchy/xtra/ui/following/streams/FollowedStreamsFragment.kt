@@ -27,6 +27,7 @@ import com.github.andreyasadchy.xtra.ui.common.StreamsAdapter
 import com.github.andreyasadchy.xtra.ui.common.StreamsCompactAdapter
 import com.github.andreyasadchy.xtra.ui.top.TopStreamsFragmentDirections
 import com.github.andreyasadchy.xtra.util.C
+import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.isNetworkAvailable
 import com.github.andreyasadchy.xtra.util.prefs
 import dagger.hilt.android.AndroidEntryPoint
@@ -75,12 +76,33 @@ class FollowedStreamsFragment : PagedListFragment(), Scrollable {
             })
         }
         setAdapter(binding.recyclerView, pagingAdapter)
+        updateEmptyHint()
         ViewCompat.setOnApplyWindowInsetsListener(view) { _, windowInsets ->
             if (activity?.findViewById<LinearLayout>(R.id.navBarContainer)?.isVisible == false) {
                 val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
                 binding.recyclerView.updatePadding(bottom = insets.bottom)
             }
             WindowInsetsCompat.CONSUMED
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateEmptyHint()
+    }
+
+    private fun updateEmptyHint() {
+        val signedIn = !TwitchApiHelper.getGQLHeaders(requireContext(), true)[C.HEADER_TOKEN].isNullOrBlank() ||
+            !TwitchApiHelper.getHelixHeaders(requireContext())[C.HEADER_TOKEN].isNullOrBlank()
+        if (signedIn) {
+            binding.nothingHere.setText(R.string.nothing_here)
+            return
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val hasLocalFollows = viewModel.hasLocalFollows()
+            _binding?.nothingHere?.setText(
+                if (hasLocalFollows) R.string.nothing_here else R.string.following_signed_out_empty
+            )
         }
     }
 

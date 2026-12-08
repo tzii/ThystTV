@@ -1397,6 +1397,27 @@ class SettingsActivity : AppCompatActivity() {
     class ProxySettingsFragment : MaterialPreferenceFragment() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.proxy_preferences, rootKey)
+            val hostPreference = findPreference<EditTextPreference>(C.PROXY_HOST)
+            val portPreference = findPreference<EditTextPreference>(C.PROXY_PORT)
+            val mediaPlaylistPreference = findPreference<SwitchPreferenceCompat>(C.PROXY_MEDIA_PLAYLIST)
+            fun updateMediaPlaylistSummary(host: String? = hostPreference?.text, port: String? = portPreference?.text) {
+                mediaPlaylistPreference?.summary = getString(
+                    if (ProxySettingsSummary.hasHttpProxyEndpoint(host, port)) {
+                        R.string.proxy_media_playlist_desc_configured
+                    } else {
+                        R.string.proxy_media_playlist_desc_unconfigured
+                    }
+                )
+            }
+            updateMediaPlaylistSummary()
+            hostPreference?.setOnPreferenceChangeListener { _, newValue ->
+                updateMediaPlaylistSummary(host = newValue as? String)
+                true
+            }
+            portPreference?.setOnPreferenceChangeListener { _, newValue ->
+                updateMediaPlaylistSummary(port = newValue as? String)
+                true
+            }
         }
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
