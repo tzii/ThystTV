@@ -839,7 +839,10 @@ class Media3Fragment : PlayerFragment() {
                         return@addListener
                     }
                     val message = when {
-                        responseCode == 404 -> R.string.stream_ended
+                        responseCode == 404 -> {
+                            onStreamEnded()
+                            R.string.stream_ended
+                        }
                         viewModel.useCustomProxy && responseCode >= 400 -> R.string.proxy_error
                         else -> R.string.player_error_stopped
                     }
