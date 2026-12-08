@@ -162,10 +162,13 @@ Risk level: medium-high
 
 ## Human approval
 
-Required before implementation: yes
+Required before implementation: approved (2026-12-08)
 
-Reason: Maintainer sign-off on the 4 product options plus player lifecycle
-integration is required before modifying `master`.
+Approved choices (all Option A, pending Opus 5.5 sanity check):
+- Read UX: Option A (prompt on forward diff >= 15 s; non-blocking on touch, focusable with no auto-dismiss while focused on TV; hidden under Spoiler Shield)
+- Write trigger: Option A (`savePosition()` + `onStop()`, no heartbeat; disclose mid-write process kill is not retried)
+- Settings granularity: Option A (master switch behind consent dialog + write sub-toggle)
+- Flavor availability: Option A (both `full` and `foss`)
 
 ## Implementation steps
 
@@ -227,11 +230,24 @@ Human QA completed:
   read-before-write gate, auto-dismiss write suppression, strict session gating,
   `savePosition()`/`onStop()` write funnel, single-flight cross-video isolation,
   Spoiler Shield hiding, dropping `recent()`, and near-end/429 rules).
+- 2026-12-08: Maintainer approved all four Option A product choices; requesting
+  final Opus 5.5 design check before implementation.
 
 ## Decisions
 
-- Pending maintainer choices on the 4 options in *Product decisions needed before
-  implementation*.
+- Decision: Option A for Read UX (prompt >= 15 s ahead; touch non-blocking vs
+  TV focusable; hidden under Spoiler Shield).
+  Reason: Avoids surprising auto-seeks while remaining usable on both touch and TV.
+  Alternatives considered: Option B auto-seek.
+- Decision: Option A for Write cadence (`savePosition()` + `onStop()`, no heartbeat).
+  Reason: Minimal GraphQL traffic and matches existing local save funnel.
+  Alternatives considered: Option B periodic 20–60 s heartbeat.
+- Decision: Option A for Settings granularity (master switch + write sub-toggle).
+  Reason: Lets privacy-conscious viewers consume positions without writing.
+  Alternatives considered: Option B single toggle.
+- Decision: Option A for Flavor availability (both `full` and `foss`).
+  Reason: Opt-in, off by default, zero Google dependencies, explicit consent.
+  Alternatives considered: Option B `full`-only.
 
 ## Final PR summary draft
 
