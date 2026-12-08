@@ -21,7 +21,6 @@ import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.visible
 import java.util.Collections
-import java.util.regex.Pattern
 
 class AutoCompleteAdapter<T>(
     context: Context,
@@ -66,7 +65,10 @@ class AutoCompleteAdapter<T>(
                 }
                 view.findViewById<TextView>(R.id.name)?.text = item.name
             }
-            is Chatter -> view.findViewById<TextView>(R.id.name)?.text = item.name
+            is Chatter -> {
+                view.findViewById<ImageView>(R.id.image)?.visibility = View.GONE
+                view.findViewById<TextView>(R.id.name)?.text = item.name
+            }
         }
         return view
     }
@@ -81,12 +83,7 @@ class AutoCompleteAdapter<T>(
                 val list = synchronized(mLock) {
                     (mOriginalValues ?: mObjects.also { mOriginalValues = it }).toList()
                 }
-                val regex = constraint.map {
-                    "${Pattern.quote(it.lowercase())}\\S*?"
-                }.joinToString("").toRegex()
-                val results = list.filter {
-                    regex.matches(it.toString().lowercase())
-                }
+                val results = filterAutoCompleteSuggestions(list, constraint)
                 FilterResults().apply {
                     values = results
                     count = results.size

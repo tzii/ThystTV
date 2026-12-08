@@ -148,7 +148,7 @@
                 android:layout_height="?attr/tabLayoutHeight"
                 app:tabGravity="fill"
                 app:tabMaxWidth="0dp"
-                app:tabMode="fixed" />
+                app:tabMode="auto" />
 
             <androidx.viewpager2.widget.ViewPager2
                 android:id="@+id/viewPager"

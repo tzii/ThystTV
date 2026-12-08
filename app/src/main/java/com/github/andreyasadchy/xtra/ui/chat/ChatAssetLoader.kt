@@ -258,28 +258,9 @@ class ChatAssetLoader @Inject constructor(
     fun loadUserEmotes(scope: CoroutineScope, channelId: String?) {
         val saved = emoteCache.userEmotes.value
         if (!saved.isNullOrEmpty()) {
-            addEmotes(
-                saved.map {
-                    Emote(
-                        name = it.name,
-                        url1x = it.url1x,
-                        url2x = it.url2x,
-                        url3x = it.url3x,
-                        url4x = it.url4x,
-                        format = it.format
-                    )
-                }
-            )
-            _userEmotes.value = saved.sortedByDescending { it.ownerId == channelId }.map {
-                Emote(
-                    name = it.name,
-                    url1x = it.url1x,
-                    url2x = it.url2x,
-                    url3x = it.url3x,
-                    url4x = it.url4x,
-                    format = it.format
-                )
-            }
+            val suggestions = twitchEmoteSuggestions(saved, channelId)
+            addEmotes(suggestions)
+            _userEmotes.value = suggestions
         } else {
             val helixHeaders = TwitchApiHelper.getHelixHeaders(context)
             val gqlHeaders = TwitchApiHelper.getGQLHeaders(context, true)
@@ -293,28 +274,9 @@ class ChatAssetLoader @Inject constructor(
                         playerRepository.loadUserEmotes(networkLibrary, helixHeaders, gqlHeaders, channelId, accountId, animateGifs, enableIntegrity).let { emotes ->
                             if (emotes.isNotEmpty()) {
                                 val sorted = emotes.sortedByDescending { it.setId }
-                                addEmotes(
-                                    sorted.map {
-                                        Emote(
-                                            name = it.name,
-                                            url1x = it.url1x,
-                                            url2x = it.url2x,
-                                            url3x = it.url3x,
-                                            url4x = it.url4x,
-                                            format = it.format
-                                        )
-                                    }
-                                )
-                                _userEmotes.value = sorted.sortedByDescending { it.ownerId == channelId }.map {
-                                    Emote(
-                                        name = it.name,
-                                        url1x = it.url1x,
-                                        url2x = it.url2x,
-                                        url3x = it.url3x,
-                                        url4x = it.url4x,
-                                        format = it.format
-                                    )
-                                }
+                                val suggestions = twitchEmoteSuggestions(sorted, channelId)
+                                addEmotes(suggestions)
+                                _userEmotes.value = suggestions
                                 // EmoteCache update could happen here if we want to save them
                                 emoteCache.setUserEmotes(sorted)
                                 loadedUserEmotes = true 
@@ -346,28 +308,9 @@ class ChatAssetLoader @Inject constructor(
                     if (emotes.isNotEmpty()) {
                         val sorted = emotes.sortedByDescending { it.setId }
                         emoteCache.setUserEmotes(sorted)
-                        addEmotes(
-                            sorted.map {
-                                Emote(
-                                    name = it.name,
-                                    url1x = it.url1x,
-                                    url2x = it.url2x,
-                                    url3x = it.url3x,
-                                    url4x = it.url4x,
-                                    format = it.format
-                                )
-                            }
-                        )
-                        _userEmotes.value = sorted.sortedByDescending { it.ownerId == channelId }.map {
-                            Emote(
-                                name = it.name,
-                                url1x = it.url1x,
-                                url2x = it.url2x,
-                                url3x = it.url3x,
-                                url4x = it.url4x,
-                                format = it.format
-                            )
-                        }
+                        val suggestions = twitchEmoteSuggestions(sorted, channelId)
+                        addEmotes(suggestions)
+                        _userEmotes.value = suggestions
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to load emote sets", e)
