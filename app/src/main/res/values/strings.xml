@@ -489,8 +489,6 @@
     <string name="stream_offline">%s is now offline</string>
     <string name="keep_screen_on_when_paused">Keep screen on when video is paused</string>
     <string name="stream_proxy">Stream proxy</string>
-    <string name="player_data_saver" translatable="false">Data saver</string>
-    <string name="data_saver_mode" translatable="false">Data saver mode enabled</string>
     <string name="stream_proxy_url">Custom proxy URL</string>
     <string name="stream_proxy_url_desc">\"$channel\" will be replaced with channel login</string>
     <string name="proxy_error">Proxy error</string>
@@ -1048,4 +1046,10 @@
     <string name="prediction_failed" tools:ignore="MissingTranslation">Couldn\'t predict. Try again.</string>
     <string name="prediction_unconfirmed" tools:ignore="MissingTranslation">Twitch didn\'t confirm your prediction. Try again with the same amount; it can\'t be spent twice.</string>
     <string name="prediction_unconfirmed_other" tools:ignore="MissingTranslation">Your last prediction on this event wasn\'t confirmed. Open that outcome to try it again first.</string>
+    <string name="settings_auto_switch_network_quality" tools:ignore="MissingTranslation">Auto-switch on network change</string>
+    <string name="settings_auto_switch_network_quality_summary" tools:ignore="MissingTranslation">Switch between Wi-Fi, metered Wi-Fi, and mobile data quality defaults during live streams and VoDs unless you pick a quality manually.</string>
+    <string name="network_quality_switched" tools:ignore="MissingTranslation">Quality switched to %1$s (%2$s)</string>
+    <string name="network_profile_wifi" tools:ignore="MissingTranslation">Wi-Fi</string>
+    <string name="network_profile_metered_wifi" tools:ignore="MissingTranslation">Metered Wi-Fi</string>
+    <string name="network_profile_mobile_data" tools:ignore="MissingTranslation">Mobile data</string>
 </resources>
