@@ -264,9 +264,7 @@ class ChatViewModel @Inject constructor(
                 viewModelScope.launch {
                     thirdPartyEmotesUpdated.emit(Unit)
                 }
-                synchronized(autoCompleteList) {
-                    autoCompleteList.addAll(saved.filter { it !in autoCompleteList })
-                }
+                mergeThirdPartySuggestions(autoCompleteList, saved)
                 synchronized(allEmotes) {
                     allEmotes.addAll(saved.filter { it.name !in allEmotes }.mapNotNull { it.name })
                 }
@@ -285,9 +283,7 @@ class ChatViewModel @Inject constructor(
                                 reloadMessages.value = true
                             }
                             thirdPartyEmotesUpdated.emit(Unit)
-                            synchronized(autoCompleteList) {
-                                autoCompleteList.addAll(emotes.filter { it !in autoCompleteList })
-                            }
+                            mergeThirdPartySuggestions(autoCompleteList, emotes)
                             synchronized(allEmotes) {
                                 allEmotes.addAll(emotes.filter { it.name !in allEmotes }.mapNotNull { it.name })
                             }
@@ -314,9 +310,7 @@ class ChatViewModel @Inject constructor(
                                 reloadMessages.value = true
                             }
                             thirdPartyEmotesUpdated.emit(Unit)
-                            synchronized(autoCompleteList) {
-                                autoCompleteList.addAll(emotes.filter { it !in autoCompleteList })
-                            }
+                            mergeThirdPartySuggestions(autoCompleteList, emotes)
                             synchronized(allEmotes) {
                                 allEmotes.addAll(emotes.filter { it.name !in allEmotes }.mapNotNull { it.name })
                             }
@@ -341,9 +335,7 @@ class ChatViewModel @Inject constructor(
                 viewModelScope.launch {
                     thirdPartyEmotesUpdated.emit(Unit)
                 }
-                synchronized(autoCompleteList) {
-                    autoCompleteList.addAll(saved.filter { it !in autoCompleteList })
-                }
+                mergeThirdPartySuggestions(autoCompleteList, saved)
                 synchronized(allEmotes) {
                     allEmotes.addAll(saved.filter { it.name !in allEmotes }.mapNotNull { it.name })
                 }
@@ -362,9 +354,7 @@ class ChatViewModel @Inject constructor(
                                 reloadMessages.value = true
                             }
                             thirdPartyEmotesUpdated.emit(Unit)
-                            synchronized(autoCompleteList) {
-                                autoCompleteList.addAll(emotes.filter { it !in autoCompleteList })
-                            }
+                            mergeThirdPartySuggestions(autoCompleteList, emotes)
                             synchronized(allEmotes) {
                                 allEmotes.addAll(emotes.filter { it.name !in allEmotes }.mapNotNull { it.name })
                             }
@@ -388,9 +378,7 @@ class ChatViewModel @Inject constructor(
                                 reloadMessages.value = true
                             }
                             thirdPartyEmotesUpdated.emit(Unit)
-                            synchronized(autoCompleteList) {
-                                autoCompleteList.addAll(emotes.filter { it !in autoCompleteList })
-                            }
+                            mergeThirdPartySuggestions(autoCompleteList, emotes)
                             synchronized(allEmotes) {
                                 allEmotes.addAll(emotes.filter { it.name !in allEmotes }.mapNotNull { it.name })
                             }
@@ -415,9 +403,7 @@ class ChatViewModel @Inject constructor(
                 viewModelScope.launch {
                     thirdPartyEmotesUpdated.emit(Unit)
                 }
-                synchronized(autoCompleteList) {
-                    autoCompleteList.addAll(saved.filter { it !in autoCompleteList })
-                }
+                mergeThirdPartySuggestions(autoCompleteList, saved)
                 synchronized(allEmotes) {
                     allEmotes.addAll(saved.filter { it.name !in allEmotes }.mapNotNull { it.name })
                 }
@@ -436,9 +422,7 @@ class ChatViewModel @Inject constructor(
                                 reloadMessages.value = true
                             }
                             thirdPartyEmotesUpdated.emit(Unit)
-                            synchronized(autoCompleteList) {
-                                autoCompleteList.addAll(emotes.filter { it !in autoCompleteList })
-                            }
+                            mergeThirdPartySuggestions(autoCompleteList, emotes)
                             synchronized(allEmotes) {
                                 allEmotes.addAll(emotes.filter { it.name !in allEmotes }.mapNotNull { it.name })
                             }
@@ -462,9 +446,7 @@ class ChatViewModel @Inject constructor(
                                 reloadMessages.value = true
                             }
                             thirdPartyEmotesUpdated.emit(Unit)
-                            synchronized(autoCompleteList) {
-                                autoCompleteList.addAll(emotes.filter { it !in autoCompleteList })
-                            }
+                            mergeThirdPartySuggestions(autoCompleteList, emotes)
                             synchronized(allEmotes) {
                                 allEmotes.addAll(emotes.filter { it.name !in allEmotes }.mapNotNull { it.name })
                             }

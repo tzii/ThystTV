@@ -48,7 +48,7 @@ class EmotesFragment : Fragment() {
             val columnWidth = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 50f, resources.displayMetrics).toInt()
             root.layoutManager = GridAutofitLayoutManager(requireContext(), columnWidth)
             when (position) {
-                0 -> {
+                TAB_RECENT -> {
                     viewLifecycleOwner.lifecycleScope.launch {
                         repeatOnLifecycle(Lifecycle.State.STARTED) {
                             viewModel.recentEmotes.collectLatest {
@@ -74,7 +74,24 @@ class EmotesFragment : Fragment() {
                         }
                     }
                 }
-                1 -> {
+                TAB_CHANNEL -> {
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            viewModel.userEmotesUpdated.collectLatest {
+                                updateList(position, adapter)
+                            }
+                        }
+                    }
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            viewModel.thirdPartyEmotesUpdated.collectLatest {
+                                updateList(position, adapter)
+                            }
+                        }
+                    }
+                    updateList(position, adapter)
+                }
+                TAB_TWITCH -> {
                     viewLifecycleOwner.lifecycleScope.launch {
                         repeatOnLifecycle(Lifecycle.State.STARTED) {
                             viewModel.userEmotesUpdated.collectLatest {
@@ -100,23 +117,27 @@ class EmotesFragment : Fragment() {
 
     private fun updateList(position: Int, adapter: EmotesAdapter) {
         when (position) {
-            0 -> {
+            TAB_RECENT -> {
                 if (recentEmotes.isNotEmpty()) {
                     val personalEmotes = viewModel.userStvEmoteSetId?.let { setId ->
                         synchronized(viewModel.personalEmoteSets) {
                             viewModel.personalEmoteSets[setId]
                         }
                     } ?: emptyList()
-                    val list = synchronized(viewModel.userEmotes) { viewModel.userEmotes } +
+                    val list = synchronized(viewModel.userEmotes) { viewModel.userEmotes.toList() } +
                             personalEmotes +
-                            synchronized(viewModel.thirdPartyEmotes) { viewModel.thirdPartyEmotes }
+                            synchronized(viewModel.thirdPartyEmotes) { viewModel.thirdPartyEmotes.toList() }
                     adapter.submitList(recentEmotes.mapNotNull { emote -> list.find { it.name == emote.name } })
                 }
             }
-            1 -> {
-                synchronized(viewModel.userEmotes) {
-                    adapter.submitList(viewModel.userEmotes)
-                }
+            TAB_CHANNEL -> {
+                val userSnapshot = synchronized(viewModel.userEmotes) { viewModel.userEmotes.toList() }
+                val thirdPartySnapshot = synchronized(viewModel.thirdPartyEmotes) { viewModel.thirdPartyEmotes.toList() }
+                adapter.submitList(channelEmotesForTab(userSnapshot, thirdPartySnapshot))
+            }
+            TAB_TWITCH -> {
+                val userSnapshot = synchronized(viewModel.userEmotes) { viewModel.userEmotes.toList() }
+                adapter.submitList(userSnapshot)
             }
             else -> {
                 val personalEmotes = viewModel.userStvEmoteSetId?.let { setId ->
@@ -125,7 +146,7 @@ class EmotesFragment : Fragment() {
                     }
                 } ?: emptyList()
                 val list = personalEmotes + synchronized(viewModel.thirdPartyEmotes) {
-                    viewModel.thirdPartyEmotes
+                    viewModel.thirdPartyEmotes.toList()
                 }
                 adapter.submitList(list)
             }
@@ -144,6 +165,10 @@ class EmotesFragment : Fragment() {
 
     companion object {
         private const val KEY_POSITION = "position"
+        const val TAB_RECENT = 0
+        const val TAB_CHANNEL = 1
+        const val TAB_TWITCH = 2
+        const val TAB_THIRD_PARTY = 3
 
         fun newInstance(position: Int): EmotesFragment {
             return EmotesFragment().apply {
