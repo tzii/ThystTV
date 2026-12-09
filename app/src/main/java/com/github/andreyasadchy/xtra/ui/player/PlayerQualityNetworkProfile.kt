@@ -77,7 +77,15 @@ internal fun shouldReapplyNetworkQuality(
     videoType: String?,
     userChangedQuality: Boolean,
     autoSwitchEnabled: Boolean = true,
+    isLocalReplay: Boolean = false,
 ): Boolean =
     autoSwitchEnabled &&
+        !isLocalReplay &&
         (videoType == PlayerFragment.STREAM || videoType == PlayerFragment.VIDEO) &&
         !userChangedQuality
+
+/** Never strip video out of an active PiP window on a background network handoff. */
+internal fun shouldAllowNetworkQualityTarget(
+    target: VideoQuality,
+    inPipMode: Boolean,
+): Boolean = !inPipMode || (target.name != "audio_only" && target.name != "chat_only")

@@ -3399,13 +3399,14 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     internal fun reapplyNetworkDefaultQuality(profile: PlayerQualityNetworkProfile) {
         if (!isAdded || _binding == null || isRemotePlayback() || viewModel.qualities.isNullOrEmpty()) return
         val autoSwitchEnabled = requireContext().prefs().getBoolean(C.PLAYER_AUTO_SWITCH_NETWORK_QUALITY, true)
-        if (!shouldReapplyNetworkQuality(videoType, viewModel.userHasChangedQuality, autoSwitchEnabled)) return
+        if (!shouldReapplyNetworkQuality(videoType, viewModel.userHasChangedQuality, autoSwitchEnabled, isLocalReplay())) return
         val target = resolveDefaultQuality(profile) ?: return
         if (viewModel.restoreQuality) {
             // Background audio keeps playing; foreground restore uses the new network's default.
             viewModel.previousQuality = target
             return
         }
+        if (!shouldAllowNetworkQualityTarget(target, isInPipMode())) return
         if (target == viewModel.quality) return
         applyingNetworkQuality = true
         try {

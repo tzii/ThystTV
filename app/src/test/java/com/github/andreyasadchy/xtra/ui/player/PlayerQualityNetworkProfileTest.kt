@@ -77,6 +77,14 @@ class PlayerQualityNetworkProfileTest {
         assertFalse(shouldReapplyNetworkQuality(PlayerFragment.VIDEO, userChangedQuality = false, autoSwitchEnabled = false))
         assertFalse(shouldReapplyNetworkQuality(PlayerFragment.CLIP, userChangedQuality = false, autoSwitchEnabled = true))
         assertFalse(shouldReapplyNetworkQuality(PlayerFragment.OFFLINE_VIDEO, userChangedQuality = false, autoSwitchEnabled = true))
+        assertFalse(shouldReapplyNetworkQuality(PlayerFragment.VIDEO, userChangedQuality = false, autoSwitchEnabled = true, isLocalReplay = true))
+    }
+
+    @Test fun `active PiP window blocks network switches that remove video`() {
+        assertFalse(shouldAllowNetworkQualityTarget(VideoQuality("audio_only"), inPipMode = true))
+        assertFalse(shouldAllowNetworkQualityTarget(VideoQuality("chat_only"), inPipMode = true))
+        assertTrue(shouldAllowNetworkQualityTarget(VideoQuality("480p"), inPipMode = true))
+        assertTrue(shouldAllowNetworkQualityTarget(VideoQuality("audio_only"), inPipMode = false))
     }
 
     @Test fun `chat-only cellular default falls back to audio-only on VoDs instead of source video`() {

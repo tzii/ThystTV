@@ -658,6 +658,7 @@ class MediaPlayerFragment : PlayerFragment() {
                         player.setDisplay(null)
                         binding.playerSurface.visibility = View.GONE
                         quality.url?.let {
+                            val wasPlaying = player.isPlaying
                             val position = player.currentPosition.toLong()
                             player.reset()
                             if (playbackService?.offlineVideoId != null) {
@@ -666,6 +667,7 @@ class MediaPlayerFragment : PlayerFragment() {
                                 player.setDataSource(it)
                             }
                             playbackService?.seekPosition = position
+                            playbackService?.startOnPrepared = wasPlaying
                             player.prepareAsync()
                         }
                     }
@@ -676,6 +678,7 @@ class MediaPlayerFragment : PlayerFragment() {
                     }
                     else -> {
                         quality.url?.let {
+                            val wasPlaying = player.isPlaying
                             val position = player.currentPosition.toLong()
                             player.reset()
                             if (playbackService?.offlineVideoId != null) {
@@ -684,6 +687,7 @@ class MediaPlayerFragment : PlayerFragment() {
                                 player.setDataSource(it)
                             }
                             playbackService?.seekPosition = position
+                            playbackService?.startOnPrepared = wasPlaying
                             player.prepareAsync()
                         }
                         if (surfaceCreated) {
