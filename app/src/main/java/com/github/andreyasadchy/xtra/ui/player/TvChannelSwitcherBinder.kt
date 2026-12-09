@@ -8,6 +8,8 @@ import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.databinding.ItemTvChannelSwitcherBinding
 import com.github.andreyasadchy.xtra.databinding.LayoutPlayerTvChannelSwitcherPopupBinding
 import com.github.andreyasadchy.xtra.model.ui.Stream
+import com.github.andreyasadchy.xtra.ui.common.SpoilerShield
+import com.github.andreyasadchy.xtra.ui.common.spoilerSubject
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.applyTvFocusOutline
@@ -52,15 +54,19 @@ internal class TvChannelSwitcherBinder(
         popupBinding.channelSwitcherScroll.isVisible = true
         popupBinding.channelSwitcherRows.removeAllViews()
         val inflater = LayoutInflater.from(context)
-        val truncate = context.prefs().getBoolean(C.UI_TRUNCATEVIEWCOUNT, true)
+        val prefs = context.prefs()
+        val truncate = prefs.getBoolean(C.UI_TRUNCATEVIEWCOUNT, true)
         val rows = ArrayList<View>(streams.size)
         for (stream in streams) {
             val rowBinding = ItemTvChannelSwitcherBinding.inflate(inflater, popupBinding.channelSwitcherRows, false)
             val isCurrent = TvChannelSwitcherPolicy.isCurrentChannel(stream, currentChannelId, currentChannelLogin)
             rowBinding.channelName.text = stream.channelName ?: stream.channelLogin.orEmpty()
             rowBinding.channelName.setTextColor(colors.onPanel)
+            val fallbackTitle = stream.title?.takeIf {
+                it.isNotBlank() && !SpoilerShield.hidesTitle(prefs, stream.spoilerSubject())
+            }
             val subtitle = stream.gameName?.takeIf { it.isNotBlank() }
-                ?: stream.title?.takeIf { it.isNotBlank() }
+                ?: fallbackTitle
                 ?: ""
             rowBinding.channelMeta.isVisible = subtitle.isNotBlank()
             rowBinding.channelMeta.text = subtitle
