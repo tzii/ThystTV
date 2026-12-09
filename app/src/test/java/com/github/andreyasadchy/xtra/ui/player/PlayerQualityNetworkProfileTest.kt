@@ -68,10 +68,50 @@ class PlayerQualityNetworkProfileTest {
         assertArrayEquals(resources.getStringArray(R.array.playerQualityValues), values.drop(1).toTypedArray())
         assertTrue(values.contains("chat_only"))
     }
-    @Test fun `network changes preserve explicit choices but not policy-chosen audio`() {
-        assertTrue(shouldReapplyNetworkQuality(true, false))
-        assertFalse(shouldReapplyNetworkQuality(true, true))
-        assertFalse(shouldReapplyNetworkQuality(false, false))
+    @Test fun `network changes cover live and VoD when auto-switch is on and respect explicit choices`() {
+        assertTrue(shouldReapplyNetworkQuality(PlayerFragment.STREAM, userChangedQuality = false, autoSwitchEnabled = true))
+        assertTrue(shouldReapplyNetworkQuality(PlayerFragment.VIDEO, userChangedQuality = false, autoSwitchEnabled = true))
+        assertFalse(shouldReapplyNetworkQuality(PlayerFragment.STREAM, userChangedQuality = true, autoSwitchEnabled = true))
+        assertFalse(shouldReapplyNetworkQuality(PlayerFragment.VIDEO, userChangedQuality = true, autoSwitchEnabled = true))
+        assertFalse(shouldReapplyNetworkQuality(PlayerFragment.STREAM, userChangedQuality = false, autoSwitchEnabled = false))
+        assertFalse(shouldReapplyNetworkQuality(PlayerFragment.VIDEO, userChangedQuality = false, autoSwitchEnabled = false))
+        assertFalse(shouldReapplyNetworkQuality(PlayerFragment.CLIP, userChangedQuality = false, autoSwitchEnabled = true))
+        assertFalse(shouldReapplyNetworkQuality(PlayerFragment.OFFLINE_VIDEO, userChangedQuality = false, autoSwitchEnabled = true))
+        assertFalse(shouldReapplyNetworkQuality(PlayerFragment.VIDEO, userChangedQuality = false, autoSwitchEnabled = true, isLocalReplay = true))
+    }
+
+    @Test fun `active PiP window blocks network switches that remove video`() {
+        assertFalse(shouldAllowNetworkQualityTarget(VideoQuality("audio_only"), inPipMode = true))
+        assertFalse(shouldAllowNetworkQualityTarget(VideoQuality("chat_only"), inPipMode = true))
+        assertTrue(shouldAllowNetworkQualityTarget(VideoQuality("480p"), inPipMode = true))
+        assertTrue(shouldAllowNetworkQualityTarget(VideoQuality("audio_only"), inPipMode = false))
+    }
+
+    @Test fun `chat-only cellular default falls back to audio-only on VoDs instead of source video`() {
+        val prefs = RuntimeEnvironment.getApplication().prefs()
+        prefs.edit().clear().putString(C.PLAYER_DEFAULT_CELLULAR_QUALITY, "chat_only").commit()
+        val vodQualities = listOf(
+            VideoQuality("auto"),
+            VideoQuality("1080p60", resolution = 1080, frameRate = 60f),
+            VideoQuality("480p", resolution = 480, frameRate = 30f),
+            VideoQuality("audio_only"),
+        )
+        assertEquals(
+            "audio_only",
+            resolveNetworkDefaultQuality(PlayerQualityNetworkProfile.CELLULAR, prefs, vodQualities)?.name,
+        )
+        val liveQualities = vodQualities + VideoQuality("chat_only")
+        assertEquals(
+            "chat_only",
+            resolveNetworkDefaultQuality(PlayerQualityNetworkProfile.CELLULAR, prefs, liveQualities)?.name,
+        )
+    }
+
+    @Test fun `network profile display names are present for user feedback`() {
+        val app = RuntimeEnvironment.getApplication()
+        assertTrue(app.getString(PlayerQualityNetworkProfile.WIFI.displayNameRes()).isNotBlank())
+        assertTrue(app.getString(PlayerQualityNetworkProfile.METERED_WIFI.displayNameRes()).isNotBlank())
+        assertTrue(app.getString(PlayerQualityNetworkProfile.CELLULAR.displayNameRes()).isNotBlank())
     }
     @Test fun `saved default persists codec bitrate without credentials and supports old name-only prefs`() {
         val prefs = RuntimeEnvironment.getApplication().prefs()

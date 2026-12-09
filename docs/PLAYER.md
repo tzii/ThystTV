@@ -1035,6 +1035,21 @@ message following resumes.
 The composite source hint replaces the video-only hint tracker, retains system
 play/pause actions and disables seamless resize for non-video chat content.
 
+## Network-change quality defaults
+
+Settings → Player → **Auto-switch on network change** (`player_auto_switch_network_quality`,
+default `true`, replacing the dead `player_data_saver` switch) controls automatic mid-playback
+switching between Wi-Fi, metered Wi-Fi, and cellular quality presets for live streams and online
+VoDs unless the viewer chose a quality manually.
+
+- Clips, offline downloads, local DVR replays, and remote Cast sessions are excluded.
+- On VoDs where `chat_only` is unavailable, a `chat_only` cellular/metered preset falls back to
+  `audio_only` rather than jumping to source/auto video.
+- Active Picture-in-Picture windows ignore network handoffs that would drop video (`audio_only` /
+  `chat_only`).
+- Platform `MediaPlayer` preserves paused state (`MediaPlayerService.startOnPrepared`) across
+  quality-driven source reloads so a network handoff never resumes a paused VoD.
+
 ## Human QA Handoff
 
 Agents should not claim physical-device QA unless it was actually performed. Instead, list the required human QA from `docs/MANUAL_QA.md`.

@@ -3494,15 +3494,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             ?: resolveDefaultQuality(profile)
     }
 
-    private fun resolveDefaultQuality(profile: PlayerQualityNetworkProfile): VideoQuality? {
-        val configured = profile.qualityPreference(requireContext().prefs())?.substringBefore(" ")
-        val qualities = viewModel.qualities.orEmpty()
-        return if (configured == "saved") {
-            PlayerQualityPreferences.resolve(requireContext().prefs(), qualities)
-        } else {
-            selectPreferredQuality(qualities, configured)
-        } ?: qualities.firstOrNull()
-    }
+    private fun resolveDefaultQuality(profile: PlayerQualityNetworkProfile): VideoQuality? =
+        resolveNetworkDefaultQuality(profile, requireContext().prefs(), viewModel.qualities.orEmpty())
 
     private var applyingNetworkQuality = false
 
@@ -3510,20 +3503,32 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         !applyingNetworkQuality && profile.qualityPreference(requireContext().prefs())?.substringBefore(" ") == "saved"
 
     internal fun reapplyNetworkDefaultQuality(profile: PlayerQualityNetworkProfile) {
-        if (!isAdded || _binding == null || viewModel.qualities.isNullOrEmpty()) return
-        if (!shouldReapplyNetworkQuality(videoType == STREAM, viewModel.userHasChangedQuality)) return
+        if (!isAdded || _binding == null || isRemotePlayback() || viewModel.qualities.isNullOrEmpty()) return
+        val autoSwitchEnabled = requireContext().prefs().getBoolean(C.PLAYER_AUTO_SWITCH_NETWORK_QUALITY, true)
+        if (!shouldReapplyNetworkQuality(videoType, viewModel.userHasChangedQuality, autoSwitchEnabled, isLocalReplay())) return
         val target = resolveDefaultQuality(profile) ?: return
         if (viewModel.restoreQuality) {
             // Background audio keeps playing; foreground restore uses the new network's default.
             viewModel.previousQuality = target
             return
         }
+        if (!shouldAllowNetworkQualityTarget(target, isInPipMode())) return
         if (target == viewModel.quality) return
         applyingNetworkQuality = true
         try {
             changeQuality(target)
             changePlayerMode()
             setQualityText()
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !isInPipMode()) {
+                val qualityLabel = currentQualityLabel() ?: target.name
+                if (!qualityLabel.isNullOrBlank()) {
+                    Toast.makeText(
+                        requireContext(),
+                        getString(R.string.network_quality_switched, qualityLabel, getString(profile.displayNameRes())),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
         } finally {
             applyingNetworkQuality = false
         }
