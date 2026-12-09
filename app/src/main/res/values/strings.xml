@@ -1048,4 +1048,19 @@
     <string name="prediction_failed" tools:ignore="MissingTranslation">Couldn\'t predict. Try again.</string>
     <string name="prediction_unconfirmed" tools:ignore="MissingTranslation">Twitch didn\'t confirm your prediction. Try again with the same amount; it can\'t be spent twice.</string>
     <string name="prediction_unconfirmed_other" tools:ignore="MissingTranslation">Your last prediction on this event wasn\'t confirmed. Open that outcome to try it again first.</string>
+    <string name="settings_twitch_vod_resume" tools:ignore="MissingTranslation">Sync VoD position with Twitch</string>
+    <string name="settings_twitch_vod_resume_summary" tools:ignore="MissingTranslation">Offer to resume online VoDs from your Twitch watch progress using Twitch\'s private API. Off by default.</string>
+    <string name="settings_twitch_vod_resume_write" tools:ignore="MissingTranslation">Also update Twitch when I watch</string>
+    <string name="settings_twitch_vod_resume_write_summary" tools:ignore="MissingTranslation">Send your VoD timestamp to Twitch when you pause, switch, or close the player. Background notification pauses, sleep timer stops, swipe-away exits, and mid-write process kills are saved locally only and are not retried.</string>
+    <string name="settings_twitch_vod_resume_signed_out" tools:ignore="MissingTranslation">Sign in with a Twitch account to sync VoD positions.</string>
+    <string name="settings_twitch_vod_resume_consent_title" tools:ignore="MissingTranslation">Sync VoD position with Twitch?</string>
+    <string name="settings_twitch_vod_resume_consent_message" tools:ignore="MissingTranslation">When enabled, ThystTV sends your Twitch account ID, the VoD ID, and (if you also enable updates) your playback timestamp directly to Twitch using private, undocumented GraphQL endpoints.\n\nNo historical watch data is uploaded. Turning this on only reads positions until you also enable \"Also update Twitch when I watch\". Pauses from background notifications, sleep timers, swipe-away exits, or sudden process kills are not sent or retried.</string>
+    <string name="settings_twitch_vod_resume_enable" tools:ignore="MissingTranslation">Enable</string>
+    <string name="settings_twitch_vod_resume_status_unsupported" tools:ignore="MissingTranslation">Paused for this session: Twitch changed this operation.</string>
+    <string name="settings_twitch_vod_resume_status_auth" tools:ignore="MissingTranslation">Paused for this session: Twitch rejected this sign-in or client.</string>
+    <string name="settings_twitch_vod_resume_status_cooldown" tools:ignore="MissingTranslation">Temporarily paused after a Twitch rate limit or server error.</string>
+    <string name="vod_resume_prompt_title" tools:ignore="MissingTranslation">Resume from Twitch?</string>
+    <string name="vod_resume_prompt_message" tools:ignore="MissingTranslation">Twitch has this VoD at %1$s</string>
+    <string name="vod_resume_prompt_action" tools:ignore="MissingTranslation">Resume</string>
+    <string name="vod_resume_prompt_dismiss" tools:ignore="MissingTranslation">Dismiss</string>
 </resources>

@@ -1002,6 +1002,7 @@ class MainActivity : AppCompatActivity() {
                     lifecycleScope.launch {
                         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                             playerFragment?.let {
+                                it.suppressRemoteResumeOnClose = true
                                 it.minimize()
                                 closePlayer(it)
                             }

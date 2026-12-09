@@ -235,6 +235,11 @@ describe this app:
   TTV.lol's, so turning it on sends the viewer's IP address and the channel being watched to
   that service.
 
+Opt-in Twitch VoD position sync (`player_twitch_vod_resume` / `player_twitch_vod_resume_write`)
+does not add a new anti-feature: Twitch is already covered by `NonFreeNet`, and the feature is
+opt-in, off by default, and gated by an informed-consent dialog naming the exact fields sent
+(account ID, VoD ID, and playback timestamp) to Twitch's private GraphQL endpoints.
+
 F-Droid's reviewers decide the final list. Decision (2026-12-02): submit 1.7.2 with both.
 F-Droid doesn't apply `Tracking` to a feature that is opt-in, off by default and asks for
 informed consent. The switch is opt-in and off, but the consent part is missing: opening the

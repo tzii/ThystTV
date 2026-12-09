@@ -85,6 +85,8 @@ import com.github.andreyasadchy.xtra.databinding.LayoutFloatingChatPopupBinding
 import com.github.andreyasadchy.xtra.databinding.LayoutPlayerMorePopupBinding
 import com.github.andreyasadchy.xtra.databinding.LayoutPlayerQualityPopupBinding
 import com.github.andreyasadchy.xtra.databinding.LayoutPlayerSpeedPopupBinding
+import com.github.andreyasadchy.xtra.databinding.LayoutPlayerVodResumeBannerBinding
+import com.github.andreyasadchy.xtra.databinding.LayoutPlayerVodResumePopupBinding
 import com.github.andreyasadchy.xtra.databinding.LayoutPlayerVolumeOverlayBinding
 import com.github.andreyasadchy.xtra.model.VideoQuality
 import com.github.andreyasadchy.xtra.model.ui.Clip
@@ -92,6 +94,7 @@ import com.github.andreyasadchy.xtra.model.ui.OfflineVideo
 import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.model.ui.Video
 import com.github.andreyasadchy.xtra.repository.AuthRepository
+import com.github.andreyasadchy.xtra.repository.TwitchVodResumeSync
 import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.chat.ChannelPointsDialog
 import com.github.andreyasadchy.xtra.ui.chat.ChatFragment
@@ -286,6 +289,11 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private var activeQualityPopupBinder: PlayerQualityPopupBinder? = null
     private var activeVolumePopupBinder: PlayerVolumePopupBinder? = null
     private var activeMorePopupBinder: PlayerMorePopupBinder? = null
+    private var activeVodResumeTvPopupBinder: VodResumeTvPopupBinder? = null
+    private var vodResumeBannerHideRunnable: Runnable? = null
+    private var pendingVodResumeSeconds: Long? = null
+    private var lastVodResumePauseWriteMs: Long = 0L
+    internal var suppressRemoteResumeOnClose: Boolean = false
     private var activePopupLayoutListener: View.OnLayoutChangeListener? = null
     private var activePopupTriggerLayoutListener: View.OnLayoutChangeListener? = null
     private var popupGeneration = 0
@@ -365,6 +373,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
     @Inject
     lateinit var authRepository: AuthRepository
+
+    @Inject
+    lateinit var twitchVodResumeSync: TwitchVodResumeSync
 
     internal fun liveRewindOrigin(): Stream? = arguments?.let {
         BundleCompat.getParcelable(it, LiveRewind.ORIGIN, Stream::class.java)
@@ -845,6 +856,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         if (event.action != KeyEvent.ACTION_DOWN || event.isCanceled) return false
         if (activePlayerPopup != null) {
             activeVolumePopupBinder?.onRemoteInteraction()
+            activeVodResumeTvPopupBinder?.onRemoteInteraction()
             return false
         }
         if (binding.root.findFocus()?.onCheckIsTextEditor() == true) return false
@@ -1894,6 +1906,15 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             }
                         }
                     }
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            viewModel.vodResumeReadState.collectLatest { state ->
+                                if (state is PlayerViewModel.VodResumeReadState.Succeeded) {
+                                    onVodResumeReadSucceeded(state.videoId, state.remoteSeconds)
+                                }
+                            }
+                        }
+                    }
                     if (requireContext().prefs().getBoolean(C.PLAYER_MENU_BOOKMARK, true)) {
                         viewLifecycleOwner.lifecycleScope.launch {
                             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -2024,6 +2045,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                                     audioOnly.isEnabled = true
                                     audioOnly.setColorFilter(Color.WHITE)
                                     setQualityText()
+                                    tryShowPendingVodResumePrompt()
                                 }
                             }
                         }
@@ -2764,6 +2786,10 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
         fun finish() {
             if (popupGeneration != generation) return
+            if (activePlayerPopup == PlayerPopupType.VOD_RESUME) {
+                arguments?.let(VodResumePolicy::markPromptHandled)
+                pendingVodResumeSeconds = null
+            }
             activeSpeedPopupBinder?.dispose()
             activeSpeedPopupBinder = null
             activeQualityPopupBinder?.dispose()
@@ -2772,6 +2798,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             activeVolumePopupBinder = null
             activeMorePopupBinder?.dispose()
             activeMorePopupBinder = null
+            activeVodResumeTvPopupBinder?.dispose()
+            activeVodResumeTvPopupBinder = null
             activeFloatingChatPopupBinder?.dispose()
             activeFloatingChatPopupBinder = null
             activePopupLayoutListener?.let(host.root::removeOnLayoutChangeListener)
@@ -3006,6 +3034,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     if (hinge != foldHinge) {
                         foldHinge = hinge
                         hidePlayerPopup(restoreFocus = false, animate = false)
+                        dismissVodResumeTouchBanner(markHandled = false)
                         updateFoldLayout()
                     }
                 }
@@ -3892,11 +3921,31 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 )
             }
             VIDEO -> {
-                if (requireContext().prefs().getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)) {
-                    val id = requireArguments().getString(KEY_VIDEO_ID)?.toLongOrNull()
+                val videoIdStr = requireArguments().getString(KEY_VIDEO_ID)
+                val usePositions = requireContext().prefs().getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)
+                val ignoreSavedPosition = requireArguments().getBoolean(KEY_IGNORE_SAVED_POSITION)
+                val explicitOffset = requireArguments().getLong(KEY_OFFSET, -1L)
+                val vodResumeEligible = VodResumePolicy.resolveAndPersistEligibility(
+                    arguments = requireArguments(),
+                    isOnlineVod = true,
+                    isLiveRewind = liveRewindOrigin() != null,
+                    useVideoPositions = usePositions,
+                    ignoreSavedPosition = ignoreSavedPosition,
+                    explicitOffsetMs = explicitOffset,
+                    videoId = videoIdStr,
+                )
+                if (vodResumeEligible &&
+                    videoIdStr != null &&
+                    requireContext().prefs().getBoolean(C.PLAYER_TWITCH_VOD_RESUME, false) &&
+                    !VodResumePolicy.isReadSucceeded(requireArguments())
+                ) {
+                    viewModel.startTwitchVodResumeRead(twitchVodResumeSync, videoIdStr)
+                }
+                if (usePositions) {
+                    val id = videoIdStr?.toLongOrNull()
                     if (id != null) {
-                        val explicitPosition = if (requireArguments().getBoolean(KEY_IGNORE_SAVED_POSITION)) {
-                            requireArguments().getLong(KEY_OFFSET).takeIf { it != -1L } ?: 0L
+                        val explicitPosition = if (ignoreSavedPosition) {
+                            explicitOffset.takeIf { it != -1L } ?: 0L
                         } else null
                         viewModel.getVideoPosition(
                             id, requireArguments().getInt(KEY_DURATION_SECONDS),
@@ -3908,8 +3957,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         playVideo((requireContext().prefs().getString(C.TOKEN_SKIP_VIDEO_ACCESS_TOKEN, "2")?.toIntOrNull() ?: 2) <= 1, 0)
                     }
                 } else {
-                    if (requireArguments().getBoolean(KEY_IGNORE_SAVED_POSITION)) {
-                        playVideo((requireContext().prefs().getString(C.TOKEN_SKIP_VIDEO_ACCESS_TOKEN, "2")?.toIntOrNull() ?: 2) <= 1, requireArguments().getLong(KEY_OFFSET).takeIf { it != -1L } ?: 0)
+                    if (ignoreSavedPosition) {
+                        playVideo((requireContext().prefs().getString(C.TOKEN_SKIP_VIDEO_ACCESS_TOKEN, "2")?.toIntOrNull() ?: 2) <= 1, explicitOffset.takeIf { it != -1L } ?: 0)
                         requireArguments().putBoolean(KEY_IGNORE_SAVED_POSITION, false)
                         requireArguments().putLong(KEY_OFFSET, -1)
                     } else {
@@ -4020,6 +4069,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 clearMagnification()
             }
             hidePlayerPopup(restoreFocus = false, animate = false)
+        dismissVodResumeTouchBanner(markHandled = false)
             if (isMaximized) {
                 enableBackground()
             } else {
@@ -4051,6 +4101,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 clipDialog?.dismiss()
                 restoreBrightness()
                 hidePlayerPopup(restoreFocus = false, animate = false)
+        dismissVodResumeTouchBanner(markHandled = false)
                 // PiP draws plain Fill and leaving full screen recenters.
                 clearMagnification()
                 refreshDisplayZoom()
@@ -4110,6 +4161,12 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         binding.playerControls.root.removeCallbacks(controllerHideAction)
     }
 
+    protected fun onUserPausedVoD() {
+        if (!isAdded || videoType != VIDEO) return
+        val position = getCurrentPosition() ?: return
+        maybeWriteTwitchVodResume(position, VodResumeWriteTrigger.USER_PAUSE)
+    }
+
     protected fun savePosition() {
         when (videoType) {
             VIDEO -> {
@@ -4117,6 +4174,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     requireArguments().getString(KEY_VIDEO_ID)?.toLongOrNull()?.let { id ->
                         getCurrentPosition()?.let { position ->
                             viewModel.saveVideoPosition(id, position)
+                            if (!suppressRemoteResumeOnClose) {
+                                maybeWriteTwitchVodResume(position, VodResumeWriteTrigger.CLOSE_OR_STOP)
+                            }
                         }
                     }
                 }
@@ -4131,6 +4191,196 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         }
     }
 
+    private fun isVodSpoilerHidden(): Boolean {
+        val prefs = requireContext().prefs()
+        val subject = playerSpoilerSubject(
+            boundGameId ?: requireArguments().getString(KEY_GAME_ID),
+            boundGameName ?: requireArguments().getString(KEY_GAME_NAME),
+        )
+        return SpoilerFreeVideos.hidePlayerProgress(prefs.getBoolean(C.PLAYER_SPOILER_FREE_VODS, false), videoType) ||
+            SpoilerShield.hidesTitle(prefs, subject)
+    }
+
+    private fun onVodResumeReadSucceeded(videoId: String, remoteSeconds: Long?) {
+        val args = arguments ?: return
+        if (args.getString(KEY_VIDEO_ID) != videoId) return
+        VodResumePolicy.markReadSucceeded(args)
+        if (remoteSeconds != null) {
+            val existing = VodResumePolicy.getRemoteBaselineSeconds(args)
+            if (existing == null || remoteSeconds > existing) {
+                VodResumePolicy.setRemoteBaselineSeconds(args, remoteSeconds)
+            }
+        }
+        if (remoteSeconds == null || VodResumePolicy.isPromptHandled(args)) return
+        if (isVodSpoilerHidden()) {
+            VodResumePolicy.markPromptHandled(args)
+            return
+        }
+        pendingVodResumeSeconds = remoteSeconds
+        tryShowPendingVodResumePrompt()
+    }
+
+    private fun tryShowPendingVodResumePrompt() {
+        val remoteSeconds = pendingVodResumeSeconds ?: return
+        val args = arguments ?: return
+        if (!isAdded || _binding == null || videoType != VIDEO) return
+        if (!viewModel.loaded.value) return
+        if (!isMaximized || isInPipMode() || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        if (viewModel.quality?.name == CHAT_ONLY_QUALITY) return
+        if (VodResumePolicy.isPromptHandled(args)) {
+            pendingVodResumeSeconds = null
+            return
+        }
+        val spoilerHidden = isVodSpoilerHidden()
+        if (spoilerHidden) {
+            VodResumePolicy.markPromptHandled(args)
+            pendingVodResumeSeconds = null
+            return
+        }
+        val currentMs = getCurrentPosition() ?: 0L
+        val durationMs = getDuration().takeIf { it > 0L } ?: 0L
+        val isProcessing = VodResumePolicy.isProcessingVoD(args.getString(KEY_THUMBNAIL))
+        val targetMs = VodResumePolicy.promptTargetMs(
+            remoteSeconds = remoteSeconds,
+            currentPositionMs = currentMs,
+            durationMs = durationMs,
+            isProcessing = isProcessing,
+            spoilerHidden = false,
+            promptAlreadyHandled = false,
+        )
+        if (targetMs == null) {
+            VodResumePolicy.markPromptHandled(args)
+            pendingVodResumeSeconds = null
+            return
+        }
+        if (requireContext().isTelevision()) {
+            pendingVodResumeSeconds = null
+            showVodResumeTvPopup(remoteSeconds, targetMs)
+        } else {
+            showVodResumeTouchBanner(remoteSeconds, targetMs)
+        }
+    }
+
+    private fun acceptVodResume(remoteSeconds: Long, targetMs: Long) {
+        val args = arguments ?: return
+        VodResumePolicy.markPromptHandled(args)
+        VodResumePolicy.setRemoteBaselineSeconds(args, remoteSeconds)
+        pendingVodResumeSeconds = null
+        seek(targetMs)
+        args.getString(KEY_VIDEO_ID)?.toLongOrNull()?.let { id ->
+            viewModel.saveVideoPosition(id, targetMs)
+        }
+    }
+
+    private fun showVodResumeTvPopup(remoteSeconds: Long, targetMs: Long) {
+        val panelWidth = PlayerPopupPolicy.panelWidthPx(
+            binding.playerLayout.width,
+            resources.displayMetrics.density,
+        )
+        val popupBinding = LayoutPlayerVodResumePopupBinding.inflate(
+            layoutInflater,
+            binding.playerPopupHost.playerPopupPanelContainer,
+            false,
+        )
+        val binder = VodResumeTvPopupBinder(
+            popupBinding = popupBinding,
+            targetSeconds = remoteSeconds,
+            onAccept = {
+                hidePlayerPopup(restoreFocus = true, animate = true)
+                acceptVodResume(remoteSeconds, targetMs)
+            },
+            onDismiss = {
+                arguments?.let(VodResumePolicy::markPromptHandled)
+                hidePlayerPopup(restoreFocus = true, animate = true)
+            },
+        )
+        showPlayerPopup(
+            type = PlayerPopupType.VOD_RESUME,
+            trigger = binding.playerControls.playPause,
+            content = popupBinding.root,
+            panelWidth = panelWidth,
+        )
+        activeVodResumeTvPopupBinder = binder
+        binder.bind()
+    }
+
+    private fun showVodResumeTouchBanner(remoteSeconds: Long, targetMs: Long) {
+        dismissVodResumeTouchBanner(markHandled = false)
+        val host = binding.vodResumeBannerHost
+        val bannerBinding = LayoutPlayerVodResumeBannerBinding.inflate(layoutInflater, host, false)
+        bannerBinding.vodResumeBannerMessage.text = getString(
+            R.string.vod_resume_prompt_message,
+            android.text.format.DateUtils.formatElapsedTime(remoteSeconds),
+        )
+        bannerBinding.vodResumeBannerAccept.setOnClickListener {
+            dismissVodResumeTouchBanner(markHandled = true)
+            acceptVodResume(remoteSeconds, targetMs)
+        }
+        bannerBinding.vodResumeBannerDismiss.setOnClickListener {
+            dismissVodResumeTouchBanner(markHandled = true)
+        }
+        host.removeAllViews()
+        host.addView(bannerBinding.root)
+        host.visibility = View.VISIBLE
+        val hideTask = Runnable { dismissVodResumeTouchBanner(markHandled = true) }
+        vodResumeBannerHideRunnable = hideTask
+        host.postDelayed(hideTask, VodResumePolicy.TOUCH_BANNER_TIMEOUT_MS)
+    }
+
+    private fun dismissVodResumeTouchBanner(markHandled: Boolean) {
+        val host = _binding?.vodResumeBannerHost
+        vodResumeBannerHideRunnable?.let { host?.removeCallbacks(it) }
+        vodResumeBannerHideRunnable = null
+        host?.removeAllViews()
+        host?.visibility = View.GONE
+        if (markHandled) {
+            arguments?.let(VodResumePolicy::markPromptHandled)
+            pendingVodResumeSeconds = null
+        }
+    }
+
+    private fun maybeWriteTwitchVodResume(positionMs: Long, trigger: VodResumeWriteTrigger) {
+        val args = arguments ?: return
+        if (!isAdded || videoType != VIDEO) return
+        val prefs = requireContext().prefs()
+        if (!prefs.getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)) return
+        if (!prefs.getBoolean(C.PLAYER_TWITCH_VOD_RESUME, false)) return
+        if (!prefs.getBoolean(C.PLAYER_TWITCH_VOD_RESUME_WRITE, false)) return
+        if (!VodResumePolicy.isEligible(args)) return
+        val videoId = args.getString(KEY_VIDEO_ID) ?: return
+        val succeededRead = (viewModel.vodResumeReadState.value as? PlayerViewModel.VodResumeReadState.Succeeded)
+            ?.takeIf { it.videoId == videoId }
+        val readSucceeded = VodResumePolicy.isReadSucceeded(args) || succeededRead != null
+        val durationMs = getDuration().takeIf { it > 0L } ?: 0L
+        val isProcessing = VodResumePolicy.isProcessingVoD(args.getString(KEY_THUMBNAIL))
+        val targetSeconds = VodResumePolicy.normalizeWriteSeconds(positionMs, durationMs, isProcessing)
+        val account = twitchVodResumeSync.snapshotAccount() ?: return
+        val storedBaseline = VodResumePolicy.getRemoteBaselineSeconds(args)
+        val readBaseline = succeededRead?.remoteSeconds
+        val syncBaseline = twitchVodResumeSync.acceptedBaselineSeconds(account.id, videoId)
+        val baseline = listOfNotNull(storedBaseline, readBaseline, syncBaseline).maxOrNull()
+        val nowMs = System.currentTimeMillis()
+        if (!VodResumePolicy.shouldDispatchWrite(
+                readSettled = readSucceeded,
+                targetSeconds = targetSeconds,
+                remoteBaselineSeconds = baseline,
+                trigger = trigger,
+                lastPauseWriteMs = lastVodResumePauseWriteMs,
+                nowMs = nowMs,
+            )
+        ) return
+        val dispatched = twitchVodResumeSync.enqueueWrite(
+            TwitchVodResumeSync.WriteRequest(
+                account = account,
+                videoId = videoId,
+                seconds = targetSeconds!!,
+            )
+        )
+        if (dispatched && trigger == VodResumeWriteTrigger.USER_PAUSE) {
+            lastVodResumePauseWriteMs = nowMs
+        }
+    }
+
     fun minimize() {
         liveRewindDiscovery?.cancel()
         liveRewindDialog?.dismiss()
@@ -4140,6 +4390,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             // Restore original brightness when minimizing
             restoreBrightness()
             hidePlayerPopup(restoreFocus = false, animate = false)
+            dismissVodResumeTouchBanner(markHandled = false)
             // Hide floating chat at once when minimizing — it only appears in full-screen.
             floatingChat?.hide(animate = false)
             if (videoType == STREAM && chatFragment?.emoteMenuIsVisible() == true) {
@@ -4213,6 +4464,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             if (viewModel.liveRewindFailed && handleLiveRewindFailure()) return
             showDroppedLiveRewindNotice()
             showClipResult()
+            tryShowPendingVodResumePrompt()
             requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backPressedCallback)
             if (videoType == STREAM && chatFragment?.emoteMenuIsVisible() == true) {
                 chatFragment?.toggleBackPressedCallback(true)
@@ -4592,6 +4844,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         systemUiListener.detach()
         finalizePinchSurface()
         hidePlayerPopup(restoreFocus = false, animate = false)
+        dismissVodResumeTouchBanner(markHandled = false)
         pinchFillEdgeAnimator?.cancel()
         pinchFillEdgeAnimator = null
         pinchFeedbackLabel = null

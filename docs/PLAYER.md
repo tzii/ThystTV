@@ -1032,6 +1032,34 @@ message following resumes.
 The composite source hint replaces the video-only hint tracker, retains system
 play/pause actions and disables seamless resize for non-video chat content.
 
+## Opt-in Twitch VoD resume sync
+
+Settings → Player → **Sync VoD position with Twitch** (`player_twitch_vod_resume`, off by default,
+behind an informed-consent dialog) and **Also update Twitch when I watch**
+(`player_twitch_vod_resume_write`, off by default) let signed-in users sync online VoD positions
+with Twitch's private GraphQL endpoints (`queryUserViewedVideo` / `updateUserViewedVideo`).
+
+- Eligibility is decided once on first `startPlayer()` before explicit-offset flags are cleared and
+  persisted in fragment arguments so `Don't keep activities` recreation preserves gating and handled
+  prompt state. Live streams, clips, live rewind, offline downloads, `player_use_videopositions=false`,
+  and explicit-offset opens are excluded.
+- Reads run once per video in `viewModelScope` (waiting on a per-video mutex if a close write for
+  that video is in flight). Prompts require `loaded.value == true`, a `>= 15s` forward gap against
+  live `getCurrentPosition()`, and no Spoiler Shield / Spoiler-Free hiding. Accepting calls `seek()`
+  and `viewModel.saveVideoPosition()` directly without bouncing through `savePosition()`.
+- Writes trigger from user pause hooks in `Media3Fragment`, `ExoPlayerFragment`, and
+  `MediaPlayerFragment` (15 s minimum pause cadence) and from `PlayerFragment.savePosition()`
+  (`close()`, `onStop()`, `startAudioOnly()` — never throttled by pause cadence). A unified
+  `remoteBaselineSeconds` rule prevents overwriting further remote progress after dismiss, timeout,
+  Spoiler Shield hiding, or minimized/PiP reads. Near-end positions are clamped to `duration - 15s`
+  unless the VoD is still processing.
+- Token validation is cached in memory for up to 1 hour per account/token/client. `TwitchVodResumeSync`
+  uses one in-flight write plus one latest-pending slot per video, a 5-minute cooldown on 429/5xx,
+  and a per-account session circuit breaker on `UNSUPPORTED_OPERATION`, `TOKEN_REJECTED`,
+  `ACCOUNT_MISMATCH`, and `CLIENT_MISMATCH`. Uncertain writes are never retried.
+- On Android TV, the prompt hosts in `PlayerPopupType.VOD_RESUME` with **Resume** focused, `Back`
+  dismissing without minimizing, and an 18 s inactivity timeout reset on key input.
+
 ## Human QA Handoff
 
 Agents should not claim physical-device QA unless it was actually performed. Instead, list the required human QA from `docs/MANUAL_QA.md`.

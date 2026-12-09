@@ -564,6 +564,7 @@ class MediaPlayerFragment : PlayerFragment() {
         player?.let { player ->
             if (player.isPlaying) {
                 player.pause()
+                onUserPausedVoD()
             } else {
                 player.start()
             }

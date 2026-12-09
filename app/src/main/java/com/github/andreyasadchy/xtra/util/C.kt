@@ -154,6 +154,8 @@ object C {
     const val PLAYER_MENU_RESTART = "player_menu_restart"
     const val PLAYER_MENU_RELOAD_EMOTES = "player_menu_reload_emotes"
     const val PLAYER_USE_VIDEOPOSITIONS = "player_use_videopositions"
+    const val PLAYER_TWITCH_VOD_RESUME = "player_twitch_vod_resume"
+    const val PLAYER_TWITCH_VOD_RESUME_WRITE = "player_twitch_vod_resume_write"
     const val PLAYER_DEFAULTQUALITY = "player_defaultquality"
     const val PLAYER_DEFAULT_CELLULAR_QUALITY = "player_default_cellular_quality"
     const val PLAYER_DEFAULT_METERED_WIFI_QUALITY = "player_default_metered_wifi_quality"

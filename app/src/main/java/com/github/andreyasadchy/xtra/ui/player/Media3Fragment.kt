@@ -200,6 +200,9 @@ class Media3Fragment : PlayerFragment() {
                     if (videoType != STREAM && useController) {
                         showController()
                     }
+                    if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                        onUserPausedVoD()
+                    }
                 }
 
                 override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
