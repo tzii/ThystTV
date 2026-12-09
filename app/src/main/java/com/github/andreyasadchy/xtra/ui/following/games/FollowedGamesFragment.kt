@@ -22,6 +22,8 @@ import com.github.andreyasadchy.xtra.model.ui.Game
 import com.github.andreyasadchy.xtra.ui.common.PagedListFragment
 import com.github.andreyasadchy.xtra.ui.common.Scrollable
 import com.github.andreyasadchy.xtra.ui.games.GamesFragmentDirections
+import com.github.andreyasadchy.xtra.util.C
+import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -49,6 +51,7 @@ class FollowedGamesFragment : PagedListFragment(), Scrollable {
             )
         }
         setAdapter(binding.recyclerView, pagingAdapter)
+        updateEmptyHint()
         ViewCompat.setOnApplyWindowInsetsListener(view) { _, windowInsets ->
             if (activity?.findViewById<LinearLayout>(R.id.navBarContainer)?.isVisible == false) {
                 val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -56,6 +59,17 @@ class FollowedGamesFragment : PagedListFragment(), Scrollable {
             }
             WindowInsetsCompat.CONSUMED
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateEmptyHint()
+    }
+
+    private fun updateEmptyHint() {
+        val signedIn = !TwitchApiHelper.getGQLHeaders(requireContext(), true)[C.HEADER_TOKEN].isNullOrBlank() ||
+            !TwitchApiHelper.getHelixHeaders(requireContext())[C.HEADER_TOKEN].isNullOrBlank()
+        binding.nothingHere.setText(if (signedIn) R.string.nothing_here else R.string.following_signed_out_empty)
     }
 
     override fun initialize() {

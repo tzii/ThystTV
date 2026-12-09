@@ -30,6 +30,8 @@ import com.github.andreyasadchy.xtra.ui.stats.StatsDashboardAdapter
 import com.github.andreyasadchy.xtra.ui.stats.StatsDashboardItem
 import com.github.andreyasadchy.xtra.ui.view.GridRecyclerView
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.navigation.NavigationBarView
+import com.google.android.material.navigationrail.NavigationRailView
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.appbar.CollapsingToolbarLayout
 import com.google.android.material.tabs.TabLayout
@@ -492,7 +494,41 @@ class TvNavigationFocusTest {
         }
     }
 
-    private fun fixture(theme: Int = R.style.BaseDarkTheme): Fixture {
+    @Test fun `TV navigation rail moves vertically, clamps left, and enters content on right`() {
+        val fixture = fixture(useRail = true)
+        fixture.navBar.selectedItemId = R.id.rootTopFragment
+        assertTrue(fixture.helper.focusNavigation())
+        assertTrue(fixture.item(R.id.rootTopFragment).isFocused)
+        fixture.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(fixture.item(R.id.followPagerFragment).isFocused)
+        fixture.press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(fixture.item(R.id.followPagerFragment).isFocused)
+        fixture.press(KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue(fixture.item(R.id.rootTopFragment).isFocused)
+        fixture.press(KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue(fixture.item(R.id.savedPagerFragment).isFocused)
+        fixture.press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertTrue(fixture.item(R.id.savedPagerFragment).isFocused)
+        assertEquals("moving rail focus does not select destination", R.id.rootTopFragment, fixture.navBar.selectedItemId)
+        assertTrue(fixture.root.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertTrue(fixture.first.isFocused)
+        assertFalse(fixture.helper.isNavigationFocused())
+    }
+
+    @Test fun `TV navigation rail mirrors horizontal entry in RTL`() {
+        val fixture = fixture(useRail = true)
+        fixture.root.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        fixture.navBar.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        fixture.measure()
+        fixture.navBar.selectedItemId = R.id.rootTopFragment
+        assertTrue(fixture.helper.focusNavigation())
+        fixture.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(fixture.item(R.id.rootTopFragment).isFocused)
+        assertTrue(fixture.root.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+        assertTrue(fixture.first.isFocused)
+    }
+
+    private fun fixture(theme: Int = R.style.BaseDarkTheme, useRail: Boolean = false): Fixture {
         val context = ContextThemeWrapper(activity.get(), theme)
         val inflater = LayoutInflater.from(context).cloneInContext(context)
         // Keep the production navigation and overlay layout, without starting the
@@ -506,7 +542,13 @@ class TvNavigationFocusTest {
         }
         val root = inflater.inflate(R.layout.activity_main, null) as ViewGroup
         val host = root.findViewById<FrameLayout>(R.id.navHostFragment)
-        val navBar = root.findViewById<BottomNavigationView>(R.id.navBar)
+        val navBar: NavigationBarView = if (useRail) {
+            root.findViewById<View>(R.id.navBarContainer).visibility = View.GONE
+            root.findViewById<View>(R.id.tvNavRailContainer).visibility = View.VISIBLE
+            root.findViewById<NavigationRailView>(R.id.navRail)
+        } else {
+            root.findViewById<BottomNavigationView>(R.id.navBar)
+        }
         listOf(
             R.id.savedPagerFragment to R.string.saved,
             R.id.rootTopFragment to R.string.popular,
@@ -553,7 +595,7 @@ class TvNavigationFocusTest {
     private class Fixture(
         val root: ViewGroup,
         val host: FrameLayout,
-        val navBar: BottomNavigationView,
+        val navBar: NavigationBarView,
         val content: LinearLayout,
         val first: Button,
         val second: Button,

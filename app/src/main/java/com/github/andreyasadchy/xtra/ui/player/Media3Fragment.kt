@@ -200,6 +200,9 @@ class Media3Fragment : PlayerFragment() {
                     if (videoType != STREAM && useController) {
                         showController()
                     }
+                    if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                        onUserPausedVoD()
+                    }
                 }
 
                 override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
@@ -478,6 +481,7 @@ class Media3Fragment : PlayerFragment() {
                             if (duration > 0L) {
                                 (activity as? MainActivity)?.setSleepTimer(duration)
                             } else {
+                                suppressRemoteResumeOnClose = true
                                 minimize()
                                 (activity as? MainActivity)?.closePlayer(this@Media3Fragment)
                             }
@@ -839,7 +843,10 @@ class Media3Fragment : PlayerFragment() {
                         return@addListener
                     }
                     val message = when {
-                        responseCode == 404 -> R.string.stream_ended
+                        responseCode == 404 -> {
+                            onStreamEnded()
+                            R.string.stream_ended
+                        }
                         viewModel.useCustomProxy && responseCode >= 400 -> R.string.proxy_error
                         else -> R.string.player_error_stopped
                     }

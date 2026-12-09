@@ -381,8 +381,11 @@ Back dismisses a popup, then hides controls, then uses existing minimize behavio
 A focused mini-player restores with CENTER/Enter; a TV-only Close action invokes
 the existing player close path. Speed/volume slider changes persist from remote
 input. Speed labels round the slider's float to two decimal places before compact
-formatting, so a 1.05x setting cannot appear as 1.04x. Existing media-session
-hardware keys keep their original handling.
+formatting, so a 1.05x setting cannot appear as 1.04x. On TV, `Menu` toggles
+the More popup, `Info` toggles player controls (or closes a non-volume popup),
+and `Rewind`/`Fast Forward` invoke the visible seek buttons on seekable media
+(ignoring key repeats and briefly showing controls). `Play/Pause` and other
+media-session hardware keys keep their original handling.
 
 See `TESTING.md` for emulator evidence and its limits. Real live/VoD decoding,
 switching, minimize/restore, close/reopen, PiP/background, speed/quality, gestures
@@ -1031,6 +1034,61 @@ detachment. Returning from PiP chat clears stale scroll-up/touch flags so normal
 message following resumes.
 The composite source hint replaces the video-only hint tracker, retains system
 play/pause actions and disables seamless resize for non-video chat content.
+
+## Network-change quality defaults
+
+Settings → Player → **Auto-switch on network change** (`player_auto_switch_network_quality`,
+default `true`, replacing the dead `player_data_saver` switch) controls automatic mid-playback
+switching between Wi-Fi, metered Wi-Fi, and cellular quality presets for live streams and online
+VoDs unless the viewer chose a quality manually.
+
+- Clips, offline downloads, local DVR replays, and remote Cast sessions are excluded.
+- On VoDs where `chat_only` is unavailable, a `chat_only` cellular/metered preset falls back to
+  `audio_only` rather than jumping to source/auto video.
+- Active Picture-in-Picture windows ignore network handoffs that would drop video (`audio_only` /
+  `chat_only`).
+- Platform `MediaPlayer` preserves paused state (`MediaPlayerService.startOnPrepared`) across
+  quality-driven source reloads so a network handoff never resumes a paused VoD.
+
+## Android TV navigation rail and live channel switcher
+
+On Android TV (`isTelevision()`), `MainActivity` swaps the bottom navigation bar for a left-edge
+`NavigationRailView` (`DPAD_UP`/`DPAD_DOWN` moves along destinations, `DPAD_RIGHT` enters browse
+content, `Back` returns focus to the rail). Phone and tablet layouts remain unchanged.
+
+While playback is maximized on TV, `KEYCODE_CHANNEL_UP`, `KEYCODE_CHANNEL_DOWN`, `KEYCODE_GUIDE`,
+or the TV-only **Switch channel** row in the More popup opens `PlayerPopupType.CHANNEL_SWITCHER`
+inside the player popup host. Selecting another live followed channel switches through
+`MainActivity.switchLiveChannel(source, stream)`, which checks `canReplacePlayer(source)` before
+calling `startStream(stream)` to preserve single-active-player ownership.
+
+## Opt-in Twitch VoD resume sync
+
+Settings → Player → **Sync VoD position with Twitch** (`player_twitch_vod_resume`, off by default,
+behind an informed-consent dialog) and **Also update Twitch when I watch**
+(`player_twitch_vod_resume_write`, off by default) let signed-in users sync online VoD positions
+with Twitch's private GraphQL endpoints (`queryUserViewedVideo` / `updateUserViewedVideo`).
+
+- Eligibility is decided once on first `startPlayer()` before explicit-offset flags are cleared and
+  persisted in fragment arguments so `Don't keep activities` recreation preserves gating and handled
+  prompt state. Live streams, clips, live rewind, offline downloads, `player_use_videopositions=false`,
+  and explicit-offset opens are excluded.
+- Reads run once per video in `viewModelScope` (waiting on a per-video mutex if a close write for
+  that video is in flight). Prompts require `loaded.value == true`, a `>= 15s` forward gap against
+  live `getCurrentPosition()`, and no Spoiler Shield / Spoiler-Free hiding. Accepting calls `seek()`
+  and `viewModel.saveVideoPosition()` directly without bouncing through `savePosition()`.
+- Writes trigger from user pause hooks in `Media3Fragment`, `ExoPlayerFragment`, and
+  `MediaPlayerFragment` (15 s minimum pause cadence) and from `PlayerFragment.savePosition()`
+  (`close()`, `onStop()`, `startAudioOnly()` — never throttled by pause cadence). A unified
+  `remoteBaselineSeconds` rule prevents overwriting further remote progress after dismiss, timeout,
+  Spoiler Shield hiding, or minimized/PiP reads. Near-end positions are clamped to `duration - 15s`
+  unless the VoD is still processing.
+- Token validation is cached in memory for up to 1 hour per account/token/client. `TwitchVodResumeSync`
+  uses one in-flight write plus one latest-pending slot per video, a 5-minute cooldown on 429/5xx,
+  and a per-account session circuit breaker on `UNSUPPORTED_OPERATION`, `TOKEN_REJECTED`,
+  `ACCOUNT_MISMATCH`, and `CLIENT_MISMATCH`. Uncertain writes are never retried.
+- On Android TV, the prompt hosts in `PlayerPopupType.VOD_RESUME` with **Resume** focused, `Back`
+  dismissing without minimizing, and an 18 s inactivity timeout reset on key input.
 
 ## Human QA Handoff
 

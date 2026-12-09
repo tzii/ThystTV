@@ -14,6 +14,7 @@ import com.github.andreyasadchy.xtra.util.BuildFeatures
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.getAlertDialogBuilder
+import com.github.andreyasadchy.xtra.util.isTelevision
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
 import kotlin.math.roundToInt
@@ -50,6 +51,11 @@ internal class PlayerMorePopupBinder(
                 menuQuality.visibility = View.VISIBLE
                 menuQuality.setOnClickListener { onDismissRequested() }
                 setQuality(qualityText)
+            }
+
+            if (context.isTelevision()) {
+                menuSwitchChannel.visibility = View.VISIBLE
+                menuSwitchChannel.setOnClickListener { dismissThen { fragment.showTvChannelSwitcher() } }
             }
 
             if (videoType == PlayerFragment.STREAM) {
@@ -278,7 +284,7 @@ internal class PlayerMorePopupBinder(
     private fun updateGroupVisibilities() {
         with(binding) {
             streamGroupHeader.isVisible =
-                listOf(menuLiveRewind, menuCreateClip, menuGoLive, menuViewerList, menuVodGames, menuDownload, menuBookmark, menuTimer, menuRestart).any { it.isVisible }
+                listOf(menuSwitchChannel, menuLiveRewind, menuCreateClip, menuGoLive, menuViewerList, menuVodGames, menuDownload, menuBookmark, menuTimer, menuRestart).any { it.isVisible }
             chatGroupHeader.isVisible =
                 listOf(menuChatBar, menuChatToggle, menuTranslateAll, menuReloadEmotes, menuChatDisconnect).any { it.isVisible }
             playbackGroupHeader.isVisible =
@@ -325,6 +331,7 @@ internal class PlayerMorePopupBinder(
         listOf(
             menuQuality,
             menuSpeed,
+            menuSwitchChannel,
             menuViewerList,
             menuLiveRewind,
             menuCreateClip,

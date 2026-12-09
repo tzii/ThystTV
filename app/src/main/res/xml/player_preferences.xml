@@ -192,13 +192,6 @@
             app:iconSpaceReserved="false"
             app:singleLineTitle="false" />
 
-        <SwitchPreferenceCompat
-            android:defaultValue="true"
-            android:key="player_data_saver"
-            android:title="@string/player_data_saver"
-            app:iconSpaceReserved="false"
-            app:singleLineTitle="false" />
-
         <ListPreference
             android:defaultValue="saved"
             android:entries="@array/playerQualityEntries"
@@ -216,6 +209,14 @@
             android:key="player_default_metered_wifi_quality"
             android:summary="%s"
             android:title="@string/settings_metered_wifi_quality"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="player_auto_switch_network_quality"
+            android:summary="@string/settings_auto_switch_network_quality_summary"
+            android:title="@string/settings_auto_switch_network_quality"
             app:iconSpaceReserved="false"
             app:singleLineTitle="false" />
 
@@ -282,6 +283,24 @@
             android:defaultValue="true"
             android:key="player_use_videopositions"
             android:title="@string/save_video_positions"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:dependency="player_use_videopositions"
+            android:key="player_twitch_vod_resume"
+            android:summary="@string/settings_twitch_vod_resume_summary"
+            android:title="@string/settings_twitch_vod_resume"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:dependency="player_twitch_vod_resume"
+            android:key="player_twitch_vod_resume_write"
+            android:summary="@string/settings_twitch_vod_resume_write_summary"
+            android:title="@string/settings_twitch_vod_resume_write"
             app:iconSpaceReserved="false"
             app:singleLineTitle="false" />
 

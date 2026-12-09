@@ -84,6 +84,7 @@ class MediaPlayerService : Service() {
     private var background = false
     var videoId: Long? = null
     var offlineVideoId: Int? = null
+    var startOnPrepared: Boolean = true
     private var sleepTimer: Timer? = null
     private var sleepTimerEndTime = 0L
     private var lastSavedPosition: Long? = null
@@ -110,7 +111,11 @@ class MediaPlayerService : Service() {
                 }
                 seekPosition = null
             }
-            player.start()
+            val shouldStart = startOnPrepared
+            startOnPrepared = true
+            if (shouldStart) {
+                player.start()
+            }
             updateMetadata()
             updatePlayingState()
             preparedListener?.onPrepared(player)

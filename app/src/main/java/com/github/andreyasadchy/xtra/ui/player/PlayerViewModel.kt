@@ -1,5 +1,6 @@
 package com.github.andreyasadchy.xtra.ui.player
 
+import android.content.Context
 import android.net.Uri
 import android.net.http.HttpEngine
 import android.os.Build
@@ -17,6 +18,10 @@ import com.github.andreyasadchy.xtra.model.VideoStoryboard
 import com.github.andreyasadchy.xtra.model.ui.Bookmark
 import com.github.andreyasadchy.xtra.model.ui.Game
 import com.github.andreyasadchy.xtra.model.ui.LocalFollowChannel
+import androidx.paging.PagingSource
+import com.github.andreyasadchy.xtra.repository.datasource.FollowedStreamsDataSource
+import com.github.andreyasadchy.xtra.util.prefs
+import com.github.andreyasadchy.xtra.util.tokenPrefs
 import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.model.ui.TranslateAllMessagesUser
 import com.github.andreyasadchy.xtra.model.ui.User
@@ -36,6 +41,7 @@ import com.github.andreyasadchy.xtra.repository.PlayerRepository
 import com.github.andreyasadchy.xtra.repository.liveNotificationStartedAt
 import com.github.andreyasadchy.xtra.repository.ShownNotificationsRepository
 import com.github.andreyasadchy.xtra.repository.TranslateAllMessagesUsersRepository
+import com.github.andreyasadchy.xtra.repository.TwitchVodResumeSync
 import com.github.andreyasadchy.xtra.ui.login.ClipCredentials
 import com.github.andreyasadchy.xtra.ui.player.PlaybackService.Companion.MEDIA_PLAYLIST_REGEX
 import com.github.andreyasadchy.xtra.ui.player.PlaybackService.Companion.MULTIVARIANT_PLAYLIST_REGEX
@@ -98,7 +104,11 @@ class PlayerViewModel @Inject constructor(
     val streamResult = MutableStateFlow<String?>(null)
     private var streamResultJob: Job? = null
     val stream = MutableStateFlow<Stream?>(null)
+    val streamOffline = MutableStateFlow(false)
     private var streamJob: Job? = null
+    private var streamRefreshJob: Job? = null
+    private var lastStreamInfoFetchElapsedMs = 0L
+    private var streamInfoRequestId = 0L
     var useCustomProxy = false
     var playingAds = false
     var usingProxy = false
@@ -501,8 +511,40 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    fun markStreamOffline() {
+        streamInfoRequestId++
+        streamOffline.value = true
+    }
+
+    fun markStreamLive() {
+        streamOffline.value = false
+    }
+
+    fun refreshStreamInfoIfStale(
+        channelId: String?,
+        channelLogin: String?,
+        networkLibrary: String?,
+        helixHeaders: Map<String, String>,
+        gqlHeaders: Map<String, String>,
+        enableIntegrity: Boolean,
+        nowElapsedMs: Long = android.os.SystemClock.elapsedRealtime(),
+    ) {
+        if (!PlayerUptimePolicy.shouldRefreshOnReturn(lastStreamInfoFetchElapsedMs, nowElapsedMs)) return
+        if (streamRefreshJob?.isActive == true) return
+        streamRefreshJob = viewModelScope.launch {
+            try {
+                updateStreamInfo(channelId, channelLogin, networkLibrary, helixHeaders, gqlHeaders, enableIntegrity)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Transient return-from-background check: keep existing state on network errors.
+            }
+        }
+    }
+
     private suspend fun updateStreamInfo(channelId: String?, channelLogin: String?, networkLibrary: String?, helixHeaders: Map<String, String>, gqlHeaders: Map<String, String>, enableIntegrity: Boolean) {
-        stream.value = try {
+        val requestId = ++streamInfoRequestId
+        val loaded = try {
             val response = graphQLRepository.loadQueryUsersStream(
                 networkLibrary = networkLibrary,
                 headers = gqlHeaders,
@@ -566,6 +608,10 @@ class PlayerViewModel @Inject constructor(
                 }
             }
         }
+        if (!PlayerUptimePolicy.isLatestRequest(requestId, streamInfoRequestId)) return
+        lastStreamInfoFetchElapsedMs = android.os.SystemClock.elapsedRealtime()
+        stream.value = loaded
+        streamOffline.value = PlayerUptimePolicy.isStreamOffline(loaded)
     }
 
     fun loadVideo(networkLibrary: String?, gqlHeaders: Map<String, String>, videoId: String?, playerType: String?, supportedCodecs: String?, enableIntegrity: Boolean) {
@@ -1013,9 +1059,89 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    sealed interface VodResumeReadState {
+        data object Idle : VodResumeReadState
+        data object Loading : VodResumeReadState
+        data class Succeeded(val videoId: String, val accountId: String, val remoteSeconds: Long?) : VodResumeReadState
+        data class Failed(val videoId: String) : VodResumeReadState
+    }
+
+    private val _vodResumeReadState = MutableStateFlow<VodResumeReadState>(VodResumeReadState.Idle)
+    val vodResumeReadState: StateFlow<VodResumeReadState> = _vodResumeReadState
+
+    fun startTwitchVodResumeRead(sync: TwitchVodResumeSync, videoId: String) {
+        if (_vodResumeReadState.value !is VodResumeReadState.Idle) return
+        val account = sync.snapshotAccount()
+        if (account == null) {
+            _vodResumeReadState.value = VodResumeReadState.Failed(videoId)
+            return
+        }
+        _vodResumeReadState.value = VodResumeReadState.Loading
+        viewModelScope.launch {
+            val result = sync.readPosition(videoId, account)
+            _vodResumeReadState.value = result.fold(
+                onSuccess = { VodResumeReadState.Succeeded(videoId, account.id, it.seconds) },
+                onFailure = { VodResumeReadState.Failed(videoId) },
+            )
+        }
+    }
+
     fun deleteTranslateAllMessagesUser(channelId: String) {
         viewModelScope.launch {
             translateAllMessagesUsersRepository.deleteUser(TranslateAllMessagesUser(channelId))
+        }
+    }
+
+    suspend fun loadLiveFollowedChannels(context: Context): Result<List<Stream>> {
+        val prefs = context.prefs()
+        val apiPref = (prefs.getString(C.API_PREFS_FOLLOWED_STREAMS, null) ?: C.DEFAULT_API_PREFS_FOLLOWED_STREAMS)
+            .split(',')
+            .mapNotNull { entry ->
+                val split = entry.split(':')
+                val key = split.getOrNull(0)
+                val enabled = split.getOrNull(1) != "0"
+                if (enabled && !key.isNullOrBlank()) key else null
+            }
+        val dataSource = FollowedStreamsDataSource(
+            userId = context.tokenPrefs().getString(C.USER_ID, null),
+            localFollowsChannel = localFollowsChannel,
+            gqlHeaders = TwitchApiHelper.getGQLHeaders(context, true),
+            graphQLRepository = graphQLRepository,
+            helixHeaders = TwitchApiHelper.getHelixHeaders(context),
+            helixRepository = helixRepository,
+            enableIntegrity = prefs.getBoolean(C.ENABLE_INTEGRITY, false),
+            apiPref = apiPref,
+            networkLibrary = prefs.getString(C.NETWORK_LIBRARY, "OkHttp"),
+            failOnAllApiErrors = true,
+        )
+        return try {
+            val allStreams = mutableListOf<Stream>()
+            var nextKey: Int? = null
+            var pagesLoaded = 0
+            do {
+                val params: PagingSource.LoadParams<Int> = if (nextKey == null) {
+                    PagingSource.LoadParams.Refresh(key = null, loadSize = 100, placeholdersEnabled = false)
+                } else {
+                    PagingSource.LoadParams.Append(key = nextKey, loadSize = 100, placeholdersEnabled = false)
+                }
+                when (val result = dataSource.load(params)) {
+                    is PagingSource.LoadResult.Page -> {
+                        allStreams.addAll(result.data)
+                        nextKey = result.nextKey
+                    }
+                    is PagingSource.LoadResult.Error -> {
+                        if (allStreams.isEmpty()) return Result.failure(result.throwable)
+                        break
+                    }
+                    is PagingSource.LoadResult.Invalid -> break
+                }
+                pagesLoaded++
+            } while (nextKey != null && pagesLoaded < 5)
+            Result.success(allStreams)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 }

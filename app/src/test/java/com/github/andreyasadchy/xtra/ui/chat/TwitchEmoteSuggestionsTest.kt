@@ -72,4 +72,49 @@ class TwitchEmoteSuggestionsTest {
         replaceTwitchSuggestions(target, emptyList())
         assertEquals(listOf(thirdParty, "chatter"), target)
     }
+
+    @Test fun `channel Twitch emotes are marked channel-owned without becoming third-party`() {
+        val suggestions = twitchEmoteSuggestions(listOf(
+            TwitchEmote("1", "GlobalEmote", ownerId = "other"),
+            TwitchEmote("2", "SubEmote", ownerId = "channel"),
+        ), "channel")
+        assertTrue(suggestions[0].isChannelEmote)
+        assertFalse(suggestions[0].thirdParty)
+        assertFalse(suggestions[1].isChannelEmote)
+        assertFalse(suggestions[1].thirdParty)
+    }
+
+    @Test fun `channel tab aggregates channel Twitch and third-party emotes without globals or duplicates`() {
+        val userEmotes = twitchEmoteSuggestions(listOf(
+            TwitchEmote("1", "SubOne", ownerId = "chan"),
+            TwitchEmote("2", "GlobalTwitch", ownerId = "0"),
+            TwitchEmote("3", "SharedName", ownerId = "chan"),
+        ), "chan")
+        val thirdPartyEmotes = listOf(
+            Emote(name = "PersonalStv", source = Emote.PERSONAL_STV),
+            Emote(name = "SharedName", source = Emote.CHANNEL_STV),
+            Emote(name = "ChanStv", source = Emote.CHANNEL_STV),
+            Emote(name = "ChanBttv", source = Emote.CHANNEL_BTTV),
+            Emote(name = "ChanFfz", source = Emote.CHANNEL_FFZ),
+            Emote(name = "GlobalStv", source = Emote.GLOBAL_STV),
+            Emote(name = "GlobalBttv", source = Emote.GLOBAL_BTTV),
+            Emote(name = "GlobalFfz", source = Emote.GLOBAL_FFZ),
+        )
+        val tab = channelEmotesForTab(userEmotes, thirdPartyEmotes)
+        assertEquals(listOf("SubOne", "SharedName", "ChanStv", "ChanBttv", "ChanFfz"), tab.map { it.name })
+        assertFalse(tab.find { it.name == "SharedName" }!!.thirdParty)
+    }
+
+    @Test fun `channel third-party emote upgrades earlier global emote with same name`() {
+        val globalWave = Emote(name = "Wave", url1x = "global", source = Emote.GLOBAL_STV)
+        val channelWave = Emote(name = "Wave", url1x = "channel", source = Emote.CHANNEL_STV)
+        val target = mutableListOf<Any?>(globalWave)
+        mergeThirdPartySuggestions(target, listOf(channelWave))
+        val stored = target.single() as Emote
+        assertEquals("channel", stored.url1x)
+        assertTrue(stored.isChannelEmote)
+        // A later global reload must not downgrade the channel emote.
+        mergeThirdPartySuggestions(target, listOf(globalWave))
+        assertEquals("channel", (target.single() as Emote).url1x)
+    }
 }

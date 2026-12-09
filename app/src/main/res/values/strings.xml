@@ -74,6 +74,7 @@
     <string name="storage_permission_message">Storage permission is required to download videos.</string>
     <string name="permission_denied">Required permissions were denied.</string>
     <string name="nothing_here">Nothing here</string>
+    <string name="following_signed_out_empty" tools:ignore="MissingTranslation">Nothing here yet.\nLog in to see your Twitch follows, or follow channels locally.</string>
     <string name="watch_live">Watch live</string>
     <string name="open_player">Open player</string>
     <string name="error_stream">Error when loading stream</string>
@@ -489,8 +490,6 @@
     <string name="stream_offline">%s is now offline</string>
     <string name="keep_screen_on_when_paused">Keep screen on when video is paused</string>
     <string name="stream_proxy">Stream proxy</string>
-    <string name="player_data_saver" translatable="false">Data saver</string>
-    <string name="data_saver_mode" translatable="false">Data saver mode enabled</string>
     <string name="stream_proxy_url">Custom proxy URL</string>
     <string name="stream_proxy_url_desc">\"$channel\" will be replaced with channel login</string>
     <string name="proxy_error">Proxy error</string>
@@ -522,6 +521,8 @@
     <string name="proxy_playback_access_token">Proxy playback access token</string>
     <string name="proxy_multivariant_playlist">Proxy multivariant playlist</string>
     <string name="proxy_media_playlist">Proxy media playlist if ads are detected</string>
+    <string name="proxy_media_playlist_desc_unconfigured" tools:ignore="MissingTranslation">Only applies after you enter a host and port in HTTP proxy below</string>
+    <string name="proxy_media_playlist_desc_configured" tools:ignore="MissingTranslation">Routes media playlists through your HTTP proxy when ads are detected</string>
     <string name="proxy_host">Host</string>
     <string name="proxy_port">Port</string>
     <string name="proxy_user">Username</string>
@@ -1048,4 +1049,32 @@
     <string name="prediction_failed" tools:ignore="MissingTranslation">Couldn\'t predict. Try again.</string>
     <string name="prediction_unconfirmed" tools:ignore="MissingTranslation">Twitch didn\'t confirm your prediction. Try again with the same amount; it can\'t be spent twice.</string>
     <string name="prediction_unconfirmed_other" tools:ignore="MissingTranslation">Your last prediction on this event wasn\'t confirmed. Open that outcome to try it again first.</string>
+    <string name="settings_auto_switch_network_quality" tools:ignore="MissingTranslation">Auto-switch on network change</string>
+    <string name="settings_auto_switch_network_quality_summary" tools:ignore="MissingTranslation">Switch between Wi-Fi, metered Wi-Fi, and mobile data quality defaults during live streams and VoDs unless you pick a quality manually.</string>
+    <string name="network_quality_switched" tools:ignore="MissingTranslation">Quality switched to %1$s (%2$s)</string>
+    <string name="network_profile_wifi" tools:ignore="MissingTranslation">Wi-Fi</string>
+    <string name="network_profile_metered_wifi" tools:ignore="MissingTranslation">Metered Wi-Fi</string>
+    <string name="network_profile_mobile_data" tools:ignore="MissingTranslation">Mobile data</string>
+    <string name="channel_emotes" tools:ignore="MissingTranslation">Channel</string>
+    <string name="tv_switch_channel" tools:ignore="MissingTranslation">Switch channel</string>
+    <string name="tv_live_channels_title" tools:ignore="MissingTranslation">Followed live channels</string>
+    <string name="tv_live_channels_empty" tools:ignore="MissingTranslation">No followed channels are currently live.</string>
+    <string name="tv_live_channels_error" tools:ignore="MissingTranslation">Couldn\'t load live channels.</string>
+    <string name="tv_live_channels_retry" tools:ignore="MissingTranslation">Retry</string>
+    <string name="tv_live_channels_watching" tools:ignore="MissingTranslation">Watching</string>
+    <string name="settings_twitch_vod_resume" tools:ignore="MissingTranslation">Sync VoD position with Twitch</string>
+    <string name="settings_twitch_vod_resume_summary" tools:ignore="MissingTranslation">Offer to resume online VoDs from your Twitch watch progress using Twitch\'s private API. Off by default.</string>
+    <string name="settings_twitch_vod_resume_write" tools:ignore="MissingTranslation">Also update Twitch when I watch</string>
+    <string name="settings_twitch_vod_resume_write_summary" tools:ignore="MissingTranslation">Send your VoD timestamp to Twitch when you pause, switch, or close the player. Background notification pauses, sleep timer stops, swipe-away exits, and mid-write process kills are saved locally only and are not retried.</string>
+    <string name="settings_twitch_vod_resume_signed_out" tools:ignore="MissingTranslation">Sign in with a Twitch account to sync VoD positions.</string>
+    <string name="settings_twitch_vod_resume_consent_title" tools:ignore="MissingTranslation">Sync VoD position with Twitch?</string>
+    <string name="settings_twitch_vod_resume_consent_message" tools:ignore="MissingTranslation">When enabled, ThystTV sends your Twitch account ID, the VoD ID, and (if you also enable updates) your playback timestamp directly to Twitch using private, undocumented GraphQL endpoints.\n\nNo historical watch data is uploaded. Turning this on only reads positions until you also enable \"Also update Twitch when I watch\". Pauses from background notifications, sleep timers, swipe-away exits, or sudden process kills are not sent or retried.</string>
+    <string name="settings_twitch_vod_resume_enable" tools:ignore="MissingTranslation">Enable</string>
+    <string name="settings_twitch_vod_resume_status_unsupported" tools:ignore="MissingTranslation">Paused for this session: Twitch changed this operation.</string>
+    <string name="settings_twitch_vod_resume_status_auth" tools:ignore="MissingTranslation">Paused for this session: Twitch rejected this sign-in or client.</string>
+    <string name="settings_twitch_vod_resume_status_cooldown" tools:ignore="MissingTranslation">Temporarily paused after a Twitch rate limit or server error.</string>
+    <string name="vod_resume_prompt_title" tools:ignore="MissingTranslation">Resume from Twitch?</string>
+    <string name="vod_resume_prompt_message" tools:ignore="MissingTranslation">Twitch has this VoD at %1$s</string>
+    <string name="vod_resume_prompt_action" tools:ignore="MissingTranslation">Resume</string>
+    <string name="vod_resume_prompt_dismiss" tools:ignore="MissingTranslation">Dismiss</string>
 </resources>

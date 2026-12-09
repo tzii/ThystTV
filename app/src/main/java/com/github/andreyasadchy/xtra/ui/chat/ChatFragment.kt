@@ -390,26 +390,37 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                         composerAvailable = true
                         updateComposerVisibility()
                         viewPager.adapter = object : FragmentStateAdapter(this@ChatFragment) {
-                            override fun getItemCount(): Int = 3
+                            override fun getItemCount(): Int = 4
 
                             override fun createFragment(position: Int): Fragment {
                                 return EmotesFragment.newInstance(position)
                             }
                         }
-                        viewPager.offscreenPageLimit = 2
+                        viewPager.offscreenPageLimit = 3
                         viewPager.reduceDragSensitivity()
                         TabLayoutMediator(tabLayout, viewPager) { tab, position ->
                             tab.text = when (position) {
-                                0 -> getString(R.string.recent_emotes)
-                                1 -> "Twitch"
+                                EmotesFragment.TAB_RECENT -> getString(R.string.recent_emotes)
+                                EmotesFragment.TAB_CHANNEL -> getString(R.string.channel_emotes)
+                                EmotesFragment.TAB_TWITCH -> "Twitch"
                                 else -> "7TV/BTTV/FFZ"
                             }
                         }.attach()
                         emotes.setOnClickListener {
                             //TODO add animation
                             if (emoteMenu.isGone) {
-                                if (!hasRecentEmotes && viewPager.currentItem == 0) {
-                                    viewPager.setCurrentItem(1, false)
+                                if (!hasRecentEmotes && viewPager.currentItem == EmotesFragment.TAB_RECENT) {
+                                    val hasChannelEmotes = synchronized(viewModel.userEmotes) {
+                                        viewModel.userEmotes.any { it.isChannelEmote }
+                                    } || synchronized(viewModel.thirdPartyEmotes) {
+                                        viewModel.thirdPartyEmotes.any { it.isChannelEmote }
+                                    }
+                                    val initialTab = if (hasChannelEmotes) {
+                                        EmotesFragment.TAB_CHANNEL
+                                    } else {
+                                        EmotesFragment.TAB_TWITCH
+                                    }
+                                    viewPager.setCurrentItem(initialTab, false)
                                 }
                                 toggleEmoteMenu(true)
                             } else {

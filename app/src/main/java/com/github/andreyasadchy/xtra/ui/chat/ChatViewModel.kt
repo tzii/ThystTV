@@ -46,6 +46,8 @@ import com.github.andreyasadchy.xtra.util.chat.PubSubUtils
 import com.github.andreyasadchy.xtra.util.chat.RecentMessageUtils
 import com.github.andreyasadchy.xtra.util.chat.StvEventApiUtils
 import com.github.andreyasadchy.xtra.util.chat.StvEventApiWebSocket
+import com.github.andreyasadchy.xtra.util.chat.jsonSerializedStringCharLength
+import com.github.andreyasadchy.xtra.util.chat.readBase64EmoteSlice
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -264,9 +266,7 @@ class ChatViewModel @Inject constructor(
                 viewModelScope.launch {
                     thirdPartyEmotesUpdated.emit(Unit)
                 }
-                synchronized(autoCompleteList) {
-                    autoCompleteList.addAll(saved.filter { it !in autoCompleteList })
-                }
+                mergeThirdPartySuggestions(autoCompleteList, saved)
                 synchronized(allEmotes) {
                     allEmotes.addAll(saved.filter { it.name !in allEmotes }.mapNotNull { it.name })
                 }
@@ -285,9 +285,7 @@ class ChatViewModel @Inject constructor(
                                 reloadMessages.value = true
                             }
                             thirdPartyEmotesUpdated.emit(Unit)
-                            synchronized(autoCompleteList) {
-                                autoCompleteList.addAll(emotes.filter { it !in autoCompleteList })
-                            }
+                            mergeThirdPartySuggestions(autoCompleteList, emotes)
                             synchronized(allEmotes) {
                                 allEmotes.addAll(emotes.filter { it.name !in allEmotes }.mapNotNull { it.name })
                             }
@@ -314,9 +312,7 @@ class ChatViewModel @Inject constructor(
                                 reloadMessages.value = true
                             }
                             thirdPartyEmotesUpdated.emit(Unit)
-                            synchronized(autoCompleteList) {
-                                autoCompleteList.addAll(emotes.filter { it !in autoCompleteList })
-                            }
+                            mergeThirdPartySuggestions(autoCompleteList, emotes)
                             synchronized(allEmotes) {
                                 allEmotes.addAll(emotes.filter { it.name !in allEmotes }.mapNotNull { it.name })
                             }
@@ -341,9 +337,7 @@ class ChatViewModel @Inject constructor(
                 viewModelScope.launch {
                     thirdPartyEmotesUpdated.emit(Unit)
                 }
-                synchronized(autoCompleteList) {
-                    autoCompleteList.addAll(saved.filter { it !in autoCompleteList })
-                }
+                mergeThirdPartySuggestions(autoCompleteList, saved)
                 synchronized(allEmotes) {
                     allEmotes.addAll(saved.filter { it.name !in allEmotes }.mapNotNull { it.name })
                 }
@@ -362,9 +356,7 @@ class ChatViewModel @Inject constructor(
                                 reloadMessages.value = true
                             }
                             thirdPartyEmotesUpdated.emit(Unit)
-                            synchronized(autoCompleteList) {
-                                autoCompleteList.addAll(emotes.filter { it !in autoCompleteList })
-                            }
+                            mergeThirdPartySuggestions(autoCompleteList, emotes)
                             synchronized(allEmotes) {
                                 allEmotes.addAll(emotes.filter { it.name !in allEmotes }.mapNotNull { it.name })
                             }
@@ -388,9 +380,7 @@ class ChatViewModel @Inject constructor(
                                 reloadMessages.value = true
                             }
                             thirdPartyEmotesUpdated.emit(Unit)
-                            synchronized(autoCompleteList) {
-                                autoCompleteList.addAll(emotes.filter { it !in autoCompleteList })
-                            }
+                            mergeThirdPartySuggestions(autoCompleteList, emotes)
                             synchronized(allEmotes) {
                                 allEmotes.addAll(emotes.filter { it.name !in allEmotes }.mapNotNull { it.name })
                             }
@@ -415,9 +405,7 @@ class ChatViewModel @Inject constructor(
                 viewModelScope.launch {
                     thirdPartyEmotesUpdated.emit(Unit)
                 }
-                synchronized(autoCompleteList) {
-                    autoCompleteList.addAll(saved.filter { it !in autoCompleteList })
-                }
+                mergeThirdPartySuggestions(autoCompleteList, saved)
                 synchronized(allEmotes) {
                     allEmotes.addAll(saved.filter { it.name !in allEmotes }.mapNotNull { it.name })
                 }
@@ -436,9 +424,7 @@ class ChatViewModel @Inject constructor(
                                 reloadMessages.value = true
                             }
                             thirdPartyEmotesUpdated.emit(Unit)
-                            synchronized(autoCompleteList) {
-                                autoCompleteList.addAll(emotes.filter { it !in autoCompleteList })
-                            }
+                            mergeThirdPartySuggestions(autoCompleteList, emotes)
                             synchronized(allEmotes) {
                                 allEmotes.addAll(emotes.filter { it.name !in allEmotes }.mapNotNull { it.name })
                             }
@@ -462,9 +448,7 @@ class ChatViewModel @Inject constructor(
                                 reloadMessages.value = true
                             }
                             thirdPartyEmotesUpdated.emit(Unit)
-                            synchronized(autoCompleteList) {
-                                autoCompleteList.addAll(emotes.filter { it !in autoCompleteList })
-                            }
+                            mergeThirdPartySuggestions(autoCompleteList, emotes)
                             synchronized(allEmotes) {
                                 allEmotes.addAll(emotes.filter { it.name !in allEmotes }.mapNotNull { it.name })
                             }
@@ -571,16 +555,17 @@ class ChatViewModel @Inject constructor(
     }
 
     fun getEmoteBytes(chatUrl: String, localData: Pair<Long, Int>): ByteArray? {
-        return if (chatUrl.toUri().scheme == ContentResolver.SCHEME_CONTENT) {
-            applicationContext.contentResolver.openInputStream(chatUrl.toUri())?.bufferedReader()
-        } else {
-            FileInputStream(File(chatUrl)).bufferedReader()
-        }?.use { fileReader ->
-            val buffer = CharArray(localData.second)
-            fileReader.skip(localData.first)
-            fileReader.read(buffer, 0, localData.second)
-            Base64.decode(buffer.concatToString(), Base64.NO_WRAP or Base64.NO_PADDING)
-        }
+        return runCatching {
+            if (chatUrl.toUri().scheme == ContentResolver.SCHEME_CONTENT) {
+                applicationContext.contentResolver.openInputStream(chatUrl.toUri())?.bufferedReader()
+            } else {
+                FileInputStream(File(chatUrl)).bufferedReader()
+            }?.use { fileReader ->
+                readBase64EmoteSlice(fileReader, localData.first, localData.second) { encoded ->
+                    Base64.decode(encoded, Base64.NO_WRAP or Base64.NO_PADDING)
+                }
+            }
+        }.getOrNull()
     }
 
     fun reloadEmotes(channelId: String?, channelLogin: String?) {
@@ -2363,7 +2348,7 @@ class ChatViewModel @Inject constructor(
                                                     "liveComments" -> {
                                                         reader.beginArray().also { position += 1 }
                                                         while (reader.hasNext()) {
-                                                            val message = reader.nextString().also { position += it.length + 2 + it.count { c -> c == '"' || c == '\\' } }
+                                                            val message = reader.nextString().also { position += jsonSerializedStringCharLength(it) }
                                                             when {
                                                                 message.contains("PRIVMSG") -> {
                                                                     val chatMessage = ChatUtils.parseChatMessage(message, false)

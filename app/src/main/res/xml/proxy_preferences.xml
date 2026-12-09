@@ -44,6 +44,7 @@
         <SwitchPreferenceCompat
             android:defaultValue="true"
             android:key="proxy_media_playlist"
+            android:summary="@string/proxy_media_playlist_desc_unconfigured"
             android:title="@string/proxy_media_playlist"
             app:iconSpaceReserved="false"
             app:singleLineTitle="false" />

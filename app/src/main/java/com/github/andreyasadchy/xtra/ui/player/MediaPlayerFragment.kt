@@ -129,6 +129,7 @@ class MediaPlayerFragment : PlayerFragment() {
                         if (duration > 0L) {
                             (activity as? MainActivity)?.setSleepTimer(duration)
                         } else {
+                            suppressRemoteResumeOnClose = true
                             minimize()
                             (activity as? MainActivity)?.closePlayer(this@MediaPlayerFragment)
                         }
@@ -241,6 +242,7 @@ class MediaPlayerFragment : PlayerFragment() {
                     if (responseCode != null && isNetworkAvailable) {
                         when {
                             responseCode == 404 -> {
+                                onStreamEnded()
                                 Toast.makeText(requireContext(), R.string.stream_ended, Toast.LENGTH_LONG).show()
                             }
                             viewModel.useCustomProxy && responseCode >= 400 -> {
@@ -564,6 +566,7 @@ class MediaPlayerFragment : PlayerFragment() {
         player?.let { player ->
             if (player.isPlaying) {
                 player.pause()
+                onUserPausedVoD()
             } else {
                 player.start()
             }
@@ -658,6 +661,7 @@ class MediaPlayerFragment : PlayerFragment() {
                         player.setDisplay(null)
                         binding.playerSurface.visibility = View.GONE
                         quality.url?.let {
+                            val wasPlaying = player.isPlaying
                             val position = player.currentPosition.toLong()
                             player.reset()
                             if (playbackService?.offlineVideoId != null) {
@@ -666,6 +670,7 @@ class MediaPlayerFragment : PlayerFragment() {
                                 player.setDataSource(it)
                             }
                             playbackService?.seekPosition = position
+                            playbackService?.startOnPrepared = wasPlaying
                             player.prepareAsync()
                         }
                     }
@@ -676,6 +681,7 @@ class MediaPlayerFragment : PlayerFragment() {
                     }
                     else -> {
                         quality.url?.let {
+                            val wasPlaying = player.isPlaying
                             val position = player.currentPosition.toLong()
                             player.reset()
                             if (playbackService?.offlineVideoId != null) {
@@ -684,6 +690,7 @@ class MediaPlayerFragment : PlayerFragment() {
                                 player.setDataSource(it)
                             }
                             playbackService?.seekPosition = position
+                            playbackService?.startOnPrepared = wasPlaying
                             player.prepareAsync()
                         }
                         if (surfaceCreated) {
