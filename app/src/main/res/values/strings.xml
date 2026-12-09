@@ -1048,4 +1048,10 @@
     <string name="prediction_failed" tools:ignore="MissingTranslation">Couldn\'t predict. Try again.</string>
     <string name="prediction_unconfirmed" tools:ignore="MissingTranslation">Twitch didn\'t confirm your prediction. Try again with the same amount; it can\'t be spent twice.</string>
     <string name="prediction_unconfirmed_other" tools:ignore="MissingTranslation">Your last prediction on this event wasn\'t confirmed. Open that outcome to try it again first.</string>
+    <string name="tv_switch_channel" tools:ignore="MissingTranslation">Switch channel</string>
+    <string name="tv_live_channels_title" tools:ignore="MissingTranslation">Followed live channels</string>
+    <string name="tv_live_channels_empty" tools:ignore="MissingTranslation">No followed channels are currently live.</string>
+    <string name="tv_live_channels_error" tools:ignore="MissingTranslation">Couldn\'t load live channels.</string>
+    <string name="tv_live_channels_retry" tools:ignore="MissingTranslation">Retry</string>
+    <string name="tv_live_channels_watching" tools:ignore="MissingTranslation">Watching</string>
 </resources>

@@ -1032,6 +1032,18 @@ message following resumes.
 The composite source hint replaces the video-only hint tracker, retains system
 play/pause actions and disables seamless resize for non-video chat content.
 
+## Android TV navigation rail and live channel switcher
+
+On Android TV (`isTelevision()`), `MainActivity` swaps the bottom navigation bar for a left-edge
+`NavigationRailView` (`DPAD_UP`/`DPAD_DOWN` moves along destinations, `DPAD_RIGHT` enters browse
+content, `Back` returns focus to the rail). Phone and tablet layouts remain unchanged.
+
+While playback is maximized on TV, `KEYCODE_CHANNEL_UP`, `KEYCODE_CHANNEL_DOWN`, `KEYCODE_GUIDE`,
+or the TV-only **Switch channel** row in the More popup opens `PlayerPopupType.CHANNEL_SWITCHER`
+inside the player popup host. Selecting another live followed channel switches through
+`MainActivity.switchLiveChannel(source, stream)`, which checks `canReplacePlayer(source)` before
+calling `startStream(stream)` to preserve single-active-player ownership.
+
 ## Human QA Handoff
 
 Agents should not claim physical-device QA unless it was actually performed. Instead, list the required human QA from `docs/MANUAL_QA.md`.
