@@ -466,51 +466,50 @@ object ChatAdapterUtils {
             } else null
             for (value in split) {
                 if (chatMessage.bits != null) {
-                    val bitsCount = value.takeLastWhile { it.isDigit() }
-                    val bitsName = value.substringBeforeLast(bitsCount)
-                    if (bitsCount.isNotEmpty()) {
-                        val emote = synchronized(cheerEmotes) {
-                            cheerEmotes.findLast { it.name.equals(bitsName, true) && it.minBits <= bitsCount.toInt() }
-                        }
-                        if (emote != null) {
-                            builder.replace(builderIndex, builderIndex + bitsName.length, ".")
-                            builder.setSpan(ForegroundColorSpan(Color.TRANSPARENT), builderIndex, builderIndex + 1, SPAN_EXCLUSIVE_EXCLUSIVE)
-                            if (imageClick != null) {
-                                builder.setSpan(object : ClickableSpan() {
-                                    override fun onClick(widget: View) {
-                                        imageClick(emote.url4x ?: emote.url3x ?: emote.url2x ?: emote.url1x, value, emote.format, emote.isAnimated, null, null, null)
-                                    }
-
-                                    override fun updateDrawState(ds: TextPaint) {}
-                                }, builderIndex, builderIndex + 1, SPAN_EXCLUSIVE_EXCLUSIVE)
-                            }
-                            images.add(Image(
-                                localData = emote.localData?.let { getLocalEmoteData(emote.name + emote.minBits, it, savedLocalCheerEmotes, chatUrl, getEmoteBytes) },
-                                url1x = emote.url1x,
-                                url2x = emote.url2x,
-                                url3x = emote.url3x,
-                                url4x = emote.url4x,
-                                format = emote.format,
-                                isAnimated = emote.isAnimated,
-                                isEmote = true,
-                                start = builderIndex,
-                                end = builderIndex + 1
-                            ))
-                            builderIndex += 1
-                            if (!emote.color.isNullOrBlank()) {
-                                builder.setSpan(ForegroundColorSpan(getSavedColor(emote.color, savedColors, useReadableColors, isLightTheme)), builderIndex, builderIndex + bitsCount.length, SPAN_EXCLUSIVE_EXCLUSIVE)
-                            }
-                            if (!twitchEmotes.isNullOrEmpty()) {
-                                val removed = bitsName.length - 1
-                                twitchEmotes.forEach {
-                                    it.begin -= removed
-                                    it.end -= removed
+                    val matchedCheer = synchronized(cheerEmotes) {
+                        matchCheerEmote(value, cheerEmotes)
+                    }
+                    if (matchedCheer != null) {
+                        val (parsedCheer, emote) = matchedCheer
+                        val bitsName = parsedCheer.prefix
+                        val bitsCount = parsedCheer.bitsText
+                        builder.replace(builderIndex, builderIndex + bitsName.length, ".")
+                        builder.setSpan(ForegroundColorSpan(Color.TRANSPARENT), builderIndex, builderIndex + 1, SPAN_EXCLUSIVE_EXCLUSIVE)
+                        if (imageClick != null) {
+                            builder.setSpan(object : ClickableSpan() {
+                                override fun onClick(widget: View) {
+                                    imageClick(emote.url4x ?: emote.url3x ?: emote.url2x ?: emote.url1x, value, emote.format, emote.isAnimated, null, null, null)
                                 }
-                            }
-                            previousImage = null
-                            builderIndex += bitsCount.length + 1
-                            continue
+
+                                override fun updateDrawState(ds: TextPaint) {}
+                            }, builderIndex, builderIndex + 1, SPAN_EXCLUSIVE_EXCLUSIVE)
                         }
+                        images.add(Image(
+                            localData = emote.localData?.let { getLocalEmoteData(cheerEmoteCacheKey(emote), it, savedLocalCheerEmotes, chatUrl, getEmoteBytes) },
+                            url1x = emote.url1x,
+                            url2x = emote.url2x,
+                            url3x = emote.url3x,
+                            url4x = emote.url4x,
+                            format = emote.format,
+                            isAnimated = emote.isAnimated,
+                            isEmote = true,
+                            start = builderIndex,
+                            end = builderIndex + 1
+                        ))
+                        builderIndex += 1
+                        if (!emote.color.isNullOrBlank()) {
+                            builder.setSpan(ForegroundColorSpan(getSavedColor(emote.color, savedColors, useReadableColors, isLightTheme)), builderIndex, builderIndex + bitsCount.length, SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
+                        if (!twitchEmotes.isNullOrEmpty()) {
+                            val removed = bitsName.length - 1
+                            twitchEmotes.forEach {
+                                it.begin -= removed
+                                it.end -= removed
+                            }
+                        }
+                        previousImage = null
+                        builderIndex += bitsCount.length + 1
+                        continue
                     }
                 }
                 val emote = personalEmotes?.find {
