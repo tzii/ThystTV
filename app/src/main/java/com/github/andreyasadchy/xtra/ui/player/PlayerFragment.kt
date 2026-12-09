@@ -3235,7 +3235,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
     private fun updateUptime(uptimeMs: Long?) {
         if (uptimeMs != null) lastLiveStartMs = uptimeMs
-        with(binding.playerControls) {
+        val controls = _binding?.playerControls ?: return
+        with(controls) {
             uptimeTimer.stop()
             if (uptimeMs != null && requireContext().prefs().getBoolean(C.PLAYER_SHOW_UPTIME, true)) {
                 uptimeLayout.visibility = View.VISIBLE
