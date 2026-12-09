@@ -74,6 +74,7 @@
     <string name="storage_permission_message">Storage permission is required to download videos.</string>
     <string name="permission_denied">Required permissions were denied.</string>
     <string name="nothing_here">Nothing here</string>
+    <string name="following_signed_out_empty" tools:ignore="MissingTranslation">Nothing here yet.\nLog in to see your Twitch follows, or follow channels locally.</string>
     <string name="watch_live">Watch live</string>
     <string name="open_player">Open player</string>
     <string name="error_stream">Error when loading stream</string>
@@ -522,6 +523,8 @@
     <string name="proxy_playback_access_token">Proxy playback access token</string>
     <string name="proxy_multivariant_playlist">Proxy multivariant playlist</string>
     <string name="proxy_media_playlist">Proxy media playlist if ads are detected</string>
+    <string name="proxy_media_playlist_desc_unconfigured" tools:ignore="MissingTranslation">Only applies after you enter a host and port in HTTP proxy below</string>
+    <string name="proxy_media_playlist_desc_configured" tools:ignore="MissingTranslation">Routes media playlists through your HTTP proxy when ads are detected</string>
     <string name="proxy_host">Host</string>
     <string name="proxy_port">Port</string>
     <string name="proxy_user">Username</string>
