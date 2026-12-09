@@ -27,11 +27,8 @@ internal fun <T> filterAutoCompleteSuggestions(items: List<T?>, constraint: Char
     val raw = constraint.toString()
     val emoteMode = raw.startsWith(':')
     val chatterMode = raw.startsWith('@')
-    val query = if (emoteMode || chatterMode) {
-        raw.substring(1).lowercase(Locale.ROOT)
-    } else {
-        raw.lowercase(Locale.ROOT)
-    }
+    if (!emoteMode && !chatterMode) return mutableListOf()
+    val query = raw.substring(1).lowercase(Locale.ROOT)
 
     data class RankedItem<T>(
         val item: T?,
@@ -46,25 +43,16 @@ internal fun <T> filterAutoCompleteSuggestions(items: List<T?>, constraint: Char
         val item = items[index] ?: continue
         val candidateName: String
         val channelPriority: Int
-        when {
-            emoteMode -> {
-                if (item !is Emote) continue
-                val name = item.name?.takeIf { it.isNotBlank() } ?: continue
-                candidateName = name
-                channelPriority = if (item.isChannelEmote) 0 else 1
-            }
-            chatterMode -> {
-                if (item !is Chatter) continue
-                val name = item.name?.takeIf { it.isNotBlank() } ?: continue
-                candidateName = name
-                channelPriority = 1
-            }
-            else -> {
-                val text = item.toString()
-                if (text.isBlank()) continue
-                candidateName = text
-                channelPriority = if (item is Emote && item.isChannelEmote) 0 else 1
-            }
+        if (emoteMode) {
+            if (item !is Emote) continue
+            val name = item.name?.takeIf { it.isNotBlank() } ?: continue
+            candidateName = name
+            channelPriority = if (item.isChannelEmote) 0 else 1
+        } else {
+            if (item !is Chatter) continue
+            val name = item.name?.takeIf { it.isNotBlank() } ?: continue
+            candidateName = name
+            channelPriority = 1
         }
 
         val tier = matchTier(candidateName.lowercase(Locale.ROOT), query)

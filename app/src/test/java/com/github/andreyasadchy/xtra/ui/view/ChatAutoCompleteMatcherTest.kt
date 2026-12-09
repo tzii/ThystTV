@@ -62,6 +62,18 @@ class ChatAutoCompleteMatcherTest {
         assertEquals(listOf("ChanWave", "Kappa"), result)
     }
 
+    @Test fun `ordinary unprefixed chat text never triggers emote or chatter suggestions`() {
+        val items: List<Any?> = listOf(
+            Emote("Kappa", source = null),
+            Emote("KEKW", source = Emote.CHANNEL_STV),
+            Chatter("katie"),
+        )
+        assertEquals(emptyList<Any?>(), filterAutoCompleteSuggestions(items, "k"))
+        assertEquals(emptyList<Any?>(), filterAutoCompleteSuggestions(items, "kappa"))
+        assertEquals(emptyList<Any?>(), filterAutoCompleteSuggestions(items, "katie"))
+        assertEquals(emptyList<Any?>(), filterAutoCompleteSuggestions(items, "hello"))
+    }
+
     @Test fun `blank constraint returns empty list`() {
         val items: List<Any?> = listOf(Emote("Kappa"), Chatter("alice"))
         assertEquals(emptyList<Any?>(), filterAutoCompleteSuggestions(items, ""))

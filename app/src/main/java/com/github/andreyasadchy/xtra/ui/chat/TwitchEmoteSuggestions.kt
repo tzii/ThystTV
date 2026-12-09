@@ -36,6 +36,41 @@ internal fun channelEmotesForTab(userEmotes: List<Emote>, thirdPartyEmotes: List
     return result
 }
 
+/**
+ * Merges third-party emotes into [target] under the shared producer lock, upgrading an existing
+ * same-named emote when the incoming one has higher deterministic source precedence (e.g.,
+ * personal/channel emotes arriving after global emotes).
+ */
+internal fun mergeThirdPartySuggestions(target: MutableList<Any?>, emotes: List<Emote>) {
+    synchronized(target) {
+        for (emote in emotes) {
+            val name = emote.name
+            if (name.isNullOrBlank()) continue
+            val existingIndex = target.indexOfFirst { it is Emote && it.name == name }
+            if (existingIndex < 0) {
+                target.add(emote)
+            } else {
+                val existing = target[existingIndex] as Emote
+                if (emotePrecedence(emote) < emotePrecedence(existing)) {
+                    target[existingIndex] = emote
+                }
+            }
+        }
+    }
+}
+
+private fun emotePrecedence(emote: Emote): Int = when (emote.source) {
+    Emote.PERSONAL_STV -> 0
+    Emote.CHANNEL_STV -> 1
+    Emote.CHANNEL_BTTV -> 2
+    Emote.CHANNEL_FFZ -> 3
+    Emote.CHANNEL_TWITCH -> 4
+    Emote.GLOBAL_STV -> 5
+    Emote.GLOBAL_BTTV -> 6
+    Emote.GLOBAL_FFZ -> 7
+    else -> 8
+}
+
 /** Replace only Twitch entries; preserve chatters and third-party emote precedence. */
 internal fun replaceTwitchSuggestions(target: MutableList<Any?>, emotes: List<Emote>) {
     synchronized(target) {

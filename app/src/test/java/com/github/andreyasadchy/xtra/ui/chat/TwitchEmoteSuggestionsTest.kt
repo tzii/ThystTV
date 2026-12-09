@@ -104,4 +104,17 @@ class TwitchEmoteSuggestionsTest {
         assertEquals(listOf("SubOne", "SharedName", "ChanStv", "ChanBttv", "ChanFfz"), tab.map { it.name })
         assertFalse(tab.find { it.name == "SharedName" }!!.thirdParty)
     }
+
+    @Test fun `channel third-party emote upgrades earlier global emote with same name`() {
+        val globalWave = Emote(name = "Wave", url1x = "global", source = Emote.GLOBAL_STV)
+        val channelWave = Emote(name = "Wave", url1x = "channel", source = Emote.CHANNEL_STV)
+        val target = mutableListOf<Any?>(globalWave)
+        mergeThirdPartySuggestions(target, listOf(channelWave))
+        val stored = target.single() as Emote
+        assertEquals("channel", stored.url1x)
+        assertTrue(stored.isChannelEmote)
+        // A later global reload must not downgrade the channel emote.
+        mergeThirdPartySuggestions(target, listOf(globalWave))
+        assertEquals("channel", (target.single() as Emote).url1x)
+    }
 }
