@@ -840,6 +840,7 @@ class VideoDownloadWorker @AssistedInject constructor(
                 val latestSavedMessages = mutableListOf<VideoChatMessage>()
                 val savedTwitchEmotes = mutableListOf<String>()
                 val savedBadges = mutableListOf<Pair<String, String>>()
+                val savedCheerEmotes = mutableSetOf<String>()
                 val savedEmotes = mutableListOf<String>()
                 val fileUri = if (resumed) {
                     val fileUri = offlineVideo.chatUrl!!
@@ -933,14 +934,16 @@ class VideoDownloadWorker @AssistedInject constructor(
                                                             while (reader.hasNext()) {
                                                                 reader.beginObject()
                                                                 var name: String? = null
+                                                                var minBits: Int? = null
                                                                 while (reader.hasNext()) {
                                                                     when (reader.nextName()) {
                                                                         "name" -> name = reader.nextString()
+                                                                        "minBits" -> minBits = reader.nextInt()
                                                                         else -> reader.skipValue()
                                                                     }
                                                                 }
-                                                                if (!name.isNullOrBlank()) {
-                                                                    savedEmotes.add(name)
+                                                                if (!name.isNullOrBlank() && minBits != null) {
+                                                                    savedCheerEmotes.add(com.github.andreyasadchy.xtra.util.chat.cheerEmoteCacheKey(name, minBits))
                                                                 }
                                                                 reader.endObject()
                                                             }
@@ -1001,7 +1004,7 @@ class VideoDownloadWorker @AssistedInject constructor(
                 val downloadEmotes = offlineVideo.downloadChatEmotes
                 val networkLibrary = context.prefs().getString(C.NETWORK_LIBRARY, "OkHttp")
                 val gqlHeaders = TwitchApiHelper.getGQLHeaders(context, true)
-                val helixHeaders = TwitchApiHelper.getGQLHeaders(context)
+                val helixHeaders = TwitchApiHelper.getHelixHeaders(context)
                 val emoteQuality = context.prefs().getString(C.CHAT_IMAGE_QUALITY, "4") ?: "4"
                 val useWebp = context.prefs().getBoolean(C.CHAT_USE_WEBP, true)
                 val channelId = offlineVideo.channelId
@@ -1161,22 +1164,19 @@ class VideoDownloadWorker @AssistedInject constructor(
                                         }
                                     }
                                 }
+                                val batchCheerKeys = mutableSetOf<String>()
                                 words.forEach { word ->
-                                    if (!savedEmotes.contains(word)) {
-                                        val bitsCount = word.takeLastWhile { it.isDigit() }
-                                        val cheerEmote = if (bitsCount.isNotEmpty()) {
-                                            val bitsName = word.substringBeforeLast(bitsCount)
-                                            cheerEmoteList.findLast { it.name.equals(bitsName, true) && it.minBits <= bitsCount.toInt() }
-                                        } else null
-                                        if (cheerEmote != null) {
-                                            savedEmotes.add(word)
+                                    val cheerEmote = com.github.andreyasadchy.xtra.util.chat.matchCheerEmote(word, cheerEmoteList)?.second
+                                    if (cheerEmote != null) {
+                                        val key = com.github.andreyasadchy.xtra.util.chat.cheerEmoteCacheKey(cheerEmote)
+                                        if (key !in savedCheerEmotes && batchCheerKeys.add(key)) {
                                             cheerEmotes.add(cheerEmote)
-                                        } else {
-                                            val emote = emoteList.find { it.name == word }
-                                            if (emote != null) {
-                                                savedEmotes.add(word)
-                                                emotes.add(emote)
-                                            }
+                                        }
+                                    } else if (!savedEmotes.contains(word)) {
+                                        val emote = emoteList.find { it.name == word }
+                                        if (emote != null) {
+                                            savedEmotes.add(word)
+                                            emotes.add(emote)
                                         }
                                     }
                                 }
@@ -1274,52 +1274,61 @@ class VideoDownloadWorker @AssistedInject constructor(
                                     writer.endArray().also { position += 1 }
                                 }
                                 if (cheerEmotes.isNotEmpty()) {
-                                    writer.name("cheerEmotes".also { position += it.length + 4 })
-                                    writer.beginArray().also { position += 1 }
-                                    val last = cheerEmotes.lastOrNull()
-                                    cheerEmotes.forEach { cheerEmote ->
+                                    val downloadedCheers = cheerEmotes.mapNotNull { cheerEmote ->
                                         val url = when (emoteQuality) {
                                             "4" -> cheerEmote.url4x ?: cheerEmote.url3x ?: cheerEmote.url2x ?: cheerEmote.url1x
                                             "3" -> cheerEmote.url3x ?: cheerEmote.url2x ?: cheerEmote.url1x
                                             "2" -> cheerEmote.url2x ?: cheerEmote.url1x
                                             else -> cheerEmote.url1x
-                                        }!!
-                                        val response = when {
-                                            networkLibrary == "HttpEngine" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7 && httpEngine != null -> {
-                                                val response = suspendCancellableCoroutine { continuation ->
-                                                    httpEngine!!.get().newUrlRequestBuilder(url, cronetExecutor, HttpEngineUtils.byteArrayUrlCallback(continuation)).build().start()
-                                                }
-                                                response.second
-                                            }
-                                            networkLibrary == "Cronet" && cronetEngine != null -> {
-                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                                                    val request = UrlRequestCallbacks.forByteArrayBody(RedirectHandlers.alwaysFollow())
-                                                    cronetEngine!!.get().newUrlRequestBuilder(url, request.callback, cronetExecutor).build().start()
-                                                    request.future.get().responseBody as ByteArray
-                                                } else {
+                                        } ?: return@mapNotNull null
+                                        val bytes = runCatching {
+                                            when {
+                                                networkLibrary == "HttpEngine" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7 && httpEngine != null -> {
                                                     val response = suspendCancellableCoroutine { continuation ->
-                                                        cronetEngine!!.get().newUrlRequestBuilder(url, getByteArrayCronetCallback(continuation), cronetExecutor).build().start()
+                                                        httpEngine!!.get().newUrlRequestBuilder(url, cronetExecutor, HttpEngineUtils.byteArrayUrlCallback(continuation)).build().start()
                                                     }
-                                                    response.second
+                                                    response.second.takeIf { response.first.httpStatusCode in 200..299 && it.isNotEmpty() }
+                                                }
+                                                networkLibrary == "Cronet" && cronetEngine != null -> {
+                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                                                        val request = UrlRequestCallbacks.forByteArrayBody(RedirectHandlers.alwaysFollow())
+                                                        cronetEngine!!.get().newUrlRequestBuilder(url, request.callback, cronetExecutor).build().start()
+                                                        val result = request.future.get()
+                                                        result.responseBody?.takeIf { result.urlResponseInfo.httpStatusCode in 200..299 && it.isNotEmpty() }
+                                                    } else {
+                                                        val response = suspendCancellableCoroutine { continuation ->
+                                                            cronetEngine!!.get().newUrlRequestBuilder(url, getByteArrayCronetCallback(continuation), cronetExecutor).build().start()
+                                                        }
+                                                        response.second.takeIf { response.first.httpStatusCode in 200..299 && it.isNotEmpty() }
+                                                    }
+                                                }
+                                                else -> {
+                                                    okHttpClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                                                        if (response.isSuccessful) response.body.source().readByteArray().takeIf { it.isNotEmpty() } else null
+                                                    }
                                                 }
                                             }
-                                            else -> {
-                                                okHttpClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                                                    response.body.source().readByteArray()
-                                                }
-                                            }
-                                        }
-                                        writer.beginObject().also { position += 1 }
-                                        writer.name("data".also { position += it.length + 3 }).value(Base64.encodeToString(response, Base64.NO_WRAP or Base64.NO_PADDING).also { position += it.toByteArray().size + 2 })
-                                        writer.name("name".also { position += it.length + 4 }).value(cheerEmote.name.also { position += it.toByteArray().size + it.count { c -> c == '"' || c == '\\' } + 2 })
-                                        writer.name("minBits".also { position += it.length + 4 }).value(cheerEmote.minBits.also { position += it.toString().length })
-                                        cheerEmote.color?.let { value -> writer.name("color".also { position += it.length + 4 }).value(value.also { position += it.toByteArray().size + it.count { c -> c == '"' || c == '\\' } + 2 }) }
-                                        writer.endObject().also { position += 1 }
-                                        if (cheerEmote != last) {
-                                            position += 1
-                                        }
+                                        }.getOrNull()
+                                        bytes?.let { cheerEmote to it }
                                     }
-                                    writer.endArray().also { position += 1 }
+                                    if (downloadedCheers.isNotEmpty()) {
+                                        writer.name("cheerEmotes".also { position += it.length + 4 })
+                                        writer.beginArray().also { position += 1 }
+                                        val last = downloadedCheers.lastOrNull()
+                                        downloadedCheers.forEach { (cheerEmote, bytes) ->
+                                            writer.beginObject().also { position += 1 }
+                                            writer.name("data".also { position += it.length + 3 }).value(Base64.encodeToString(bytes, Base64.NO_WRAP or Base64.NO_PADDING).also { position += it.toByteArray().size + 2 })
+                                            writer.name("name".also { position += it.length + 4 }).value(cheerEmote.name.also { position += it.toByteArray().size + it.count { c -> c == '"' || c == '\\' } + 2 })
+                                            writer.name("minBits".also { position += it.length + 4 }).value(cheerEmote.minBits.also { position += it.toString().length })
+                                            cheerEmote.color?.let { value -> writer.name("color".also { position += it.length + 4 }).value(value.also { position += it.toByteArray().size + it.count { c -> c == '"' || c == '\\' } + 2 }) }
+                                            writer.endObject().also { position += 1 }
+                                            savedCheerEmotes.add(com.github.andreyasadchy.xtra.util.chat.cheerEmoteCacheKey(cheerEmote))
+                                            if (cheerEmote !== last?.first) {
+                                                position += 1
+                                            }
+                                        }
+                                        writer.endArray().also { position += 1 }
+                                    }
                                 }
                                 if (emotes.isNotEmpty()) {
                                     writer.name("emotes".also { position += it.length + 4 })
