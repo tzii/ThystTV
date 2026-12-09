@@ -101,6 +101,7 @@ import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
 import com.github.andreyasadchy.xtra.util.update.UpdateHost
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.navigation.NavigationBarView
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.Timer
 import java.util.concurrent.TimeUnit
@@ -525,18 +526,22 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    private fun activeNavigationView(): NavigationBarView =
+        if (isTelevision()) binding.navRail else binding.navBar
+
     private fun initTvNavigation() {
+        val navView = activeNavigationView()
         val host = supportFragmentManager.findFragmentById(R.id.navHostFragment) as NavHostFragment
         fun screen() = host.childFragmentManager.primaryNavigationFragment
         tvNavigation = TvNavigationFocus(
-            binding.navBar,
+            navView,
             contentRoot = {
                 val fragment = screen()?.takeIf { it.view != null }
                 (fragment as? FragmentHost)?.currentFragment?.view ?: fragment?.view
             },
             fallbackRoot = { screen()?.view?.findViewById<View>(R.id.appBar) },
         ).also { navigation ->
-            binding.navBar.post {
+            navView.post {
                 navigation.prepareContent()
                 navigation.install()
                 if (playerFragment?.isMaximized != true) navigation.focusNavigation()
@@ -558,12 +563,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateTvNavigationBack() {
         val navigation = tvNavigation ?: return
+        val navView = activeNavigationView()
         val atRoot = navController.currentDestination?.id?.let {
-            binding.navBar.menu.findItem(it)?.isVisible == true
+            navView.menu.findItem(it)?.isVisible == true
         } == true
         val keyboardVisible = ViewCompat.getRootWindowInsets(binding.root)
             ?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        tvNavigationBack.isEnabled = atRoot && binding.navBar.isVisible &&
+        tvNavigationBack.isEnabled = atRoot && navView.isVisible &&
             !navigation.isNavigationFocused() && playerFragment?.isMaximized != true && !keyboardVisible
     }
 
@@ -789,7 +795,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             INTENT_OPEN_DOWNLOADS_TAB -> {
-                binding.navBar.selectedItemId = if (prefs.getBoolean(C.UI_SAVEDPAGER, true)) {
+                activeNavigationView().selectedItemId = if (prefs.getBoolean(C.UI_SAVEDPAGER, true)) {
                     R.id.savedPagerFragment
                 } else {
                     R.id.savedMediaFragment
@@ -862,6 +868,11 @@ class MainActivity : AppCompatActivity() {
             channelId = origin.channelId, channelLogin = origin.channelLogin,
             channelName = origin.channelName, channelImageURL = origin.channelImageURL,
         ))
+    }
+
+    internal fun switchLiveChannel(source: PlayerFragment, stream: Stream): Boolean {
+        if (!canReplacePlayer(source)) return false
+        return startStream(stream)
     }
 
     /** Reject late discovery/error callbacks after navigation, close or state save. */
@@ -1088,11 +1099,20 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }, null)
-        binding.navBar.apply {
+        val useTvRail = isTelevision()
+        val hasEnabledTabs = tabList.any { it.split(':')[2] != "0" }
+        binding.navBarContainer.visibility = if (!useTvRail && hasEnabledTabs) View.VISIBLE else View.GONE
+        binding.tvNavRailContainer.visibility = if (useTvRail && hasEnabledTabs) View.VISIBLE else View.GONE
+        activeNavigationView().apply {
+            if (useTvRail) {
+                val verticalPad = (16 * resources.displayMetrics.density).toInt()
+                val horizontalPad = (8 * resources.displayMetrics.density).toInt()
+                setPaddingRelative(horizontalPad, verticalPad, horizontalPad, verticalPad)
+            }
             if (!prefs.getBoolean(C.UI_THEME_BOTTOM_NAV_COLOR, true) && prefs.getBoolean(C.UI_THEME_MATERIAL3, true)) {
                 setBackgroundColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurface))
             }
-            if (tabList.any { it.split(':')[2] != "0" }) {
+            if (hasEnabledTabs) {
                 tabList.forEach {
                     val split = it.split(':')
                     val key = split[0]
@@ -1119,8 +1139,6 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
-            } else {
-                binding.navBarContainer.visibility = View.GONE
             }
             setupWithNavController(navController)
             setOnItemSelectedListener {

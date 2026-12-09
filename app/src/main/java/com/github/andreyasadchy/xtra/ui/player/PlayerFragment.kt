@@ -85,6 +85,7 @@ import com.github.andreyasadchy.xtra.databinding.LayoutFloatingChatPopupBinding
 import com.github.andreyasadchy.xtra.databinding.LayoutPlayerMorePopupBinding
 import com.github.andreyasadchy.xtra.databinding.LayoutPlayerQualityPopupBinding
 import com.github.andreyasadchy.xtra.databinding.LayoutPlayerSpeedPopupBinding
+import com.github.andreyasadchy.xtra.databinding.LayoutPlayerTvChannelSwitcherPopupBinding
 import com.github.andreyasadchy.xtra.databinding.LayoutPlayerVolumeOverlayBinding
 import com.github.andreyasadchy.xtra.model.VideoQuality
 import com.github.andreyasadchy.xtra.model.ui.Clip
@@ -289,6 +290,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private var activeQualityPopupBinder: PlayerQualityPopupBinder? = null
     private var activeVolumePopupBinder: PlayerVolumePopupBinder? = null
     private var activeMorePopupBinder: PlayerMorePopupBinder? = null
+    private var activeChannelSwitcherBinder: TvChannelSwitcherBinder? = null
+    private var channelSwitcherJob: Job? = null
     private var activePopupLayoutListener: View.OnLayoutChangeListener? = null
     private var activePopupTriggerLayoutListener: View.OnLayoutChangeListener? = null
     private var popupGeneration = 0
@@ -837,6 +840,32 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         if (context?.isTelevision() != true || !isMaximized || !useController || !binding.root.isShown) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity?.isInPictureInPictureMode == true) return false
         if (event.keyCode in TV_SHORTCUT_KEYS) return dispatchTvShortcutKey(binding, event)
+        if (event.keyCode == KeyEvent.KEYCODE_CHANNEL_UP ||
+            event.keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN ||
+            event.keyCode == KeyEvent.KEYCODE_GUIDE
+        ) {
+            if (!isMaximized) return false
+            if (event.action == KeyEvent.ACTION_DOWN && !event.isCanceled && event.repeatCount == 0) {
+                if (activePlayerPopup == PlayerPopupType.CHANNEL_SWITCHER) {
+                    if (event.keyCode == KeyEvent.KEYCODE_GUIDE) {
+                        hidePlayerPopup()
+                    } else {
+                        val direction = if (event.keyCode == KeyEvent.KEYCODE_CHANNEL_UP) View.FOCUS_UP else View.FOCUS_DOWN
+                        binding.playerPopupHost.playerPopupPanelContainer.findFocus()
+                            ?.focusSearch(direction)
+                            ?.requestFocus()
+                    }
+                } else {
+                    val delta = when (event.keyCode) {
+                        KeyEvent.KEYCODE_CHANNEL_UP -> -1
+                        KeyEvent.KEYCODE_CHANNEL_DOWN -> 1
+                        else -> 0
+                    }
+                    showTvChannelSwitcher(stepDelta = delta)
+                }
+            }
+            return true
+        }
         if (event.keyCode !in TV_NAVIGATION_KEYS) return false
         if (tvRevealKeyCode == event.keyCode) {
             if (event.action == KeyEvent.ACTION_UP) {
@@ -2551,6 +2580,63 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         activeMorePopupBinder = binder
     }
 
+    internal fun showTvChannelSwitcher(stepDelta: Int = 0) {
+        if (!isAdded || _binding == null || !isMaximized || isInPipMode()) return
+        val panelWidth = PlayerPopupPolicy.panelWidthPx(
+            binding.playerLayout.width,
+            resources.displayMetrics.density,
+        )
+        val popupBinding = LayoutPlayerTvChannelSwitcherPopupBinding.inflate(
+            layoutInflater,
+            binding.playerPopupHost.playerPopupPanelContainer,
+            false,
+        )
+        val currentChannelId = requireArguments().getString(KEY_CHANNEL_ID)
+        val currentChannelLogin = requireArguments().getString(KEY_CHANNEL_LOGIN)
+        lateinit var binder: TvChannelSwitcherBinder
+        fun loadChannels() {
+            channelSwitcherJob?.cancel()
+            binder.bindLoading()
+            channelSwitcherJob = viewLifecycleOwner.lifecycleScope.launch {
+                val result = viewModel.loadLiveFollowedChannels(requireContext().applicationContext)
+                if (!isAdded || _binding == null || activeChannelSwitcherBinder !== binder) return@launch
+                result.onSuccess { streams ->
+                    binder.bindChannels(streams)
+                }.onFailure {
+                    binder.bindError()
+                }
+            }
+        }
+        binder = TvChannelSwitcherBinder(
+            popupBinding = popupBinding,
+            currentChannelId = currentChannelId,
+            currentChannelLogin = currentChannelLogin,
+            stepDelta = stepDelta,
+            onChannelSelected = { stream ->
+                hidePlayerPopup(restoreFocus = false, animate = false)
+                (activity as? MainActivity)?.switchLiveChannel(this, stream)
+            },
+            onRetryRequested = ::loadChannels,
+            onDismissRequested = { hidePlayerPopup() },
+            onContentChanged = {
+                val panelContainer = _binding?.playerPopupHost?.playerPopupPanelContainer ?: return@TvChannelSwitcherBinder
+                panelContainer.post {
+                    if (isAdded && _binding != null && activePlayerPopup == PlayerPopupType.CHANNEL_SWITCHER) {
+                        positionPlayerPopup(panelContainer, binding.playerControls.menu)
+                    }
+                }
+            },
+        )
+        showPlayerPopup(
+            type = PlayerPopupType.CHANNEL_SWITCHER,
+            trigger = binding.playerControls.menu,
+            content = popupBinding.root,
+            panelWidth = panelWidth,
+        )
+        activeChannelSwitcherBinder = binder
+        loadChannels()
+    }
+
     /** The floating chat's Aa panel: background, text size and behavior, applied live. */
     private fun showFloatingChatPopup(trigger: View) {
         if (!isMaximized || !isFloatingChatEnabled) return
@@ -2857,6 +2943,10 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             activeVolumePopupBinder = null
             activeMorePopupBinder?.dispose()
             activeMorePopupBinder = null
+            channelSwitcherJob?.cancel()
+            channelSwitcherJob = null
+            activeChannelSwitcherBinder?.dispose()
+            activeChannelSwitcherBinder = null
             activeFloatingChatPopupBinder?.dispose()
             activeFloatingChatPopupBinder = null
             activePopupLayoutListener?.let(host.root::removeOnLayoutChangeListener)

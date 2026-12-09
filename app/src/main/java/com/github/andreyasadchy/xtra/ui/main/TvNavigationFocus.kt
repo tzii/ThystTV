@@ -12,40 +12,64 @@ import com.github.andreyasadchy.xtra.util.applyTvFocusOutline
 import com.github.andreyasadchy.xtra.util.isTelevision
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.appbar.CollapsingToolbarLayout
-import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.navigation.NavigationBarView
+import com.google.android.material.navigationrail.NavigationRailView
 import com.google.android.material.tabs.TabLayout
 import java.lang.ref.WeakReference
 
 /** Focus moves independently from destination selection; CENTER still uses the menu's click. */
 internal class TvNavigationFocus(
-    private val navBar: BottomNavigationView,
+    private val navBar: NavigationBarView,
     private val contentRoot: () -> View?,
     private val fallbackRoot: () -> View? = { null },
 ) {
+    private val isVerticalRail: Boolean = navBar is NavigationRailView
     private var lastContentFocus: WeakReference<View>? = null
 
     fun install() {
         navigationItems().forEach { item ->
             item.applyTvFocusOutline()
             item.setOnKeyListener { _, keyCode, event ->
-                when (keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP -> {
-                        if (event.action == KeyEvent.ACTION_DOWN) focusContent()
-                        true
-                    }
-                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (event.action == KeyEvent.ACTION_DOWN) {
-                            val items = navigationItems()
-                            val forward = (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) !=
-                                (navBar.layoutDirection == View.LAYOUT_DIRECTION_RTL)
-                            val index = items.indexOf(item) + if (forward) 1 else -1
-                            items.getOrNull(index)?.requestFocus()
+                if (isVerticalRail) {
+                    val isRtl = navBar.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                    val intoContentKey = if (isRtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+                    val awayFromContentKey = if (isRtl) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                    when (keyCode) {
+                        intoContentKey -> {
+                            if (event.action == KeyEvent.ACTION_DOWN) focusContent()
+                            true
                         }
-                        true
+                        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                            if (event.action == KeyEvent.ACTION_DOWN) {
+                                val items = navigationItems()
+                                val delta = if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) 1 else -1
+                                items.getOrNull(items.indexOf(item) + delta)?.requestFocus()
+                            }
+                            true
+                        }
+                        awayFromContentKey -> true
+                        else -> false
                     }
-                    // Clipped feed descendants may overlap this row geometrically.
-                    KeyEvent.KEYCODE_DPAD_DOWN -> true
-                    else -> false
+                } else {
+                    when (keyCode) {
+                        KeyEvent.KEYCODE_DPAD_UP -> {
+                            if (event.action == KeyEvent.ACTION_DOWN) focusContent()
+                            true
+                        }
+                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                            if (event.action == KeyEvent.ACTION_DOWN) {
+                                val items = navigationItems()
+                                val forward = (keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) !=
+                                    (navBar.layoutDirection == View.LAYOUT_DIRECTION_RTL)
+                                val index = items.indexOf(item) + if (forward) 1 else -1
+                                items.getOrNull(index)?.requestFocus()
+                            }
+                            true
+                        }
+                        // Clipped feed descendants may overlap this row geometrically.
+                        KeyEvent.KEYCODE_DPAD_DOWN -> true
+                        else -> false
+                    }
                 }
             }
         }

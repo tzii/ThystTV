@@ -18,6 +18,7 @@ class FollowedStreamsDataSource(
     private val enableIntegrity: Boolean,
     private val apiPref: List<String>,
     private val networkLibrary: String?,
+    private val failOnAllApiErrors: Boolean = false,
 ) : PagingSource<Int, Stream>() {
     private var api: String? = null
     private var offset: String? = null
@@ -31,13 +32,17 @@ class FollowedStreamsDataSource(
             }
         } else {
             val list = mutableListOf<Stream>()
+            var localAttempted = false
+            var localFailed: Throwable? = null
             localFollowsChannel.loadFollows().mapNotNull { it.userId }.takeIf { it.isNotEmpty() }?.let {
+                localAttempted = true
                 try {
                     gqlQueryLocal(it)
                 } catch (e: Exception) {
                     try {
-                        if (!helixHeaders[C.HEADER_TOKEN].isNullOrBlank()) helixLocal(it) else throw Exception()
-                    } catch (e: Exception) {
+                        if (!helixHeaders[C.HEADER_TOKEN].isNullOrBlank()) helixLocal(it) else throw e
+                    } catch (e2: Exception) {
+                        localFailed = e2
                         null
                     }
                 }
@@ -47,16 +52,20 @@ class FollowedStreamsDataSource(
                 }
                 (it as? LoadResult.Page)?.data?.let { list.addAll(it) }
             }
+            var remoteAttempted = false
+            var remoteFailed: Throwable? = null
             val result = if (!gqlHeaders[C.HEADER_TOKEN].isNullOrBlank() || !helixHeaders[C.HEADER_TOKEN].isNullOrBlank()) {
+                remoteAttempted = true
                 try {
                     loadFromApi(apiPref.getOrNull(0), params)
                 } catch (e: Exception) {
                     try {
                         loadFromApi(apiPref.getOrNull(1), params)
-                    } catch (e: Exception) {
+                    } catch (e2: Exception) {
                         try {
                             loadFromApi(apiPref.getOrNull(2), params)
-                        } catch (e: Exception) {
+                        } catch (e3: Exception) {
+                            remoteFailed = e3
                             null
                         }
                     }
@@ -67,6 +76,10 @@ class FollowedStreamsDataSource(
                     it as? LoadResult.Page
                 }
             } else null
+            if (failOnAllApiErrors && list.isEmpty() && result == null && (remoteAttempted || localAttempted)) {
+                val error = remoteFailed ?: localFailed
+                if (error != null) return LoadResult.Error(error)
+            }
             result?.data?.forEach { stream ->
                 val item = list.find { it.channelId == stream.channelId }
                 if (item == null) {

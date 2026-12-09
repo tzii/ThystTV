@@ -1056,4 +1056,10 @@
     <string name="network_profile_metered_wifi" tools:ignore="MissingTranslation">Metered Wi-Fi</string>
     <string name="network_profile_mobile_data" tools:ignore="MissingTranslation">Mobile data</string>
     <string name="channel_emotes" tools:ignore="MissingTranslation">Channel</string>
+    <string name="tv_switch_channel" tools:ignore="MissingTranslation">Switch channel</string>
+    <string name="tv_live_channels_title" tools:ignore="MissingTranslation">Followed live channels</string>
+    <string name="tv_live_channels_empty" tools:ignore="MissingTranslation">No followed channels are currently live.</string>
+    <string name="tv_live_channels_error" tools:ignore="MissingTranslation">Couldn\'t load live channels.</string>
+    <string name="tv_live_channels_retry" tools:ignore="MissingTranslation">Retry</string>
+    <string name="tv_live_channels_watching" tools:ignore="MissingTranslation">Watching</string>
 </resources>
