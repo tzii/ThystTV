@@ -26,7 +26,7 @@ internal object VodResumePolicy {
 
     private const val ARG_ELIGIBLE_DECIDED = "vod_resume_eligible_decided"
     private const val ARG_ELIGIBLE = "vod_resume_eligible"
-    private const val ARG_READ_SUCCEEDED = "vod_resume_read_succeeded"
+    private const val ARG_READ_SUCCEEDED_ACCOUNT = "vod_resume_read_succeeded_account"
     private const val ARG_PROMPT_HANDLED = "vod_resume_prompt_handled"
     private const val ARG_HAS_BASELINE = "vod_resume_has_baseline"
     private const val ARG_BASELINE_SECONDS = "vod_resume_baseline_seconds"
@@ -74,8 +74,17 @@ internal object VodResumePolicy {
     fun isEligible(arguments: Bundle): Boolean =
         arguments.getBoolean(ARG_ELIGIBLE_DECIDED, false) && arguments.getBoolean(ARG_ELIGIBLE, false)
 
-    fun isReadSucceeded(arguments: Bundle): Boolean = arguments.getBoolean(ARG_READ_SUCCEEDED, false)
-    fun markReadSucceeded(arguments: Bundle) { arguments.putBoolean(ARG_READ_SUCCEEDED, true) }
+    fun readSucceededAccountId(arguments: Bundle): String? =
+        arguments.getString(ARG_READ_SUCCEEDED_ACCOUNT)?.takeIf { it.isNotBlank() }
+
+    fun isReadSucceededFor(arguments: Bundle, accountId: String): Boolean =
+        accountId.isNotBlank() && readSucceededAccountId(arguments) == accountId
+
+    fun markReadSucceeded(arguments: Bundle, accountId: String) {
+        if (accountId.isNotBlank()) {
+            arguments.putString(ARG_READ_SUCCEEDED_ACCOUNT, accountId)
+        }
+    }
 
     fun isPromptHandled(arguments: Bundle): Boolean = arguments.getBoolean(ARG_PROMPT_HANDLED, false)
     fun markPromptHandled(arguments: Bundle) { arguments.putBoolean(ARG_PROMPT_HANDLED, true) }

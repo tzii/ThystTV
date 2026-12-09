@@ -386,6 +386,7 @@ class ExoPlayerFragment : PlayerFragment() {
                         if (duration > 0L) {
                             (activity as? MainActivity)?.setSleepTimer(duration)
                         } else {
+                            suppressRemoteResumeOnClose = true
                             minimize()
                             (activity as? MainActivity)?.closePlayer(this@ExoPlayerFragment)
                         }
@@ -943,11 +944,11 @@ class ExoPlayerFragment : PlayerFragment() {
 
     override fun close() {
         savePosition()
+        playerListener?.let { player?.removeListener(it) }
+        playerListener = null
         player?.pause()
         player?.stop()
         player?.clearMediaItems()
-        playerListener?.let { player?.removeListener(it) }
-        playerListener = null
         serviceConnection?.let { requireContext().unbindService(it) }
         serviceConnection = null
         playbackService?.stopSelf()

@@ -1910,7 +1910,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         repeatOnLifecycle(Lifecycle.State.STARTED) {
                             viewModel.vodResumeReadState.collectLatest { state ->
                                 if (state is PlayerViewModel.VodResumeReadState.Succeeded) {
-                                    onVodResumeReadSucceeded(state.videoId, state.remoteSeconds)
+                                    onVodResumeReadSucceeded(state.videoId, state.accountId, state.remoteSeconds)
                                 }
                             }
                         }
@@ -3112,6 +3112,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             foldDockedFloatingChat = false
             if (isChatOpen && !isFloatingChatEnabled) toggleFloatingChat()
         }
+        tryShowPendingVodResumePrompt()
     }
 
     /** The geometry [initLayout] gives the current orientation; chat visibility is kept. */
@@ -3934,10 +3935,12 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     explicitOffsetMs = explicitOffset,
                     videoId = videoIdStr,
                 )
+                val currentAccountId = twitchVodResumeSync.snapshotAccount()?.id
                 if (vodResumeEligible &&
                     videoIdStr != null &&
+                    currentAccountId != null &&
                     requireContext().prefs().getBoolean(C.PLAYER_TWITCH_VOD_RESUME, false) &&
-                    !VodResumePolicy.isReadSucceeded(requireArguments())
+                    !VodResumePolicy.isReadSucceededFor(requireArguments(), currentAccountId)
                 ) {
                     viewModel.startTwitchVodResumeRead(twitchVodResumeSync, videoIdStr)
                 }
@@ -4146,7 +4149,10 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         updateFoldLayout()
         refreshDisplayZoom()
         refreshPipPresentation()
-        if (!isInPictureInPictureMode) showClipResult()
+        if (!isInPictureInPictureMode) {
+            showClipResult()
+            tryShowPendingVodResumePrompt()
+        }
     }
 
     override fun onStop() {
@@ -4162,7 +4168,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     protected fun onUserPausedVoD() {
-        if (!isAdded || videoType != VIDEO) return
+        if (!isAdded || videoType != VIDEO || suppressRemoteResumeOnClose) return
         val position = getCurrentPosition() ?: return
         maybeWriteTwitchVodResume(position, VodResumeWriteTrigger.USER_PAUSE)
     }
@@ -4201,10 +4207,14 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             SpoilerShield.hidesTitle(prefs, subject)
     }
 
-    private fun onVodResumeReadSucceeded(videoId: String, remoteSeconds: Long?) {
+    private fun onVodResumeReadSucceeded(videoId: String, accountId: String, remoteSeconds: Long?) {
         val args = arguments ?: return
         if (args.getString(KEY_VIDEO_ID) != videoId) return
-        VodResumePolicy.markReadSucceeded(args)
+        val previousAccountId = VodResumePolicy.readSucceededAccountId(args)
+        if (previousAccountId != null && previousAccountId != accountId) {
+            VodResumePolicy.setRemoteBaselineSeconds(args, null)
+        }
+        VodResumePolicy.markReadSucceeded(args, accountId)
         if (remoteSeconds != null) {
             val existing = VodResumePolicy.getRemoteBaselineSeconds(args)
             if (existing == null || remoteSeconds > existing) {
@@ -4348,14 +4358,15 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         if (!prefs.getBoolean(C.PLAYER_TWITCH_VOD_RESUME_WRITE, false)) return
         if (!VodResumePolicy.isEligible(args)) return
         val videoId = args.getString(KEY_VIDEO_ID) ?: return
+        val account = twitchVodResumeSync.snapshotAccount() ?: return
         val succeededRead = (viewModel.vodResumeReadState.value as? PlayerViewModel.VodResumeReadState.Succeeded)
-            ?.takeIf { it.videoId == videoId }
-        val readSucceeded = VodResumePolicy.isReadSucceeded(args) || succeededRead != null
+            ?.takeIf { it.videoId == videoId && it.accountId == account.id }
+        val readSucceeded = VodResumePolicy.isReadSucceededFor(args, account.id) || succeededRead != null
         val durationMs = getDuration().takeIf { it > 0L } ?: 0L
         val isProcessing = VodResumePolicy.isProcessingVoD(args.getString(KEY_THUMBNAIL))
         val targetSeconds = VodResumePolicy.normalizeWriteSeconds(positionMs, durationMs, isProcessing)
-        val account = twitchVodResumeSync.snapshotAccount() ?: return
         val storedBaseline = VodResumePolicy.getRemoteBaselineSeconds(args)
+            .takeIf { VodResumePolicy.isReadSucceededFor(args, account.id) }
         val readBaseline = succeededRead?.remoteSeconds
         val syncBaseline = twitchVodResumeSync.acceptedBaselineSeconds(account.id, videoId)
         val baseline = listOfNotNull(storedBaseline, readBaseline, syncBaseline).maxOrNull()

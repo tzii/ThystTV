@@ -1017,7 +1017,7 @@ class PlayerViewModel @Inject constructor(
     sealed interface VodResumeReadState {
         data object Idle : VodResumeReadState
         data object Loading : VodResumeReadState
-        data class Succeeded(val videoId: String, val remoteSeconds: Long?) : VodResumeReadState
+        data class Succeeded(val videoId: String, val accountId: String, val remoteSeconds: Long?) : VodResumeReadState
         data class Failed(val videoId: String) : VodResumeReadState
     }
 
@@ -1026,11 +1026,16 @@ class PlayerViewModel @Inject constructor(
 
     fun startTwitchVodResumeRead(sync: TwitchVodResumeSync, videoId: String) {
         if (_vodResumeReadState.value !is VodResumeReadState.Idle) return
+        val account = sync.snapshotAccount()
+        if (account == null) {
+            _vodResumeReadState.value = VodResumeReadState.Failed(videoId)
+            return
+        }
         _vodResumeReadState.value = VodResumeReadState.Loading
         viewModelScope.launch {
-            val result = sync.readPosition(videoId)
+            val result = sync.readPosition(videoId, account)
             _vodResumeReadState.value = result.fold(
-                onSuccess = { VodResumeReadState.Succeeded(videoId, it.seconds) },
+                onSuccess = { VodResumeReadState.Succeeded(videoId, account.id, it.seconds) },
                 onFailure = { VodResumeReadState.Failed(videoId) },
             )
         }

@@ -136,4 +136,12 @@ class VodResumePolicyTest {
             )
         )
     }
+
+    @Test fun `read success is scoped to the exact account ID`() {
+        val args = Bundle()
+        assertFalse(VodResumePolicy.isReadSucceededFor(args, "42"))
+        VodResumePolicy.markReadSucceeded(args, "42")
+        assertTrue(VodResumePolicy.isReadSucceededFor(args, "42"))
+        assertFalse(VodResumePolicy.isReadSucceededFor(args, "99"))
+    }
 }

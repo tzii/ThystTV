@@ -122,13 +122,21 @@ class TwitchVodResumeSync internal constructor(
     private fun refreshAccountToken(account: TwitchVodResumeRepository.Account) {
         val state = getOrPut(accountStates, account.id) { AccountCircuitState() }
         val key = tokenKeyOf(account)
-        val previous = state.tokenKey
-        if (previous != null && previous != key) {
-            state.brokenFailure = null
-            state.cooldownUntilMs = 0L
-            state.lastFailure = null
+        synchronized(state) {
+            val previous = state.tokenKey
+            if (previous != null && previous != key) {
+                state.brokenFailure = null
+                state.cooldownUntilMs = 0L
+                state.lastFailure = null
+            }
+            state.tokenKey = key
         }
-        state.tokenKey = key
+    }
+
+    private fun isTokenCurrent(account: TwitchVodResumeRepository.Account): Boolean {
+        val state = accountStates[account.id] ?: return true
+        val key = tokenKeyOf(account)
+        return synchronized(state) { state.tokenKey == null || state.tokenKey == key }
     }
 
     fun acceptedBaselineSeconds(accountId: String, videoId: String): Long? =
@@ -141,22 +149,27 @@ class TwitchVodResumeSync internal constructor(
     fun currentAccountFailure(accountId: String? = currentAccountIdProvider()): TwitchVodResumeRepository.Failure? {
         if (accountId.isNullOrBlank()) return null
         val state = accountStates[accountId] ?: return null
-        return state.brokenFailure ?: state.lastFailure?.takeIf { clockMs() < state.cooldownUntilMs }
+        return synchronized(state) {
+            state.brokenFailure ?: state.lastFailure?.takeIf { clockMs() < state.cooldownUntilMs }
+        }
     }
 
     fun isBlockedForAccount(accountId: String): Boolean {
         val state = accountStates[accountId] ?: return false
-        if (state.brokenFailure != null) return true
-        return clockMs() < state.cooldownUntilMs
+        return synchronized(state) {
+            if (state.brokenFailure != null) true else clockMs() < state.cooldownUntilMs
+        }
     }
 
     private fun blockedFailure(accountId: String): TwitchVodResumeRepository.Failure? {
         val state = accountStates[accountId] ?: return null
-        state.brokenFailure?.let { return it }
-        if (clockMs() < state.cooldownUntilMs) {
-            return state.lastFailure ?: TwitchVodResumeRepository.Failure.RATE_LIMITED
+        return synchronized(state) {
+            state.brokenFailure ?: if (clockMs() < state.cooldownUntilMs) {
+                state.lastFailure ?: TwitchVodResumeRepository.Failure.RATE_LIMITED
+            } else {
+                null
+            }
         }
-        return null
     }
 
     /**
@@ -187,19 +200,21 @@ class TwitchVodResumeSync internal constructor(
             blockedFailure(account.id)?.let {
                 return@withLock Result.failure(TwitchVodResumeRepository.ResumeException(it))
             }
-            if (currentAccountIdProvider() != account.id) {
+            if (currentAccountIdProvider() != account.id || !isTokenCurrent(account)) {
                 return@withLock Result.failure(
                     TwitchVodResumeRepository.ResumeException(TwitchVodResumeRepository.Failure.SESSION_CHANGED),
                 )
             }
             try {
-                val position = readOp(account, videoId) { currentAccountIdProvider() == account.id }
+                val position = readOp(account, videoId) {
+                    currentAccountIdProvider() == account.id && isTokenCurrent(account)
+                }
                 position.seconds?.let { recordBaseline(account.id, videoId, it) }
                 Result.success(position)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: TwitchVodResumeRepository.ResumeException) {
-                recordFailure(account.id, error.failure)
+                recordFailure(account, error.failure)
                 Result.failure(error)
             }
         }
@@ -215,32 +230,41 @@ class TwitchVodResumeSync internal constructor(
         if (isBlockedForAccount(request.account.id)) return false
         if (currentAccountIdProvider() != request.account.id) return false
         val videoState = getOrPut(videoStates, request.videoId) { VideoChannelState() }
-        val shouldStart = synchronized(videoState.slotLock) {
+        val startedSignal = synchronized(videoState.slotLock) {
             if (videoState.writeInFlight) {
                 videoState.latestPending = request
-                false
+                null
             } else {
                 videoState.writeInFlight = true
-                videoState.writeDrainSignal = CompletableDeferred()
-                true
+                CompletableDeferred<Unit>().also { videoState.writeDrainSignal = it }
             }
         }
-        if (shouldStart) {
-            launchWriteLoop(videoState, request)
+        if (startedSignal != null) {
+            launchWriteLoop(videoState, request, startedSignal)
         }
         return true
     }
 
-    private fun launchWriteLoop(videoState: VideoChannelState, initial: WriteRequest) {
+    private fun launchWriteLoop(
+        videoState: VideoChannelState,
+        initial: WriteRequest,
+        mySignal: CompletableDeferred<Unit>,
+    ) {
         backgroundScope.launch {
             var current: WriteRequest? = initial
             try {
                 while (current != null) {
                     val request = current
                     var shouldStopChain = false
-                    if (!isBlockedForAccount(request.account.id) && currentAccountIdProvider() == request.account.id) {
+                    if (!isBlockedForAccount(request.account.id) &&
+                        currentAccountIdProvider() == request.account.id &&
+                        isTokenCurrent(request.account)
+                    ) {
                         videoState.mutex.withLock {
-                            if (!isBlockedForAccount(request.account.id) && currentAccountIdProvider() == request.account.id) {
+                            if (!isBlockedForAccount(request.account.id) &&
+                                currentAccountIdProvider() == request.account.id &&
+                                isTokenCurrent(request.account)
+                            ) {
                                 val baseline = acceptedBaselines[baselineKey(request.account.id, request.videoId)]
                                 val stillValidForward = baseline == null ||
                                     (request.seconds >= baseline &&
@@ -249,11 +273,14 @@ class TwitchVodResumeSync internal constructor(
                                     try {
                                         val accepted = withTimeout(writeTimeoutMs) {
                                             writeOp(request.account, request.videoId, request.seconds) {
-                                                currentAccountIdProvider() == request.account.id
+                                                currentAccountIdProvider() == request.account.id &&
+                                                    isTokenCurrent(request.account)
                                             }
                                         }
                                         recordBaseline(request.account.id, request.videoId, accepted)
-                                        if (currentAccountIdProvider() == request.account.id) {
+                                        if (currentAccountIdProvider() == request.account.id &&
+                                            isTokenCurrent(request.account)
+                                        ) {
                                             request.onAccepted?.invoke(accepted)
                                         }
                                     } catch (_: TimeoutCancellationException) {
@@ -261,7 +288,7 @@ class TwitchVodResumeSync internal constructor(
                                     } catch (error: CancellationException) {
                                         throw error
                                     } catch (error: TwitchVodResumeRepository.ResumeException) {
-                                        recordFailure(request.account.id, error.failure)
+                                        recordFailure(request.account, error.failure)
                                         if (isBlockedForAccount(request.account.id)) {
                                             shouldStopChain = true
                                         }
@@ -272,17 +299,19 @@ class TwitchVodResumeSync internal constructor(
                     }
                     current = synchronized(videoState.slotLock) {
                         if (shouldStopChain) {
-                            videoState.latestPending = null
-                            videoState.writeInFlight = false
-                            videoState.writeDrainSignal?.complete(Unit)
-                            videoState.writeDrainSignal = null
+                            if (videoState.writeDrainSignal === mySignal) {
+                                videoState.latestPending = null
+                                videoState.writeInFlight = false
+                                mySignal.complete(Unit)
+                                videoState.writeDrainSignal = null
+                            }
                             null
                         } else {
                             val next = videoState.latestPending
                             videoState.latestPending = null
-                            if (next == null) {
+                            if (next == null && videoState.writeDrainSignal === mySignal) {
                                 videoState.writeInFlight = false
-                                videoState.writeDrainSignal?.complete(Unit)
+                                mySignal.complete(Unit)
                                 videoState.writeDrainSignal = null
                             }
                             next
@@ -291,10 +320,10 @@ class TwitchVodResumeSync internal constructor(
                 }
             } finally {
                 synchronized(videoState.slotLock) {
-                    if (videoState.writeInFlight) {
+                    if (videoState.writeDrainSignal === mySignal) {
                         videoState.latestPending = null
                         videoState.writeInFlight = false
-                        videoState.writeDrainSignal?.complete(Unit)
+                        mySignal.complete(Unit)
                         videoState.writeDrainSignal = null
                     }
                 }
@@ -302,21 +331,29 @@ class TwitchVodResumeSync internal constructor(
         }
     }
 
-    private fun recordFailure(accountId: String, failure: TwitchVodResumeRepository.Failure) {
-        val state = getOrPut(accountStates, accountId) { AccountCircuitState() }
-        state.lastFailure = failure
-        when (failure) {
-            TwitchVodResumeRepository.Failure.UNSUPPORTED_OPERATION,
-            TwitchVodResumeRepository.Failure.TOKEN_REJECTED,
-            TwitchVodResumeRepository.Failure.ACCOUNT_MISMATCH,
-            TwitchVodResumeRepository.Failure.CLIENT_MISMATCH,
-            -> state.brokenFailure = failure
+    private fun recordFailure(
+        account: TwitchVodResumeRepository.Account,
+        failure: TwitchVodResumeRepository.Failure,
+    ) {
+        val state = getOrPut(accountStates, account.id) { AccountCircuitState() }
+        val requestTokenKey = tokenKeyOf(account)
+        synchronized(state) {
+            // Ignore late failures from an older token after re-login refreshed credentials.
+            if (state.tokenKey != null && state.tokenKey != requestTokenKey) return
+            state.lastFailure = failure
+            when (failure) {
+                TwitchVodResumeRepository.Failure.UNSUPPORTED_OPERATION,
+                TwitchVodResumeRepository.Failure.TOKEN_REJECTED,
+                TwitchVodResumeRepository.Failure.ACCOUNT_MISMATCH,
+                TwitchVodResumeRepository.Failure.CLIENT_MISMATCH,
+                -> state.brokenFailure = failure
 
-            TwitchVodResumeRepository.Failure.RATE_LIMITED,
-            TwitchVodResumeRepository.Failure.SERVER_ERROR,
-            -> state.cooldownUntilMs = clockMs() + COOLDOWN_MS
+                TwitchVodResumeRepository.Failure.RATE_LIMITED,
+                TwitchVodResumeRepository.Failure.SERVER_ERROR,
+                -> state.cooldownUntilMs = clockMs() + COOLDOWN_MS
 
-            else -> Unit
+                else -> Unit
+            }
         }
     }
 

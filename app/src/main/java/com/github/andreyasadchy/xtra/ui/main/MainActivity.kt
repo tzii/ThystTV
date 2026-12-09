@@ -1018,6 +1018,7 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             withStarted {
                                 playerFragment?.let {
+                                    it.suppressRemoteResumeOnClose = true
                                     it.minimize()
                                     closePlayer(it)
                                 }

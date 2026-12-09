@@ -248,4 +248,48 @@ class TwitchVodResumeSyncTest {
         assertEquals(45L, result.getOrNull()?.seconds)
         assertEquals(45L, sync.acceptedBaselineSeconds("42", "1001"))
     }
+
+    @Test fun `late failure from an older token does not block a freshly signed-in token`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val oldReadStarted = CompletableDeferred<Unit>()
+        val releaseOldRead = CompletableDeferred<Unit>()
+        val freshAccount = TwitchVodResumeRepository.Account(
+            "42",
+            mapOf("Authorization" to "OAuth fresh-token", "Client-ID" to "cid"),
+        )
+        var currentSnapshot = account
+
+        val sync = TwitchVodResumeSync(
+            readOp = { acct, id, _ ->
+                if (acct.headers["Authorization"] == "OAuth tok") {
+                    oldReadStarted.complete(Unit)
+                    releaseOldRead.await()
+                    throw TwitchVodResumeRepository.ResumeException(TwitchVodResumeRepository.Failure.TOKEN_REJECTED)
+                }
+                TwitchVodResumeRepository.Position(id, 77L)
+            },
+            writeOp = { _, _, seconds, _ -> seconds },
+            currentAccountIdProvider = { "42" },
+            accountSnapshotProvider = { currentSnapshot },
+            clockMs = { 1_000L },
+            dispatcher = dispatcher,
+        )
+
+        val oldRead = async(dispatcher) { sync.readPosition("1001", account) }
+        oldReadStarted.await()
+
+        // User re-signs in with a fresh token while the old token's call is still in flight.
+        currentSnapshot = freshAccount
+        sync.snapshotAccount()
+
+        // Old call completes late with TOKEN_REJECTED.
+        releaseOldRead.complete(Unit)
+        assertTrue(oldRead.await().isFailure)
+
+        // Fresh token must NOT be blocked by the stale token's late failure.
+        assertEquals(null, sync.currentAccountFailure("42"))
+        val freshRead = sync.readPosition("1001", freshAccount)
+        assertTrue(freshRead.isSuccess)
+        assertEquals(77L, freshRead.getOrNull()?.seconds)
+    }
 }
