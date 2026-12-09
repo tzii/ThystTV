@@ -129,6 +129,7 @@ class MediaPlayerFragment : PlayerFragment() {
                         if (duration > 0L) {
                             (activity as? MainActivity)?.setSleepTimer(duration)
                         } else {
+                            suppressRemoteResumeOnClose = true
                             minimize()
                             (activity as? MainActivity)?.closePlayer(this@MediaPlayerFragment)
                         }
@@ -565,6 +566,7 @@ class MediaPlayerFragment : PlayerFragment() {
         player?.let { player ->
             if (player.isPlaying) {
                 player.pause()
+                onUserPausedVoD()
             } else {
                 player.start()
             }

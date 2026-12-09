@@ -41,6 +41,7 @@ import com.github.andreyasadchy.xtra.repository.PlayerRepository
 import com.github.andreyasadchy.xtra.repository.liveNotificationStartedAt
 import com.github.andreyasadchy.xtra.repository.ShownNotificationsRepository
 import com.github.andreyasadchy.xtra.repository.TranslateAllMessagesUsersRepository
+import com.github.andreyasadchy.xtra.repository.TwitchVodResumeSync
 import com.github.andreyasadchy.xtra.ui.login.ClipCredentials
 import com.github.andreyasadchy.xtra.ui.player.PlaybackService.Companion.MEDIA_PLAYLIST_REGEX
 import com.github.andreyasadchy.xtra.ui.player.PlaybackService.Companion.MULTIVARIANT_PLAYLIST_REGEX
@@ -1055,6 +1056,33 @@ class PlayerViewModel @Inject constructor(
     fun saveTranslateAllMessagesUser(channelId: String) {
         viewModelScope.launch {
             translateAllMessagesUsersRepository.saveUser(TranslateAllMessagesUser(channelId))
+        }
+    }
+
+    sealed interface VodResumeReadState {
+        data object Idle : VodResumeReadState
+        data object Loading : VodResumeReadState
+        data class Succeeded(val videoId: String, val accountId: String, val remoteSeconds: Long?) : VodResumeReadState
+        data class Failed(val videoId: String) : VodResumeReadState
+    }
+
+    private val _vodResumeReadState = MutableStateFlow<VodResumeReadState>(VodResumeReadState.Idle)
+    val vodResumeReadState: StateFlow<VodResumeReadState> = _vodResumeReadState
+
+    fun startTwitchVodResumeRead(sync: TwitchVodResumeSync, videoId: String) {
+        if (_vodResumeReadState.value !is VodResumeReadState.Idle) return
+        val account = sync.snapshotAccount()
+        if (account == null) {
+            _vodResumeReadState.value = VodResumeReadState.Failed(videoId)
+            return
+        }
+        _vodResumeReadState.value = VodResumeReadState.Loading
+        viewModelScope.launch {
+            val result = sync.readPosition(videoId, account)
+            _vodResumeReadState.value = result.fold(
+                onSuccess = { VodResumeReadState.Succeeded(videoId, account.id, it.seconds) },
+                onFailure = { VodResumeReadState.Failed(videoId) },
+            )
         }
     }
 

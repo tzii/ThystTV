@@ -127,6 +127,9 @@ class ExoPlayerFragment : PlayerFragment() {
                             if (videoType != STREAM && useController) {
                                 showController()
                             }
+                            if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                                onUserPausedVoD()
+                            }
                         }
 
                         override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
@@ -384,6 +387,7 @@ class ExoPlayerFragment : PlayerFragment() {
                         if (duration > 0L) {
                             (activity as? MainActivity)?.setSleepTimer(duration)
                         } else {
+                            suppressRemoteResumeOnClose = true
                             minimize()
                             (activity as? MainActivity)?.closePlayer(this@ExoPlayerFragment)
                         }
@@ -941,11 +945,11 @@ class ExoPlayerFragment : PlayerFragment() {
 
     override fun close() {
         savePosition()
+        playerListener?.let { player?.removeListener(it) }
+        playerListener = null
         player?.pause()
         player?.stop()
         player?.clearMediaItems()
-        playerListener?.let { player?.removeListener(it) }
-        playerListener = null
         serviceConnection?.let { requireContext().unbindService(it) }
         serviceConnection = null
         playbackService?.stopSelf()

@@ -75,6 +75,8 @@ import com.github.andreyasadchy.xtra.model.ui.ReleaseInfo
 import com.github.andreyasadchy.xtra.model.ui.SettingsDragListItem
 import com.github.andreyasadchy.xtra.model.ui.SettingsSearchItem
 import com.github.andreyasadchy.xtra.model.ui.UpdateInfo
+import com.github.andreyasadchy.xtra.repository.TwitchVodResumeRepository
+import com.github.andreyasadchy.xtra.repository.TwitchVodResumeSync
 import com.github.andreyasadchy.xtra.ui.common.IntegrityDialog
 import com.github.andreyasadchy.xtra.ui.common.SpoilerShield
 import com.github.andreyasadchy.xtra.ui.common.UpdateAvailableDialog
@@ -99,6 +101,7 @@ import com.google.android.material.appbar.AppBarLayout
 import dagger.hilt.android.AndroidEntryPoint
 import io.noties.markwon.Markwon
 import io.noties.markwon.linkify.LinkifyPlugin
+import javax.inject.Inject
 import java.util.Locale
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -136,6 +139,8 @@ private fun buildReleaseMarkdown(context: Context, releaseInfo: ReleaseInfo): St
 class SettingsActivity : AppCompatActivity() {
 
     private val updateViewModel: SettingsViewModel by viewModels()
+    @Inject
+    lateinit var twitchVodResumeSync: TwitchVodResumeSync
     private lateinit var binding: ActivitySettingsBinding
     private var changed = false
     var searchItem: String? = null
@@ -1273,6 +1278,47 @@ class SettingsActivity : AppCompatActivity() {
                 PlayerGestureGuideDialog.newInstance(PlayerGestureGuideContext.SETTINGS)
                     .show(childFragmentManager, null)
                 true
+            }
+            configureTwitchVodResumePreferences()
+        }
+
+        private fun configureTwitchVodResumePreferences() {
+            val master = findPreference<SwitchPreferenceCompat>(C.PLAYER_TWITCH_VOD_RESUME) ?: return
+            val write = findPreference<SwitchPreferenceCompat>(C.PLAYER_TWITCH_VOD_RESUME_WRITE) ?: return
+            val sync = (activity as? SettingsActivity)?.twitchVodResumeSync
+            val signedIn = sync?.isSignedIn() == true
+            if (!signedIn) {
+                master.isEnabled = false
+                write.isEnabled = false
+                master.summary = getString(R.string.settings_twitch_vod_resume_signed_out)
+                write.summary = getString(R.string.settings_twitch_vod_resume_signed_out)
+                return
+            }
+            val sessionFailure = sync.currentAccountFailure()
+            val statusSuffix = when (sessionFailure) {
+                TwitchVodResumeRepository.Failure.UNSUPPORTED_OPERATION ->
+                    "\n${getString(R.string.settings_twitch_vod_resume_status_unsupported)}"
+                TwitchVodResumeRepository.Failure.TOKEN_REJECTED,
+                TwitchVodResumeRepository.Failure.ACCOUNT_MISMATCH,
+                TwitchVodResumeRepository.Failure.CLIENT_MISMATCH,
+                -> "\n${getString(R.string.settings_twitch_vod_resume_status_auth)}"
+                TwitchVodResumeRepository.Failure.RATE_LIMITED,
+                TwitchVodResumeRepository.Failure.SERVER_ERROR,
+                -> "\n${getString(R.string.settings_twitch_vod_resume_status_cooldown)}"
+                else -> ""
+            }
+            master.summary = getString(R.string.settings_twitch_vod_resume_summary) + statusSuffix
+            master.setOnPreferenceChangeListener { _, newValue ->
+                if (newValue != true) return@setOnPreferenceChangeListener true
+                requireActivity().getAlertDialogBuilder()
+                    .setTitle(R.string.settings_twitch_vod_resume_consent_title)
+                    .setMessage(R.string.settings_twitch_vod_resume_consent_message)
+                    .setPositiveButton(R.string.settings_twitch_vod_resume_enable) { _, _ ->
+                        master.isChecked = true
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+                false
             }
         }
 

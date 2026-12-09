@@ -286,6 +286,24 @@
             app:iconSpaceReserved="false"
             app:singleLineTitle="false" />
 
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:dependency="player_use_videopositions"
+            android:key="player_twitch_vod_resume"
+            android:summary="@string/settings_twitch_vod_resume_summary"
+            android:title="@string/settings_twitch_vod_resume"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:dependency="player_twitch_vod_resume"
+            android:key="player_twitch_vod_resume_write"
+            android:summary="@string/settings_twitch_vod_resume_write_summary"
+            android:title="@string/settings_twitch_vod_resume_write"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
         <Preference
             android:key="delete_video_positions"
             android:title="@string/delete_video_positions"

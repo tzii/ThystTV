@@ -78,6 +78,14 @@
                 android:id="@+id/playerControls"
                 layout="@layout/player_layout" />
 
+            <FrameLayout
+                android:id="@+id/vodResumeBannerHost"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clickable="false"
+                android:focusable="false"
+                android:visibility="gone" />
+
             <View
                 android:id="@+id/dragView"
                 android:layout_width="match_parent"

@@ -7,4 +7,5 @@ internal enum class PlayerPopupType {
     MORE,
     FLOATING_CHAT,
     CHANNEL_SWITCHER,
+    VOD_RESUME,
 }
