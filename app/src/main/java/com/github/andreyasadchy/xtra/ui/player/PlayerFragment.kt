@@ -836,6 +836,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         val binding = _binding ?: return false
         if (context?.isTelevision() != true || !isMaximized || !useController || !binding.root.isShown) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && activity?.isInPictureInPictureMode == true) return false
+        if (event.keyCode in TV_SHORTCUT_KEYS) return dispatchTvShortcutKey(binding, event)
         if (event.keyCode !in TV_NAVIGATION_KEYS) return false
         if (tvRevealKeyCode == event.keyCode) {
             if (event.action == KeyEvent.ACTION_UP) {
@@ -863,6 +864,70 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             return true
         }
         return false
+    }
+
+    private fun dispatchTvShortcutKey(binding: FragmentPlayerBinding, event: KeyEvent): Boolean {
+        if (binding.root.findFocus()?.onCheckIsTextEditor() == true) return false
+        if (tvRevealKeyCode == event.keyCode) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                tvRevealKeyCode = null
+                return true
+            }
+            if (event.repeatCount > 0) return true
+            tvRevealKeyCode = null
+        }
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_MENU -> {
+                if (event.action != KeyEvent.ACTION_DOWN || event.isCanceled) return false
+                if (event.repeatCount > 0) return true
+                tvRevealKeyCode = KeyEvent.KEYCODE_MENU
+                when (activePlayerPopup) {
+                    PlayerPopupType.MORE -> hidePlayerPopup()
+                    null -> {
+                        if (!binding.playerControls.root.isVisible) showTvController() else showController(force = true)
+                        if (binding.playerControls.menu.visibility == View.VISIBLE && binding.playerControls.menu.isEnabled) {
+                            binding.playerControls.menu.performClick()
+                        }
+                    }
+                    else -> hidePlayerPopup()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_INFO -> {
+                if (event.action != KeyEvent.ACTION_DOWN || event.isCanceled) return false
+                if (event.repeatCount > 0) return true
+                tvRevealKeyCode = KeyEvent.KEYCODE_INFO
+                if (activePlayerPopup != null) {
+                    if (activeVolumePopupBinder != null) {
+                        activeVolumePopupBinder?.onRemoteInteraction()
+                    } else {
+                        hidePlayerPopup()
+                    }
+                } else if (binding.playerControls.root.isVisible) {
+                    binding.playerControls.root.removeCallbacks(controllerHideAction)
+                    hideController(force = true, immediate = true)
+                } else {
+                    showTvController()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                if (activePlayerPopup != null) return false
+                val target = if (event.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND) {
+                    binding.playerControls.rewind
+                } else {
+                    binding.playerControls.fastForward
+                }
+                if (target.visibility != View.VISIBLE || !target.isEnabled) return false
+                if (event.action == KeyEvent.ACTION_UP) return true
+                if (event.action != KeyEvent.ACTION_DOWN || event.isCanceled) return false
+                if (event.repeatCount > 0) return true
+                target.performClick()
+                showController(force = true)
+                true
+            }
+            else -> false
+        }
     }
 
     private fun showTvController() {
@@ -4698,6 +4763,10 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
+        )
+        private val TV_SHORTCUT_KEYS = setOf(
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO,
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
         )
         protected const val AUTO_QUALITY = "auto"
         protected const val AUDIO_ONLY_QUALITY = "audio_only"
