@@ -308,6 +308,7 @@ class ExoPlayerFragment : PlayerFragment() {
                                     if (isNetworkAvailable) {
                                         when {
                                             responseCode == 404 -> {
+                                                onStreamEnded()
                                                 Toast.makeText(requireContext(), R.string.stream_ended, Toast.LENGTH_LONG).show()
                                             }
                                             viewModel.useCustomProxy && responseCode >= 400 -> {

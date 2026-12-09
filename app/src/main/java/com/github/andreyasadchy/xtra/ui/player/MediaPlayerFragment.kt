@@ -241,6 +241,7 @@ class MediaPlayerFragment : PlayerFragment() {
                     if (responseCode != null && isNetworkAvailable) {
                         when {
                             responseCode == 404 -> {
+                                onStreamEnded()
                                 Toast.makeText(requireContext(), R.string.stream_ended, Toast.LENGTH_LONG).show()
                             }
                             viewModel.useCustomProxy && responseCode >= 400 -> {

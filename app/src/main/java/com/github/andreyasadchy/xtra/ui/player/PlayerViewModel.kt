@@ -98,7 +98,11 @@ class PlayerViewModel @Inject constructor(
     val streamResult = MutableStateFlow<String?>(null)
     private var streamResultJob: Job? = null
     val stream = MutableStateFlow<Stream?>(null)
+    val streamOffline = MutableStateFlow(false)
     private var streamJob: Job? = null
+    private var streamRefreshJob: Job? = null
+    private var lastStreamInfoFetchElapsedMs = 0L
+    private var streamInfoRequestId = 0L
     var useCustomProxy = false
     var playingAds = false
     var usingProxy = false
@@ -501,8 +505,40 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    fun markStreamOffline() {
+        streamInfoRequestId++
+        streamOffline.value = true
+    }
+
+    fun markStreamLive() {
+        streamOffline.value = false
+    }
+
+    fun refreshStreamInfoIfStale(
+        channelId: String?,
+        channelLogin: String?,
+        networkLibrary: String?,
+        helixHeaders: Map<String, String>,
+        gqlHeaders: Map<String, String>,
+        enableIntegrity: Boolean,
+        nowElapsedMs: Long = android.os.SystemClock.elapsedRealtime(),
+    ) {
+        if (!PlayerUptimePolicy.shouldRefreshOnReturn(lastStreamInfoFetchElapsedMs, nowElapsedMs)) return
+        if (streamRefreshJob?.isActive == true) return
+        streamRefreshJob = viewModelScope.launch {
+            try {
+                updateStreamInfo(channelId, channelLogin, networkLibrary, helixHeaders, gqlHeaders, enableIntegrity)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Transient return-from-background check: keep existing state on network errors.
+            }
+        }
+    }
+
     private suspend fun updateStreamInfo(channelId: String?, channelLogin: String?, networkLibrary: String?, helixHeaders: Map<String, String>, gqlHeaders: Map<String, String>, enableIntegrity: Boolean) {
-        stream.value = try {
+        val requestId = ++streamInfoRequestId
+        val loaded = try {
             val response = graphQLRepository.loadQueryUsersStream(
                 networkLibrary = networkLibrary,
                 headers = gqlHeaders,
@@ -566,6 +602,10 @@ class PlayerViewModel @Inject constructor(
                 }
             }
         }
+        if (!PlayerUptimePolicy.isLatestRequest(requestId, streamInfoRequestId)) return
+        lastStreamInfoFetchElapsedMs = android.os.SystemClock.elapsedRealtime()
+        stream.value = loaded
+        streamOffline.value = PlayerUptimePolicy.isStreamOffline(loaded)
     }
 
     fun loadVideo(networkLibrary: String?, gqlHeaders: Map<String, String>, videoId: String?, playerType: String?, supportedCodecs: String?, enableIntegrity: Boolean) {

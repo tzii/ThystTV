@@ -234,6 +234,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private var controllerIsAnimating = false
     private var controllerAnimation: ViewPropertyAnimator? = null
     private var tvRevealKeyCode: Int? = null
+    private var lastLiveStartMs: Long? = null
+    private var streamEnded = false
+    private var stoppedWhileLive = false
     private var seekPreview: SeekPreview? = null
     private var backgroundColor: Int? = null
     private var backgroundVisible = false
@@ -1745,6 +1748,11 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         repeatOnLifecycle(Lifecycle.State.STARTED) {
                             viewModel.streamResult.collectLatest {
                                 if (it != null) {
+                                    if (streamEnded || viewModel.streamOffline.value) {
+                                        streamEnded = false
+                                        viewModel.markStreamLive()
+                                        lastLiveStartMs?.let(::updateUptime)
+                                    }
                                     startStream(it)
                                     viewModel.streamResult.value = null
                                 }
@@ -1808,16 +1816,28 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                                     ) {
                                         updateStreamInfo(stream.title, stream.gameId, stream.gameSlug, stream.gameName)
                                     }
-                                    if (requireContext().prefs().getBoolean(C.PLAYER_SHOW_UPTIME, true) &&
-                                        !uptimeLayout.isVisible
-                                    ) {
-                                        stream.createdAt?.let { date ->
-                                            TwitchApiHelper.parseIso8601DateUTC(date)?.let { startedAtMs ->
-                                                updateUptime(startedAtMs)
+                                    if (!PlayerUptimePolicy.shouldApplyLiveStream(viewModel.streamOffline.value, stream)) {
+                                        onStreamEnded()
+                                    } else {
+                                        streamEnded = false
+                                        if (requireContext().prefs().getBoolean(C.PLAYER_SHOW_UPTIME, true)) {
+                                            stream.createdAt?.let { date ->
+                                                TwitchApiHelper.parseIso8601DateUTC(date)?.let { startedAtMs ->
+                                                    if (!uptimeLayout.isVisible || lastLiveStartMs != startedAtMs) {
+                                                        updateUptime(startedAtMs)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            viewModel.streamOffline.collectLatest { offline ->
+                                if (offline) onStreamEnded()
                             }
                         }
                     }
@@ -3197,13 +3217,24 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     fun updateLiveStatus(live: Boolean, serverTime: Long?, channelLogin: String?) {
         if (channelLogin == requireArguments().getString(KEY_CHANNEL_LOGIN)) {
             if (live) {
+                streamEnded = false
+                viewModel.markStreamLive()
                 restartPlayer()
+                updateUptime(serverTime?.times(1000))
+            } else {
+                onStreamEnded()
             }
-            updateUptime(serverTime?.times(1000))
         }
     }
 
+    protected fun onStreamEnded() {
+        streamEnded = true
+        viewModel.markStreamOffline()
+        updateUptime(null)
+    }
+
     private fun updateUptime(uptimeMs: Long?) {
+        if (uptimeMs != null) lastLiveStartMs = uptimeMs
         with(binding.playerControls) {
             uptimeTimer.stop()
             if (uptimeMs != null && requireContext().prefs().getBoolean(C.PLAYER_SHOW_UPTIME, true)) {
@@ -3322,6 +3353,16 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     fun restartPlayer() {
         if (viewModel.quality?.name != CHAT_ONLY_QUALITY) {
             loadStream()
+            if (videoType == STREAM) {
+                viewModel.refreshStreamInfoIfStale(
+                    channelId = requireArguments().getString(KEY_CHANNEL_ID),
+                    channelLogin = requireArguments().getString(KEY_CHANNEL_LOGIN),
+                    networkLibrary = requireContext().prefs().getString(C.NETWORK_LIBRARY, "OkHttp"),
+                    helixHeaders = TwitchApiHelper.getHelixHeaders(requireContext()),
+                    gqlHeaders = TwitchApiHelper.getGQLHeaders(requireContext()),
+                    enableIntegrity = requireContext().prefs().getBoolean(C.ENABLE_INTEGRITY, false),
+                )
+            }
         }
     }
 
@@ -4098,7 +4139,33 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         if (!isInPictureInPictureMode) showClipResult()
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (videoType == STREAM && _binding != null) {
+            if (streamEnded || viewModel.streamOffline.value) {
+                updateUptime(null)
+            } else if (lastLiveStartMs != null) {
+                updateUptime(lastLiveStartMs)
+            }
+            if (stoppedWhileLive) {
+                stoppedWhileLive = false
+                viewModel.refreshStreamInfoIfStale(
+                    channelId = requireArguments().getString(KEY_CHANNEL_ID),
+                    channelLogin = requireArguments().getString(KEY_CHANNEL_LOGIN),
+                    networkLibrary = requireContext().prefs().getString(C.NETWORK_LIBRARY, "OkHttp"),
+                    helixHeaders = TwitchApiHelper.getHelixHeaders(requireContext()),
+                    gqlHeaders = TwitchApiHelper.getGQLHeaders(requireContext()),
+                    enableIntegrity = requireContext().prefs().getBoolean(C.ENABLE_INTEGRITY, false),
+                )
+            }
+        }
+    }
+
     override fun onStop() {
+        if (videoType == STREAM && _binding != null) {
+            stoppedWhileLive = true
+            binding.playerControls.uptimeTimer.stop()
+        }
         seekPreview?.hide()
         liveRewindDiscovery?.cancel()
         liveRewindStartup?.cancel()
