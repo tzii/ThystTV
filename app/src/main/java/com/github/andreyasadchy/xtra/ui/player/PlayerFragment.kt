@@ -95,6 +95,7 @@ import com.github.andreyasadchy.xtra.model.ui.OfflineVideo
 import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.model.ui.Video
 import com.github.andreyasadchy.xtra.repository.AuthRepository
+import com.github.andreyasadchy.xtra.repository.TwitchVodResumeConsent
 import com.github.andreyasadchy.xtra.repository.TwitchVodResumeSync
 import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.chat.ChannelPointsDialog
@@ -4141,7 +4142,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 if (vodResumeEligible &&
                     videoIdStr != null &&
                     currentAccountId != null &&
-                    requireContext().prefs().getBoolean(C.PLAYER_TWITCH_VOD_RESUME, false) &&
+                    TwitchVodResumeConsent(requireContext().tokenPrefs()).canRead(currentAccountId) &&
                     !VodResumePolicy.isReadSucceededFor(requireArguments(), currentAccountId)
                 ) {
                     viewModel.startTwitchVodResumeRead(twitchVodResumeSync, videoIdStr)
@@ -4465,6 +4466,13 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         if (!viewModel.loaded.value) return
         if (!isMaximized || isInPipMode() || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         if (viewModel.quality?.name == CHAT_ONLY_QUALITY) return
+        val accountId = VodResumePolicy.readSucceededAccountId(args) ?: return
+        if (!TwitchVodResumeConsent(requireContext().tokenPrefs()).canRead(accountId) ||
+            !requireContext().prefs().getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)
+        ) {
+            dismissVodResumeTouchBanner(markHandled = true)
+            return
+        }
         if (VodResumePolicy.isPromptHandled(args)) {
             pendingVodResumeSeconds = null
             return
@@ -4582,11 +4590,10 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         if (!isAdded || videoType != VIDEO) return
         val prefs = requireContext().prefs()
         if (!prefs.getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)) return
-        if (!prefs.getBoolean(C.PLAYER_TWITCH_VOD_RESUME, false)) return
-        if (!prefs.getBoolean(C.PLAYER_TWITCH_VOD_RESUME_WRITE, false)) return
         if (!VodResumePolicy.isEligible(args)) return
         val videoId = args.getString(KEY_VIDEO_ID) ?: return
         val account = twitchVodResumeSync.snapshotAccount() ?: return
+        if (!TwitchVodResumeConsent(requireContext().tokenPrefs()).canWrite(account.id)) return
         val succeededRead = (viewModel.vodResumeReadState.value as? PlayerViewModel.VodResumeReadState.Succeeded)
             ?.takeIf { it.videoId == videoId && it.accountId == account.id }
         val readSucceeded = VodResumePolicy.isReadSucceededFor(args, account.id) || succeededRead != null

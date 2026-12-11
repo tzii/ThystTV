@@ -75,6 +75,7 @@ import com.github.andreyasadchy.xtra.model.ui.ReleaseInfo
 import com.github.andreyasadchy.xtra.model.ui.SettingsDragListItem
 import com.github.andreyasadchy.xtra.model.ui.SettingsSearchItem
 import com.github.andreyasadchy.xtra.model.ui.UpdateInfo
+import com.github.andreyasadchy.xtra.repository.TwitchVodResumeConsent
 import com.github.andreyasadchy.xtra.repository.TwitchVodResumeRepository
 import com.github.andreyasadchy.xtra.repository.TwitchVodResumeSync
 import com.github.andreyasadchy.xtra.ui.common.IntegrityDialog
@@ -1279,6 +1280,11 @@ class SettingsActivity : AppCompatActivity() {
                     .show(childFragmentManager, null)
                 true
             }
+        }
+
+        override fun onResume() {
+            super.onResume()
+            // Refresh after Android restores view state, including on account changes.
             configureTwitchVodResumePreferences()
         }
 
@@ -1286,15 +1292,20 @@ class SettingsActivity : AppCompatActivity() {
             val master = findPreference<SwitchPreferenceCompat>(C.PLAYER_TWITCH_VOD_RESUME) ?: return
             val write = findPreference<SwitchPreferenceCompat>(C.PLAYER_TWITCH_VOD_RESUME_WRITE) ?: return
             val sync = (activity as? SettingsActivity)?.twitchVodResumeSync
-            val signedIn = sync?.isSignedIn() == true
-            if (!signedIn) {
-                master.isEnabled = false
-                write.isEnabled = false
+            val accountId = sync?.snapshotAccount()?.id
+            val consent = TwitchVodResumeConsent(requireContext().tokenPrefs())
+            master.isChecked = accountId != null && consent.canRead(accountId)
+            write.isChecked = accountId != null && consent.canWrite(accountId)
+            master.isEnabled = accountId != null
+            write.isEnabled = accountId != null
+            if (accountId == null) {
                 master.summary = getString(R.string.settings_twitch_vod_resume_signed_out)
                 write.summary = getString(R.string.settings_twitch_vod_resume_signed_out)
                 return
             }
-            val sessionFailure = sync.currentAccountFailure()
+            write.summary = getString(R.string.settings_twitch_vod_resume_write_summary)
+            write.setOnPreferenceChangeListener { _, newValue -> consent.setWrite(accountId, newValue == true) }
+            val sessionFailure = sync?.currentAccountFailure(accountId)
             val statusSuffix = when (sessionFailure) {
                 TwitchVodResumeRepository.Failure.UNSUPPORTED_OPERATION ->
                     "\n${getString(R.string.settings_twitch_vod_resume_status_unsupported)}"
@@ -1309,12 +1320,19 @@ class SettingsActivity : AppCompatActivity() {
             }
             master.summary = getString(R.string.settings_twitch_vod_resume_summary) + statusSuffix
             master.setOnPreferenceChangeListener { _, newValue ->
-                if (newValue != true) return@setOnPreferenceChangeListener true
+                if (newValue != true) {
+                    if (!consent.setSync(accountId, false)) return@setOnPreferenceChangeListener false
+                    write.isChecked = false
+                    return@setOnPreferenceChangeListener true
+                }
                 requireActivity().getAlertDialogBuilder()
                     .setTitle(R.string.settings_twitch_vod_resume_consent_title)
                     .setMessage(R.string.settings_twitch_vod_resume_consent_message)
                     .setPositiveButton(R.string.settings_twitch_vod_resume_enable) { _, _ ->
-                        master.isChecked = true
+                        if (consent.setSync(accountId, true)) {
+                            write.isChecked = false
+                            master.isChecked = true
+                        }
                     }
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()
