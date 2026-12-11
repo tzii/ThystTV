@@ -15,6 +15,44 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
 
 ## Checklist
 
+### 1.8.0 signed release candidate
+
+Record the frozen SHA, workflow run, APK SHA-256, devices and results in the
+release PR. The merged debug build has a separate package and cannot test the
+upgrade. Repeat the affected checks after any candidate change.
+
+- [ ] Upgrade official 1.7.2 to the signed 1.8.0 full APK (code 22). Check
+  accounts, settings, Stats, bookmarks, downloads and floating chat positions.
+  Cold-start signed in and offline, open Saved, Bookmarks and Downloads, then
+  reconnect and retry. Check updater prompts, install permission and cancel.
+- [ ] Signed out, both Twitch VoD switches are off and disabled. Sign in, cancel
+  the dialog, then enable sync. Check that updates stay off until explicitly
+  enabled. Turn sync off and back on, switch accounts, and restore settings
+  on a fresh install. No upload permission should carry over to a new opt-in,
+  another account or another device.
+- [ ] With Twitch at least 15 seconds ahead, check Resume, Dismiss and timeout.
+  Minimize, enter PiP or fold and return while the banner is visible. Check
+  spoiler protection and that earlier progress never replaces a later position.
+  With updates on, verify pause, switching and close on Twitch. Sleep timer,
+  clips, offline playback, live rewind and explicit timestamps must stay local.
+- [ ] Switch Wi-Fi, metered Wi-Fi and mobile data on live and online VoD.
+  Check automatic and manual quality, disabling switching, paused MediaPlayer,
+  PiP video, Chat only to Audio only fallback, clips and offline exclusions.
+  Return to a live stream after backgrounding and check uptime, including
+  after a broadcast ends.
+- [ ] On Android TV check the banner, navigation rail, focus, overscan, remote
+  playback keys, Resume and Back, and followed-channel switching with Guide or
+  Channel Up/Down. Check protected titles and a single playing stream. Phones
+  and tablets should have no rail.
+- [ ] Check Channel emotes, ordinary typing, `:emote` and `@name`. Pause and
+  resume a download and play offline with emotes and cheers. Check Popular and
+  Games insets, signed-out Following with and without local follows, and the
+  HTTP proxy hint with and without a configured endpoint.
+- [ ] Exercise live and VoD playback, stream switching, rotation, minimize and
+  restore, close and reopen, PiP and background audio, speed, quality labels
+  after audio/chat-only modes, brightness, volume, seek and zoom gestures, and
+  floating chat. Verify the FOSS build omits Google features and the updater.
+
 ### 1.7.2 signed release candidate
 
 The 1.7.2 PRs (#141–#150) were checked with unit tests and on the emulator. Their own

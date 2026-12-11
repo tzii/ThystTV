@@ -1,0 +1,72 @@
+package com.github.andreyasadchy.xtra.repository
+
+import android.app.Application
+import android.content.Context
+import androidx.preference.PreferenceManager
+import androidx.preference.SwitchPreferenceCompat
+import com.github.andreyasadchy.xtra.R
+import com.github.andreyasadchy.xtra.ui.settings.PreferencesBackup
+import com.github.andreyasadchy.xtra.util.C
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.ConscryptMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [28])
+@ConscryptMode(ConscryptMode.Mode.OFF)
+class TwitchVodResumeConsentTest {
+    private val context = RuntimeEnvironment.getApplication()
+    private val accounts = context.getSharedPreferences("accounts", Context.MODE_PRIVATE)
+    private val consent = TwitchVodResumeConsent(accounts)
+
+    @Test fun `re-enabling sync always starts read-only`() {
+        accounts.edit().putString(C.USER_ID, "42").apply()
+        assertFalse(consent.canRead("42"))
+        assertFalse(consent.setWrite("42", true))
+        assertTrue(consent.setSync("42", true))
+        assertTrue(consent.canRead("42"))
+        assertFalse(consent.canWrite("42"))
+        assertTrue(consent.setWrite("42", true))
+        assertTrue(TwitchVodResumeConsent(accounts).canWrite("42"))
+        assertTrue(consent.setSync("42", false))
+        assertFalse(consent.canRead("42"))
+        assertFalse(consent.canWrite("42"))
+        assertTrue(consent.setSync("42", true))
+        assertFalse(consent.canWrite("42"))
+    }
+
+    @Test fun `signing out or switching accounts invalidates old requests and dialogs`() {
+        accounts.edit().putString(C.USER_ID, "42").apply()
+        consent.setSync("42", true)
+        consent.setWrite("42", true)
+        accounts.edit().remove(C.USER_ID).apply()
+        assertFalse(consent.canRead("42"))
+        assertFalse(consent.canWrite("42"))
+        accounts.edit().putString(C.USER_ID, "99").apply()
+        assertFalse(consent.canRead("99"))
+        assertFalse(consent.canWrite("99"))
+        assertFalse(consent.setSync("42", true))
+        assertFalse(consent.setWrite("42", true))
+        assertTrue(consent.setSync("99", true))
+        assertFalse(consent.canWrite("99"))
+    }
+
+    @Test fun `importing enabled settings does not grant consent or check either switch`() {
+        accounts.edit().putString(C.USER_ID, "42").apply()
+        val keys = listOf(C.PLAYER_TWITCH_VOD_RESUME, C.PLAYER_TWITCH_VOD_RESUME_WRITE)
+        assertTrue(PreferencesBackup.restore(PreferenceManager.getDefaultSharedPreferences(context), keys.associateWith { true }))
+        val player = PreferenceManager(context).inflateFromResource(context, R.xml.player_preferences, null)
+        for (key in keys) {
+            val preference = requireNotNull(player.findPreference<SwitchPreferenceCompat>(key))
+            assertFalse(preference.isPersistent)
+            assertFalse(preference.isChecked)
+        }
+        assertFalse(consent.canRead("42"))
+        assertFalse(consent.canWrite("42"))
+    }
+}

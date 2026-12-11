@@ -47,8 +47,8 @@ android {
         applicationId = "com.tzii.thysttv"
         minSdk = 23
         targetSdk = 36
-        versionCode = 21
-        versionName = "1.7.2"
+        versionCode = 22
+        versionName = "1.8.0"
         // The in-app APK updater. F-Droid builds update through F-Droid instead.
         buildConfigField("boolean", "SELF_UPDATER", "true")
     }

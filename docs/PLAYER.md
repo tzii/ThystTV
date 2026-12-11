@@ -1069,6 +1069,10 @@ behind an informed-consent dialog) and **Also update Twitch when I watch**
 (`player_twitch_vod_resume_write`, off by default) let signed-in users sync online VoD positions
 with Twitch's private GraphQL endpoints (`queryUserViewedVideo` / `updateUserViewedVideo`).
 
+- Consent belongs to the Twitch account on this device. The two switches use
+  account storage outside exported settings. Disabling sync clears write access,
+  so accepting the dialog again starts read-only. Check consent again before a
+  pending read or write reaches Twitch.
 - Eligibility is decided once on first `startPlayer()` before explicit-offset flags are cleared and
   persisted in fragment arguments so `Don't keep activities` recreation preserves gating and handled
   prompt state. Live streams, clips, live rewind, offline downloads, `player_use_videopositions=false`,

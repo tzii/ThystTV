@@ -4,6 +4,7 @@ import android.content.Context
 import com.github.andreyasadchy.xtra.ui.player.VodResumePolicy
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
+import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -50,8 +51,19 @@ class TwitchVodResumeSync internal constructor(
         @ApplicationContext context: Context,
         repository: TwitchVodResumeRepository,
     ) : this(
-        readOp = repository::read,
-        writeOp = repository::write,
+        // Check again at the actual request boundary. A queued operation can outlive Settings.
+        readOp = { account, videoId, current ->
+            val consent = TwitchVodResumeConsent(context.tokenPrefs())
+            repository.read(account, videoId) {
+                current() && context.prefs().getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true) && consent.canRead(account.id)
+            }
+        },
+        writeOp = { account, videoId, seconds, current ->
+            val consent = TwitchVodResumeConsent(context.tokenPrefs())
+            repository.write(account, videoId, seconds) {
+                current() && context.prefs().getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true) && consent.canWrite(account.id)
+            }
+        },
         currentAccountIdProvider = { context.tokenPrefs().getString(C.USER_ID, null)?.takeIf { it.isNotBlank() } },
         accountSnapshotProvider = {
             val userId = context.tokenPrefs().getString(C.USER_ID, null)?.takeIf { it.isNotBlank() }
@@ -143,8 +155,6 @@ class TwitchVodResumeSync internal constructor(
         acceptedBaselines[baselineKey(accountId, videoId)]
 
     fun snapshotAccount(): TwitchVodResumeRepository.Account? = accountSnapshotProvider()?.also(::refreshAccountToken)
-
-    fun isSignedIn(): Boolean = snapshotAccount() != null
 
     fun currentAccountFailure(accountId: String? = currentAccountIdProvider()): TwitchVodResumeRepository.Failure? {
         if (accountId.isNullOrBlank()) return null
