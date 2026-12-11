@@ -13,6 +13,7 @@ ThystTV is viewer-first. Protect stable playback, fast VoD controls, floating ch
 Read:
 
 - `docs/ROADMAP.md`
+- `docs/release-notes/1.8.0.md`
 - `docs/release-notes/1.7.2.md`
 - `docs/release-notes/1.7.1.md`
 - `docs/release-notes/1.7.0.md`
@@ -22,15 +23,11 @@ Read:
 - `docs/release-notes/1.5.0.md`
 - `CHANGELOG.md`
 
-This source targets 1.7.2/code 21, based on published 1.7.1/code 20. It is the
-first release with `full` and `foss` flavors (only `full` is published on GitHub;
-F-Droid builds `foss` from the tag), and adds poll and prediction voting from the
-chat cards (#129), signed-in chat history from Twitch GraphQL (on by default, with
-the third-party service as fallback), Cast stop from the notification, Settings and
-the Casting strip without a phone handoff, the sign-in screen following a live dark
-mode switch when it follows the device theme (#118) and the Cronet-to-OkHttp
-fallback where no provider exists.
-Database version remains 36. Version 1.7.1 is the upgrade baseline for the exact
+This source targets 1.8.0/code 22. It adds TV navigation and channel switching,
+account-specific Twitch VoD resume, network quality switching for online VoDs
+and channel emotes. Stable releases ship `full`. The separate `foss-v*`
+prerelease provides F-Droid with a signed reference APK for its source build.
+Database version remains 36. Version 1.7.2 is the upgrade baseline for the exact
 signed-candidate QA; debug acceptance does not certify a signed release APK.
 Cast stays experimental and off by default, and only in `full`. Authenticated TV
 sign-in and physical Cast/TV coverage retain their documented limitations. Keep player

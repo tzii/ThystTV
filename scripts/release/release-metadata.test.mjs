@@ -132,18 +132,21 @@ test("verifyPromotion rejects every mismatched field", () => {
   assert.throws(() => verifyPromotion({ extra: true }, validManifestFields), /manifest schema mismatch/);
 });
 
-test("1.7.2 release metadata is finalized", () => {
+test("1.8.0 release metadata is finalized", () => {
   const buildGradle = fs.readFileSync("app/build.gradle.kts", "utf8");
   const changelog = fs.readFileSync("CHANGELOG.md", "utf8");
   const bundledChangelog = fs.readFileSync("app/src/main/res/raw/thysttv_changelog.md", "utf8");
-  const releaseNotes = fs.readFileSync("docs/release-notes/1.7.2.md", "utf8");
-  const fastlaneNotes = fs.readFileSync("fastlane/metadata/android/en-US/changelogs/21.txt", "utf8");
+  const releaseNotes = fs.readFileSync("docs/release-notes/1.8.0.md", "utf8");
+  const fastlaneNotes = fs.readFileSync("fastlane/metadata/android/en-US/changelogs/22.txt", "utf8");
 
   assert.deepEqual(readVersionConfig(buildGradle), {
-    versionName: "1.7.2",
-    versionCode: 21,
+    versionName: "1.8.0",
+    versionCode: 22,
   });
-  assert.match(changelog, /^## \[1\.7\.2\] - \d{4}-\d{2}-\d{2}$/m);
+  assert.match(changelog, /^## \[1\.8\.0\] - \d{4}-\d{2}-\d{2}$/m);
+  assert.match(bundledChangelog, /^# ThystTV 1\.8\.0\r?\n/);
+  assert.equal(bundledChangelog.split(/^# ThystTV 1\.7\.2$/m)[0].trim().replaceAll("\r\n", "\n"),
+    releaseNotes.trim().replaceAll("\r\n", "\n"));
   assert.match(bundledChangelog, /^# ThystTV 1\.7\.2$/m);
   assert.match(bundledChangelog, /^# ThystTV 1\.7\.1$/m);
   assert.match(bundledChangelog, /^# ThystTV 1\.7\.0$/m);
@@ -155,15 +158,17 @@ test("1.7.2 release metadata is finalized", () => {
   assert.match(bundledChangelog, /^# ThystTV 1\.3\.1$/m);
   assert.match(bundledChangelog, /^# ThystTV 1\.3\.0$/m);
   assert.match(bundledChangelog, /^# ThystTV 1\.2\.1$/m);
-  assert.match(releaseNotes, /^# ThystTV 1\.7\.2$/m);
-  assert.match(releaseNotes, /Polls and predictions/);
-  assert.match(releaseNotes, /Load recent messages from Twitch when signed in/);
-  assert.match(releaseNotes, /Stop casting/);
-  assert.match(releaseNotes, /Android 13/);
-  assert.match(releaseNotes, /Two versions/);
-  assert.match(releaseNotes, /database version 36, unchanged from\s+1\.7\.1/i);
+  assertCompleteReleaseNotes(releaseNotes);
+  assert.match(releaseNotes, /^# ThystTV 1\.8\.0$/m);
+  assert.match(releaseNotes, /Android TV/);
+  assert.match(releaseNotes, /Sync VoD position with Twitch/);
+  assert.match(releaseNotes, /Also update Twitch when I watch/);
+  assert.match(releaseNotes, /Both switches start off/);
+  assert.match(releaseNotes, /Auto-switch on network change/);
+  assert.match(releaseNotes, /FOSS build for F-Droid/);
+  assert.match(releaseNotes, /database version 36, unchanged from\s+1\.7\.2/i);
   assert.doesNotMatch(releaseNotes, /TBD|TODO|placeholder|Release notes were not found/i);
-  assert.ok(fastlaneNotes.length <= 500);
+  assert.ok(fastlaneNotes.trim().length > 0 && fastlaneNotes.length <= 500);
 });
 
 test("release tag policy separates creation authority from immutable refs", () => {

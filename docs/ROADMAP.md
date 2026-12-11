@@ -1,6 +1,19 @@
 # Roadmap
 
-## 1.7.2 / code 21 (published December 2, 2026)
+## 1.8.0 / code 22
+
+- Android TV navigation rail, launcher banner, playback keys and a switcher for
+  followed live channels.
+- Optional Twitch VoD resume and separate progress updates. Each new opt-in
+  starts read-only. Network quality defaults apply during live and VoD playback.
+- Channel emotes, explicit chat autocomplete triggers, offline emotes and
+  cheers, live uptime and the F-Droid beta tester's browsing and proxy feedback.
+
+The upgrade baseline is 1.7.2. Database version 36 stays unchanged. See
+[release notes](release-notes/1.8.0.md) and [signed device checks](MANUAL_QA.md).
+The F-Droid submission still targets the verified 1.7.2 FOSS companion.
+
+## Upgrade baseline: 1.7.2 / code 21 (published December 2, 2026)
 
 - Vote in chat polls and predictions from the chat cards (#129): one-tap free poll
   votes with result bars, and a prediction sheet with balance, 10/100/1K/custom
@@ -25,7 +38,7 @@ evidence is recorded on #151. See `release-notes/1.7.2.md`. The F-Droid recipe
 submitted as fdroiddata !60245. IzzyOnDroid is not planned
 (`DISTRIBUTION.md`).
 
-## Upgrade baseline: 1.7.1 / code 20 (published November 29, 2026)
+## Previous release: 1.7.1 / code 20 (published November 29, 2026)
 
 - Rebuilt floating chat card: drag flush to any edge or corner from the top drag
   bar (taps pass through to chat, side-edge drags override gesture navigation),

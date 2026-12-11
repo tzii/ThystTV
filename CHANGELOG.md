@@ -4,8 +4,27 @@ All notable changes to ThystTV should be documented here.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-11
+
+### Added
+- Android TV has a launcher banner, a navigation rail, remote playback shortcuts and a live channel switcher. Press Guide or Channel Up/Down while watching live to browse followed channels.
+- Signed-in viewers can opt in to resume online VoDs from Twitch. Sending progress back to Twitch requires a second switch. Both options start off.
+- A Channel tab groups Twitch, 7TV, BetterTTV and FrankerFaceZ emotes for the current channel.
+
+### Changed
+- Auto-switch on network change replaces Data saver. Live streams and online VoDs follow Wi-Fi, metered Wi-Fi and mobile data defaults until you choose a quality manually. You can turn switching off.
+- Chat suggests emotes after `:` and chatters after `@`. Equally good emote matches favor the current channel.
+- Following gives signed-out viewers a hint when they have no follows. The ad playlist setting explains when the HTTP proxy applies.
+
 ### Fixed
+- Live uptime resumes after backgrounding and stays hidden after a broadcast ends.
+- VoDs stay paused across quality changes on the platform player. A Chat only preset falls back to Audio only for VoDs, and network changes keep video playing in picture-in-picture.
+- Downloaded chat handles missing emote data and cheer tiers more reliably.
+- Popular and Games leave space for the status bar. TV Settings leaves more room at screen edges.
 - The Android TV sign-in steps said to return to "Xtra"; they now say ThystTV, in every language.
+
+### Release metadata
+- Version 1.8.0 uses version code 22 and keeps database version 36. See the [release notes](docs/release-notes/1.8.0.md) for limitations and upgrade guidance.
 
 ## [1.7.2] - 2026-12-01
 
