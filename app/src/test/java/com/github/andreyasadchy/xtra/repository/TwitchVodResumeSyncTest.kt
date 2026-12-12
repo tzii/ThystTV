@@ -3,7 +3,9 @@ package com.github.andreyasadchy.xtra.repository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -188,6 +190,108 @@ class TwitchVodResumeSyncTest {
         advanceUntilIdle()
 
         assertEquals(listOf(600L), written)
+    }
+
+    @Test fun `lost reply after Twitch commits cannot let a queued backward seek overwrite progress`() = runTest {
+        checkLostWrite(timeout = false)
+    }
+
+    @Test fun `timeout protects the dispatched position until a fresh read reconciles it`() = runTest {
+        checkLostWrite(timeout = true)
+    }
+
+    private suspend fun TestScope.checkLostWrite(timeout: Boolean) {
+        var remote = 100L
+        val written = mutableListOf<Long>()
+        val accepted = mutableListOf<Long>()
+        val firstStarted = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val sync = TwitchVodResumeSync(
+            readOp = { _, id, _ -> TwitchVodResumeRepository.Position(id, remote) },
+            writeOp = { _, _, seconds, _ ->
+                written += seconds
+                if (seconds == 600L) {
+                    firstStarted.complete(Unit)
+                    if (timeout) awaitCancellation()
+                    remote = seconds
+                    release.await()
+                    throw TwitchVodResumeRepository.ResumeException(
+                        TwitchVodResumeRepository.Failure.NETWORK,
+                        mutationUncertain = true,
+                    )
+                }
+                remote = seconds
+                seconds
+            },
+            currentAccountIdProvider = { account.id },
+            accountSnapshotProvider = { account },
+            clockMs = { testScheduler.currentTime },
+            dispatcher = StandardTestDispatcher(testScheduler),
+            writeTimeoutMs = 1000L,
+        )
+        fun enqueue(seconds: Long) {
+            assertTrue(sync.enqueueWrite(TwitchVodResumeSync.WriteRequest(account, "1001", seconds) { accepted += it }))
+        }
+
+        assertEquals(100L, sync.readPosition("1001", account).getOrThrow().seconds)
+        enqueue(600L)
+        firstStarted.await()
+        enqueue(300L)
+        release.complete(Unit)
+        advanceUntilIdle()
+        enqueue(400L)
+        advanceUntilIdle()
+        assertEquals(listOf(600L), written)
+        assertTrue(accepted.isEmpty())
+        assertEquals(100L, sync.acceptedBaselineSeconds(account.id, "1001"))
+
+        if (timeout) {
+            // This request never reached Twitch. A fresh read lets progress below 600 sync again.
+            assertEquals(100L, sync.readPosition("1001", account).getOrThrow().seconds)
+            enqueue(400L)
+            advanceUntilIdle()
+            assertEquals(listOf(400L), accepted)
+        } else {
+            assertEquals(600L, remote)
+            enqueue(620L)
+            advanceUntilIdle()
+            assertEquals(listOf(620L), accepted)
+        }
+    }
+
+    @Test fun `uncertainty stays with one account and video and survives a failed read`() = runTest {
+        val other = TwitchVodResumeRepository.Account("99", account.headers)
+        var active = account
+        val written = mutableListOf<String>()
+        val sync = TwitchVodResumeSync(
+            readOp = { _, _, _ -> throw TwitchVodResumeRepository.ResumeException(TwitchVodResumeRepository.Failure.NETWORK) },
+            writeOp = { user, video, seconds, _ ->
+                written += "${user.id}:$video:$seconds"
+                if (seconds == 600L) {
+                    throw TwitchVodResumeRepository.ResumeException(
+                        TwitchVodResumeRepository.Failure.NETWORK,
+                        mutationUncertain = video == "1",
+                    )
+                }
+                seconds
+            },
+            currentAccountIdProvider = { active.id },
+            accountSnapshotProvider = { active },
+            clockMs = { testScheduler.currentTime },
+            dispatcher = StandardTestDispatcher(testScheduler),
+        )
+        fun write(video: String, seconds: Long) {
+            assertTrue(sync.enqueueWrite(TwitchVodResumeSync.WriteRequest(active, video, seconds)))
+            advanceUntilIdle()
+        }
+        write("1", 600L)
+        assertTrue(sync.readPosition("1").isFailure)
+        write("1", 300L)
+        write("2", 600L) // Failed before dispatch, so it must not block a lower write.
+        write("2", 300L)
+        active = other
+        write("1", 300L)
+        assertEquals(listOf("42:1:600", "42:2:600", "42:2:300", "99:1:300"), written)
     }
 
     @Test fun `reopen read waits for immediately queued write and honors cooldown opened by that write`() = runTest {
