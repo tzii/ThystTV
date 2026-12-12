@@ -94,6 +94,8 @@ class TwitchVodResumeSync internal constructor(
 
     private class VideoChannelState {
         val mutex = Mutex()
+        // Guarded by mutex. A lost response can hide a committed write, but is not an acknowledgement.
+        val uncertainSecondsByAccount = mutableMapOf<String, Long>()
         val slotLock = Any()
         var writeInFlight = false
         var latestPending: WriteRequest? = null
@@ -220,6 +222,7 @@ class TwitchVodResumeSync internal constructor(
                     currentAccountIdProvider() == account.id && isTokenCurrent(account)
                 }
                 position.seconds?.let { recordBaseline(account.id, videoId, it) }
+                videoState.uncertainSecondsByAccount.remove(account.id)
                 Result.success(position)
             } catch (error: CancellationException) {
                 throw error
@@ -275,7 +278,11 @@ class TwitchVodResumeSync internal constructor(
                                 currentAccountIdProvider() == request.account.id &&
                                 isTokenCurrent(request.account)
                             ) {
-                                val baseline = acceptedBaselines[baselineKey(request.account.id, request.videoId)]
+                                val accountId = request.account.id
+                                val baseline = listOfNotNull(
+                                    acceptedBaselines[baselineKey(accountId, request.videoId)],
+                                    videoState.uncertainSecondsByAccount[accountId],
+                                ).maxOrNull()
                                 val stillValidForward = baseline == null ||
                                     (request.seconds >= baseline &&
                                         request.seconds - baseline >= VodResumePolicy.WRITE_DELTA_MIN_SECONDS)
@@ -287,17 +294,22 @@ class TwitchVodResumeSync internal constructor(
                                                     isTokenCurrent(request.account)
                                             }
                                         }
-                                        recordBaseline(request.account.id, request.videoId, accepted)
+                                        recordBaseline(accountId, request.videoId, accepted)
+                                        videoState.uncertainSecondsByAccount.remove(accountId)
                                         if (currentAccountIdProvider() == request.account.id &&
                                             isTokenCurrent(request.account)
                                         ) {
                                             request.onAccepted?.invoke(accepted)
                                         }
                                     } catch (_: TimeoutCancellationException) {
-                                        // Uncertain write: never retry automatically.
+                                        // A later read or a confirmed forward write can settle this position.
+                                        videoState.uncertainSecondsByAccount[accountId] = request.seconds
                                     } catch (error: CancellationException) {
                                         throw error
                                     } catch (error: TwitchVodResumeRepository.ResumeException) {
+                                        if (error.mutationUncertain) {
+                                            videoState.uncertainSecondsByAccount[accountId] = request.seconds
+                                        }
                                         recordFailure(request.account, error.failure)
                                         if (isBlockedForAccount(request.account.id)) {
                                             shouldStopChain = true

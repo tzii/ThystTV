@@ -1092,7 +1092,11 @@ with Twitch's private GraphQL endpoints (`queryUserViewedVideo` / `updateUserVie
 - Token validation is cached in memory for up to 1 hour per account/token/client. `TwitchVodResumeSync`
   uses one in-flight write plus one latest-pending slot per video, a 5-minute cooldown on 429/5xx,
   and a per-account session circuit breaker on `UNSUPPORTED_OPERATION`, `TOKEN_REJECTED`,
-  `ACCOUNT_MISMATCH`, and `CLIENT_MISMATCH`. Uncertain writes are never retried.
+  `ACCOUNT_MISMATCH`, and `CLIENT_MISMATCH`. A timed-out write or a lost response
+  can mean Twitch saved the position. Until a successful read or a confirmed
+  forward write, the coordinator protects that position against earlier or
+  duplicate writes for the same account and video. It never reports an uncertain
+  write as accepted or retries it automatically.
 - On Android TV, the prompt hosts in `PlayerPopupType.VOD_RESUME` with **Resume** focused, `Back`
   dismissing without minimizing, and an 18 s inactivity timeout reset on key input.
 - On touch screens the banner host sits above the player gesture layer.

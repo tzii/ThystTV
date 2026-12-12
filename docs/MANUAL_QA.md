@@ -35,6 +35,8 @@ upgrade. Repeat the affected checks after any candidate change.
   toggle the player controls and that tapping outside still works.
   Minimize, enter PiP or fold and return while the banner is visible. Check
   spoiler protection and that earlier progress never replaces a later position.
+  If a progress update loses its reply, seek backward and close the VoD.
+  Check that reopening reads Twitch again and preserves the later timestamp.
   With updates on, verify pause, switching and close on Twitch. Sleep timer,
   clips, offline playback, live rewind and explicit timestamps must stay local.
 - [ ] Switch Wi-Fi, metered Wi-Fi and mobile data on live and online VoD.
