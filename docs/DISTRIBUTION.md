@@ -2,8 +2,7 @@
 
 Where ThystTV is published, which version each channel gets, and what each one needs from us.
 Checked against the IzzyOnDroid inclusion policy and the F-Droid build metadata reference on
-2026-11-30. Store decisions and the F-Droid recipe checks updated after the 1.7.2 release, on
-2026-12-02.
+2026-11-30. F-Droid submission status and companion pin updated on 2026-12-12.
 
 ## Two versions, one package name
 
@@ -15,13 +14,13 @@ The app builds in two versions (Gradle product flavors). Both use the package na
 | Features | Everything, including chat translation (ML Kit), Google Cast, Cronet from Google Play services and the in-app updater | Everything else. No translation, no Cast button, no updater. Both versions use OkHttp by default; the Cronet choice in the debug network setting needs Google Play services, so foss offers only OkHttp and, on devices that have it, Android's HttpEngine |
 | Google libraries | Yes | None. CI fails if one reaches it (`scripts/check-foss-build.sh`) |
 | Built and signed by | Our release workflow, with the official ThystTV key | The FOSS companion workflow signs with the official ThystTV key. F-Droid rebuilds from source and verifies the signed APK. |
-| Release APK size | 34.7 MB (1.7.2) | ~15.4 MB (1.7.2, local unsigned build) |
+| Release APK size | 34.8 MB (1.8.0) | ~15.4 MB (1.7.2, local unsigned build) |
 
 | Channel | Version | Signed by | Status |
 |---|---|---|---|
 | GitHub Releases | full | ThystTV | Live |
 | Obtainium | full (from GitHub Releases) | ThystTV | Live; badge in the README and on the website |
-| F-Droid main repository | foss | ThystTV (proposed) | [Signed APK verified by F-Droid CI](https://gitlab.com/fdroid/fdroiddata/-/jobs/18639410019). [fdroiddata !60245](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60245) is open. |
+| F-Droid main repository | foss | ThystTV | [F-Droid verified 1.7.2](https://gitlab.com/fdroid/fdroiddata/-/jobs/18639410019) and [merged the recipe](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60245) on December 12. Public catalog availability is still pending. |
 | Droid-ify, Neo Store and other F-Droid clients | foss (from the F-Droid main repository) | ThystTV | Follows F-Droid |
 | IzzyOnDroid | none | none | Not submitted (maintainer's decision, 2026-12-02) |
 
@@ -158,13 +157,14 @@ Google libraries, no self-updater.
 
 ### The build recipe
 
-[`docs/fdroid/com.tzii.thysttv.yml`](fdroid/com.tzii.thysttv.yml) is the draft for
-`metadata/com.tzii.thysttv.yml` in [fdroiddata](https://gitlab.com/fdroid/fdroiddata). It:
+The [local recipe](fdroid/com.tzii.thysttv.yml) keeps the accepted 1.7.2 build and
+adds the planned 1.8.0 build. The [F-Droid recipe](https://gitlab.com/fdroid/fdroiddata/-/blob/master/metadata/com.tzii.thysttv.yml)
+tracks published companion tags.
 
-- builds `gradle: [foss]` from `subdir: app`, so F-Droid runs `assembleFossRelease`;
-- checks `foss-vX.Y.Z` companion tags with `UpdateCheckMode: Tags ^foss-v\d+\.\d+\.\d+$`,
-  and adds new builds with `AutoUpdateMode: Version`;
-- reads `versionCode` and `versionName` at each tag through `UpdateCheckData`. fdroidserver's
+- F-Droid runs `assembleFossRelease` using `gradle: [foss]` and `subdir: app`.
+- `UpdateCheckMode: Tags ^foss-v\d+\.\d+\.\d+$` selects companion tags.
+  `AutoUpdateMode: Version` adds new builds.
+- `UpdateCheckData` reads `versionCode` and `versionName` at each tag. fdroidserver's
   own Gradle parsing looks for an `id("com.android.application")` or `apply plugin:` line,
   and this build declares the plugin as `alias(libs.plugins.android.application)`, so the
   recipe names the file and the two patterns instead.
@@ -188,10 +188,11 @@ as fdroiddata's merge request checklist asks; `checkupdates` adds the builds aft
 ### Signed FOSS reference APK
 
 Dispatch `FOSS release companion` on protected `master`. The workflow builds from the exact
-published 1.7.2 commit on Linux with JDK 21. A separate job signs the unsigned artifact and
+published 1.8.0 commit (`4dfe9cfb80436d2e1848be7612bebf5780f6210b`) on Linux
+with JDK 21. A separate job signs the unsigned artifact and
 verifies the package, version and official certificate. Download the signed artifact, verify
 its SHA-256 and compare it with F-Droid's unsigned APK. Upload the APK and checksum to a GitHub
-**prerelease** named `foss-v1.7.2`, pointing at the same commit as `v1.7.2`.
+**prerelease** named `foss-v1.8.0`, pointing at the same commit as `v1.8.0`.
 
 The recipe's `Binaries` template points at the separate `foss-v%v` asset. Publish the companion
 tag and its signed APK together so F-Droid can download the reference when it discovers the tag.
@@ -290,10 +291,8 @@ fdroiddata and its issue tracker are on GitLab, so this needs a free GitLab acco
 4. Answer the reviewers on the merge request. They may ask for changes to the recipe or the
    app; recipe changes go in the same branch, and app changes need a new release tag.
 
-Submitted on 2026-12-02 as [fdroiddata !60245](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60245), from the `thysttv` branch of the
-maintainer's public fork, with "allow commits from members" on. GitLab doesn't run CI for an
-unverified account (it asks for a phone number or card), so, as the template says, a note on
-the merge request asks F-Droid to run it.
+The maintainer submitted [fdroiddata !60245](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60245)
+on 2026-12-02. F-Droid ran the build and merged the recipe on 2026-12-12.
 
 ## Droid-ify, Neo Store and other F-Droid clients
 

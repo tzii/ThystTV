@@ -1,6 +1,6 @@
 # Roadmap
 
-## 1.8.0 / code 22
+## 1.8.0 / code 22 (published December 12, 2026)
 
 - Android TV navigation rail, launcher banner, playback keys and a switcher for
   followed live channels.
@@ -11,7 +11,9 @@
 
 The upgrade baseline is 1.7.2. Database version 36 stays unchanged. See
 [release notes](release-notes/1.8.0.md) and [signed device checks](MANUAL_QA.md).
-The F-Droid submission still targets the verified 1.7.2 FOSS companion.
+[GitHub Release 1.8.0](https://github.com/tzii/ThystTV/releases/tag/v1.8.0)
+uses the signed Full APK from `4dfe9cfb8`. F-Droid merged the 1.7.2 recipe
+and tracks the separate FOSS companion tags for updates.
 
 ## Upgrade baseline: 1.7.2 / code 21 (published December 2, 2026)
 

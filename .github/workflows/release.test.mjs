@@ -137,13 +137,20 @@ test("FOSS companion limits release credentials to the signing job and tracks th
   const tagFilter = new RegExp(recipe.match(/^UpdateCheckMode: Tags (.+?)\r?$/m)[1]);
   const signingKey = recipe.match(/^AllowedAPKSigningKeys: ([0-9a-f]{64})\r?$/m);
   assert.ok(source);
-  assert.ok(recipe.includes(`commit: ${source}`));
+  const version = recipe.match(/^CurrentVersion: (\d+\.\d+\.\d+)$/m)?.[1];
+  const code = recipe.match(/^CurrentVersionCode: (\d+)$/m)?.[1];
+  assert.ok(version && code);
+  const currentBuild = `  - versionName: ${version}\n    versionCode: ${code}\n    commit: ${source}\n`;
+  assert.ok(recipe.replaceAll("\r\n", "\n").includes(currentBuild));
+  assert.ok(signing.includes(`EXPECTED_VERSION_NAME: '${version}'`));
+  assert.ok(signing.includes(`EXPECTED_VERSION_CODE: '${code}'`));
+  assert.ok(signing.includes(`APK_PATH: foss-companion/ThystTV-${version}-foss.apk`));
   assert.equal(signingKey?.[1], certificate);
   assert.ok(recipe.indexOf("Builds:") < signingKey.index);
   assert.ok(signingKey.index < recipe.indexOf("AutoUpdateMode:"));
-  assert.ok(tagFilter.test("foss-v1.7.2"));
-  assert.ok(!tagFilter.test("v1.7.2"));
-  assert.ok(!tagFilter.test("debug-1.7.2"));
+  assert.ok(tagFilter.test(`foss-v${version}`));
+  assert.ok(!tagFilter.test(`v${version}`));
+  assert.ok(!tagFilter.test(`debug-${version}`));
 });
 
 test("every Gradle setup step selects the basic cache provider", () => {
