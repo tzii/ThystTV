@@ -656,43 +656,31 @@ class MediaPlayerFragment : PlayerFragment() {
         viewModel.quality = selectedQuality
         viewModel.quality?.let { quality ->
             player?.let { player ->
-                when (quality.name) {
-                    AUDIO_ONLY_QUALITY -> {
+                if (quality.name == CHAT_ONLY_QUALITY) {
+                    player.stop()
+                    playbackService?.updatePlayingState()
+                    updatePlayingState()
+                } else {
+                    if (quality.name == AUDIO_ONLY_QUALITY) {
                         player.setDisplay(null)
                         binding.playerSurface.visibility = View.GONE
-                        quality.url?.let {
-                            val wasPlaying = player.isPlaying
-                            val position = player.currentPosition.toLong()
-                            player.reset()
-                            if (playbackService?.offlineVideoId != null) {
-                                player.setDataSource(requireContext(), it.toUri())
-                            } else {
-                                player.setDataSource(it)
-                            }
-                            playbackService?.seekPosition = position
-                            playbackService?.startOnPrepared = wasPlaying
-                            player.prepareAsync()
-                        }
                     }
-                    CHAT_ONLY_QUALITY -> {
-                        player.stop()
-                        playbackService?.updatePlayingState()
-                        updatePlayingState()
-                    }
-                    else -> {
-                        quality.url?.let {
-                            val wasPlaying = player.isPlaying
-                            val position = player.currentPosition.toLong()
-                            player.reset()
-                            if (playbackService?.offlineVideoId != null) {
-                                player.setDataSource(requireContext(), it.toUri())
-                            } else {
-                                player.setDataSource(it)
-                            }
-                            playbackService?.seekPosition = position
-                            playbackService?.startOnPrepared = wasPlaying
-                            player.prepareAsync()
+                    quality.url?.let { url ->
+                        // Chat only stops (or never prepares) the live source. It has no pause or seek state.
+                        val leavingChatOnly = viewModel.previousQuality?.name == CHAT_ONLY_QUALITY
+                        val shouldStart = leavingChatOnly || player.isPlaying
+                        val position = if (leavingChatOnly) null else player.currentPosition.toLong()
+                        player.reset()
+                        if (playbackService?.offlineVideoId != null) {
+                            player.setDataSource(requireContext(), url.toUri())
+                        } else {
+                            player.setDataSource(url)
                         }
+                        playbackService?.seekPosition = position
+                        playbackService?.startOnPrepared = shouldStart
+                        player.prepareAsync()
+                    }
+                    if (quality.name != AUDIO_ONLY_QUALITY) {
                         if (surfaceCreated) {
                             player.setDisplay(binding.playerSurface.holder)
                         }

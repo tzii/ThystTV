@@ -1049,6 +1049,8 @@ VoDs unless the viewer chose a quality manually.
   `chat_only`).
 - Platform `MediaPlayer` preserves paused state (`MediaPlayerService.startOnPrepared`) across
   quality-driven source reloads so a network handoff never resumes a paused VoD.
+  Leaving Chat only starts the selected live source without seeking because
+  Chat only stops playback entirely.
 
 ## Android TV navigation rail and live channel switcher
 
@@ -1093,6 +1095,8 @@ with Twitch's private GraphQL endpoints (`queryUserViewedVideo` / `updateUserVie
   `ACCOUNT_MISMATCH`, and `CLIENT_MISMATCH`. Uncertain writes are never retried.
 - On Android TV, the prompt hosts in `PlayerPopupType.VOD_RESUME` with **Resume** focused, `Back`
   dismissing without minimizing, and an 18 s inactivity timeout reset on key input.
+- On touch screens the banner host sits above the player gesture layer.
+  Its buttons handle their own taps. The empty area passes touches to the player.
 
 ## Human QA Handoff
 

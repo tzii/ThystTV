@@ -31,6 +31,8 @@ upgrade. Repeat the affected checks after any candidate change.
   on a fresh install. No upload permission should carry over to a new opt-in,
   another account or another device.
 - [ ] With Twitch at least 15 seconds ahead, check Resume, Dismiss and timeout.
+  Tap both buttons directly on a compact phone. Check that they do not
+  toggle the player controls and that tapping outside still works.
   Minimize, enter PiP or fold and return while the banner is visible. Check
   spoiler protection and that earlier progress never replaces a later position.
   With updates on, verify pause, switching and close on Twitch. Sleep timer,
@@ -38,6 +40,9 @@ upgrade. Repeat the affected checks after any candidate change.
 - [ ] Switch Wi-Fi, metered Wi-Fi and mobile data on live and online VoD.
   Check automatic and manual quality, disabling switching, paused MediaPlayer,
   PiP video, Chat only to Audio only fallback, clips and offline exclusions.
+  With the platform MediaPlayer, leave live Chat only for video and for
+  Audio only. Confirm playback starts without pressing Play. Repeat with
+  a network handoff from Chat only to video.
   Return to a live stream after backgrounding and check uptime, including
   after a broadcast ends.
 - [ ] On Android TV check the banner, navigation rail, focus, overscan, remote
