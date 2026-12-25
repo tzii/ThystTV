@@ -39,6 +39,11 @@ that compiles both runs out of memory. Shared tests must pass in each, and
 ./gradlew testFossDebugUnitTest
 ```
 
+Local builds reuse earlier task outputs from Gradle's build cache (`~/.gradle/caches/build-cache-1`),
+even after a clean or in another worktree. Unit tests whose inputs haven't changed are reported as
+`FROM-CACHE` and don't run, and then `app/build/ui-previews/` isn't written either. Add `--rerun` to
+run them anyway, or `--no-build-cache` to build everything from source. CI never uses this cache.
+
 For release-related work also run:
 
 ```bash
