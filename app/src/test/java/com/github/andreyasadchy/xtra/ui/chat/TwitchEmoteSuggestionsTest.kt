@@ -117,4 +117,21 @@ class TwitchEmoteSuggestionsTest {
         mergeThirdPartySuggestions(target, listOf(globalWave))
         assertEquals("channel", (target.single() as Emote).url1x)
     }
+
+    @Test fun `merging keeps the order and upgrades every later copy in place`() {
+        val chatter = Any()
+        val target = mutableListOf<Any?>(chatter, Emote(name = "Kappa"), Emote(name = "Wave", source = Emote.GLOBAL_FFZ))
+        mergeThirdPartySuggestions(target, listOf(
+            Emote(name = "New", url1x = "global", source = Emote.GLOBAL_BTTV),
+            Emote(name = "Wave", source = Emote.CHANNEL_FFZ),
+            Emote(name = " ", source = Emote.CHANNEL_STV),
+            // The same name twice in one batch: the better source wins, wherever it comes.
+            Emote(name = "New", url1x = "channel", source = Emote.CHANNEL_BTTV),
+            Emote(name = "Wave", source = Emote.GLOBAL_STV),
+        ))
+        assertSame(chatter, target[0])
+        assertEquals(listOf("Kappa", "Wave", "New"), target.filterIsInstance<Emote>().map { it.name })
+        assertEquals(Emote.CHANNEL_FFZ, (target[2] as Emote).source)
+        assertEquals("channel", (target[3] as Emote).url1x)
+    }
 }

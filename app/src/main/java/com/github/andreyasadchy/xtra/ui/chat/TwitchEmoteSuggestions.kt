@@ -43,11 +43,19 @@ internal fun channelEmotesForTab(userEmotes: List<Emote>, thirdPartyEmotes: List
  */
 internal fun mergeThirdPartySuggestions(target: MutableList<Any?>, emotes: List<Emote>) {
     synchronized(target) {
+        // This runs on the main thread while a chat opens, with thousands of emotes on both
+        // sides, so names are looked up instead of scanning the list for each emote.
+        val indexByName = HashMap<String, Int>()
+        target.forEachIndexed { index, item ->
+            val name = (item as? Emote)?.name
+            if (name != null && !indexByName.containsKey(name)) indexByName[name] = index
+        }
         for (emote in emotes) {
             val name = emote.name
             if (name.isNullOrBlank()) continue
-            val existingIndex = target.indexOfFirst { it is Emote && it.name == name }
-            if (existingIndex < 0) {
+            val existingIndex = indexByName[name]
+            if (existingIndex == null) {
+                indexByName[name] = target.size
                 target.add(emote)
             } else {
                 val existing = target[existingIndex] as Emote
@@ -75,8 +83,10 @@ private fun emotePrecedence(emote: Emote): Int = when (emote.source) {
 internal fun replaceTwitchSuggestions(target: MutableList<Any?>, emotes: List<Emote>) {
     synchronized(target) {
         target.removeAll { it is Emote && !it.thirdParty }
+        val names = target.mapNotNullTo(HashSet()) { (it as? Emote)?.name }
         for (emote in emotes) {
-            if (!emote.name.isNullOrBlank() && emote !in target) {
+            val name = emote.name
+            if (!name.isNullOrBlank() && names.add(name)) {
                 target.add(emote)
             }
         }
