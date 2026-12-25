@@ -114,6 +114,9 @@ android {
     }
     lint {
         disable += "ContentDescription"
+        // checkTestSources is false by default so tests report no lint issues, yet AGP still
+        // analyzes all unit/androidTest sources unless ignored (~1.5-2 min per lint run).
+        ignoreTestSources = true
     }
     // ML Kit's translation libraries only run on arm64 (see BuildFeatures.chatTranslation).
     // Foss has none of them, so these patterns match nothing there.
