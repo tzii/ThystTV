@@ -208,7 +208,8 @@ test("structured APK verification always runs after pinned Java 21 setup", () =>
 
 test("workflow exposes the build-once promotion state machine", () => {
   assert.match(workflow, /expected_rc_sha:/);
-  assert.match(workflow, /build_signed_rc:/);
+  assert.match(workflow, /build_unsigned_rc:/);
+  assert.match(workflow, /sign_rc:/);
   assert.match(workflow, /verify_release_tag:/);
 });
 
@@ -252,22 +253,25 @@ test("default and job permissions are least privilege", () => {
 test("keystore handling is guarded and cleaned up", () => {
   assert.match(workflow, /release-keystore\.jks/);
   assert.match(workflow, /if:\s*always\(\)/);
-  // The dispatch target, tests and lint must pass before the job that decodes the keystore starts.
-  const [checks, build] = workflow.split(/^ {2}build_signed_rc:\s*$/m);
-  const promotionStart = build.search(/^ {2}verify_release_tag:\s*$/m);
-  assert.match(build.slice(0, promotionStart), /base64 --decode > app\/release-keystore\.jks/);
-  assert.match(build, /^\s*needs: \[assert_rc_target, check_rc_source\]\s*$/m);
-  assert.doesNotMatch(build.slice(0, build.indexOf("    steps:")), /^ {4}if:/m);
-  assert.match(checks, /^ {4}needs: assert_rc_target$/m);
-  assert.match(checks, /^ {8}task: \[testFullDebugUnitTest, testFossDebugUnitTest, lintFullDebug\]$/m);
-  assert.match(checks, /^ {8}run: \.\/gradlew \$\{\{ matrix\.task \}\} /m);
-  assert.doesNotMatch(checks, /secrets\.|continue-on-error/);
+  // The dispatch target, tests, lint and unsigned build must pass before the signing job starts,
+  // and neither tests/lint nor Gradle ever see signing secrets.
+  const [preSign, signAndAfter] = workflow.split(/^ {2}sign_rc:\s*$/m);
+  const promotionStart = signAndAfter.search(/^ {2}verify_release_tag:\s*$/m);
+  const signJob = signAndAfter.slice(0, promotionStart);
+  assert.match(signJob, /base64 --decode > app\/release-keystore\.jks/);
+  assert.match(signJob, /^\s*needs: \[assert_rc_target, check_rc_source, build_unsigned_rc\]\s*$/m);
+  assert.doesNotMatch(signJob.slice(0, signJob.indexOf("    steps:")), /^ {4}if:/m);
+  assert.doesNotMatch(signJob, /\.\/gradlew/);
+  assert.match(preSign, /^ {4}needs: assert_rc_target$/m);
+  assert.match(preSign, /^ {8}task: \[testFullDebugUnitTest, testFossDebugUnitTest, lintFullDebug\]$/m);
+  assert.match(preSign, /^ {8}run: \.\/gradlew \$\{\{ matrix\.task \}\} /m);
+  assert.doesNotMatch(preSign, /secrets\.|continue-on-error/);
   // AGP creates unit-test tasks only for the debug build type, so a Release one fails the RC.
   assert.doesNotMatch(workflow, /\w*ReleaseUnitTest/);
 });
 
 test("the release builds and ships only the full version", () => {
-  const build = workflow.split(/^\s{2}build_signed_rc:\s*$/m)[1]?.split(/^\s{2}verify_release_tag:\s*$/m)[0] ?? "";
+  const build = workflow.split(/^\s{2}build_unsigned_rc:\s*$/m)[1]?.split(/^\s{2}sign_rc:\s*$/m)[0] ?? "";
   assert.match(build, /gradlew[^\n]*assembleFullRelease/);
   assert.doesNotMatch(build, /gradlew[^\n]*assemble(Foss)?Release\b/);
   assert.match(build, /find app\/build\/outputs\/apk\/full\/release -name '\*\.apk'/);

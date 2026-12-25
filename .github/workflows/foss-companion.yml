@@ -27,6 +27,13 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+        with:
+          cache-provider: basic
+          # CI writes the shared dependency cache.
+          cache-read-only: true
+
       - name: Build and check the unsigned FOSS APK
         run: |
           set -euo pipefail

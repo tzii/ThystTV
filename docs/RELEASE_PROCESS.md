@@ -68,11 +68,12 @@ gh workflow run release.yml --repo tzii/ThystTV --ref master -f expected_rc_sha=
 ```
 
 `assert_rc_target` asserts the dispatch targets `master` at exactly `$rcSha`.
-`check_rc_source` then runs both versions' unit tests and lint in parallel jobs that hold no
-signing secret. Only when all of them pass does `build_signed_rc` start: it decodes
-`app/release-keystore.jks` with `umask 077` and an exit cleanup, builds the signed APK,
-verifies package/version/code/certificate against the pinned official certificate, and
-uploads the APK, APK checksum, manifest, and manifest checksum as artifact `{rc_sha}-{run_id}`
+`check_rc_source` (both versions' unit tests and lint) and `build_unsigned_rc`
+(unsigned `assembleFullRelease`) then run in parallel in jobs that hold no signing secret.
+Only when all of them pass does `sign_rc` start: without running Gradle, it decodes
+`app/release-keystore.jks` with `umask 077` and an exit cleanup, signs the unsigned APK with
+`apksigner`, verifies package/version/code/certificate against the pinned official certificate,
+and uploads the APK, APK checksum, manifest, and manifest checksum as artifact `{rc_sha}-{run_id}`
 with `overwrite: false`.
 
 ## Independent APK and manifest verification
