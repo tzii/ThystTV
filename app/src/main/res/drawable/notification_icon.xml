@@ -4,7 +4,8 @@
     android:height="24dp"
     android:viewportWidth="256"
     android:viewportHeight="256">
+    <!-- Launcher gem silhouette. The play cutout is wound in reverse, so it needs no fillType on API 23. -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="m233 96.31-153.6-88.31-56.78 31.76v175.4l56.44 33.22 153.9-89.69v-62.4z" />
+        android:pathData="M76.54,20.13 A14.37,14.37 0 0 1 91.26,19.89 L223.86,95.91 A11.37,11.37 0 0 1 229.54,105.79 L229.54,150.21 A11.37,11.37 0 0 1 223.86,160.09 L91.26,236.11 A14.37,14.37 0 0 1 76.54,235.87 L41.28,213.96 A14.37,14.37 0 0 1 34.46,201.75 L34.46,54.25 A14.37,14.37 0 0 1 41.28,42.04 Z M97.67,83.46 A5.99,5.99 0 0 0 88.69,88.67 L88.69,167.33 A5.99,5.99 0 0 0 97.67,172.54 L166.81,132.67 A5.39,5.39 0 0 0 166.81,123.33 Z" />
 </vector>

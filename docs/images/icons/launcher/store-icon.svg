@@ -2,69 +2,24 @@
   <title>ThystTV store icon</title>
   <desc>Full-bleed opaque 512px master for Google Play rounded-square presentation. The centered gem has at least 76px of padding. Google Play applies the corner mask on upload; export this master as a 512px sRGB PNG.</desc>
   <defs>
-    <linearGradient id="bevel" x1="78" y1="64" x2="110" y2="106" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#C4A4FF" />
-      <stop offset="1" stop-color="#9864E7" />
-    </linearGradient>
-    <linearGradient id="crown" x1="108" y1="58" x2="176" y2="110" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#A276EE" />
-      <stop offset="1" stop-color="#7040BD" />
-    </linearGradient>
-    <linearGradient id="glint" x1="138" y1="103" x2="169" y2="128" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#AD82F1" />
-      <stop offset="1" stop-color="#824ACE" />
-    </linearGradient>
-    <linearGradient id="rim" x1="80" y1="76" x2="177" y2="182" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#9563E0" />
-      <stop offset="1" stop-color="#6C39B4" />
-    </linearGradient>
-    <linearGradient id="inset" x1="78" y1="95" x2="106" y2="177" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#8552CA" />
-      <stop offset="1" stop-color="#6535A7" />
-    </linearGradient>
-    <linearGradient id="recess" x1="105" y1="79" x2="149" y2="126" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#6D3FA8" />
-      <stop offset="1" stop-color="#45216F" />
-    </linearGradient>
-    <linearGradient id="depth" x1="144" y1="131" x2="104" y2="192" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#51267E" />
-      <stop offset="1" stop-color="#7842BE" />
-    </linearGradient>
-    <linearGradient id="lower" x1="153" y1="130" x2="170" y2="159" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#9864E7" />
-      <stop offset="1" stop-color="#7541C4" />
-    </linearGradient>
-    <linearGradient id="foundation" x1="164" y1="157" x2="110" y2="199" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#8050C6" />
-      <stop offset="1" stop-color="#6938AB" />
-    </linearGradient>
-  </defs>
-  <defs>
     <radialGradient id="background-lift" cx="112" cy="100" r="160" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#211832" />
       <stop offset="0.55" stop-color="#14101F" />
       <stop offset="1" stop-color="#0B0912" />
     </radialGradient>
   </defs>
-  <g transform="scale(2)">
-    <path fill="url(#background-lift)" d="M0,0 H256 V256 H0 Z" />
-  </g>
-  <g transform="translate(-64 -64) scale(2.5)">
-    <!-- Opaque underpaint prevents transparent seams between shared facet edges. -->
-    <path fill="#7541C4" d="M102,56 L194,109 L194,147 L102,200 L70,180 L70,76 Z" />
-    <path fill="url(#crown)" d="M102,56 L194,109 L138,104 Z" />
-    <path fill="url(#glint)" d="M138,104 L194,109 L156,128 Z" />
-    <path fill="url(#rim)" d="M194,109 L194,147 L156,128 Z" />
-    <path fill="url(#lower)" d="M156,128 L194,147 L138,152 Z" />
-    <path fill="url(#foundation)" d="M194,147 L102,200 L138,152 Z" />
-    <path fill="url(#bevel)" d="M70,76 L102,56 L108,100 Z" />
-    <path fill="url(#rim)" d="M70,76 L94,128 L70,180 Z" />
-    <path fill="url(#inset)" d="M70,76 L108,100 L94,128 Z" />
-    <path fill="url(#foundation)" d="M94,128 L108,156 L70,180 Z" />
-    <path fill="url(#inset)" d="M70,180 L108,156 L102,200 Z" />
-    <path fill="url(#recess)" d="M102,56 L138,104 L156,128 L108,100 Z" />
-    <path fill="url(#depth)" d="M102,200 L108,156 L156,128 L138,152 Z" />
-    <path fill="#7040BD" d="M94,128 L108,100 L108,156 Z" />
-    <path fill="#00E5EF" d="M108,100 L156,128 L108,156 Z" />
-  </g>
+  <path fill="url(#background-lift)" transform="scale(2)" d="M0,0 H256 V256 H0 Z" />
+  <path fill="#A821B8" d="M191.04,75.96 A23.51,23.51 0 0 1 203.09,79.09 L420.06,203.5 A18.61,18.61 0 0 1 426.82,210.35 A18.61,18.61 0 0 1 429.37,219.66 L429.37,292.34 A18.61,18.61 0 0 1 420.06,308.5 L203.09,432.91 A23.51,23.51 0 0 1 191.04,436.04 L278.22,256 Z" />
+  <path fill="#8A1BB0" d="M426.82,301.65 A18.61,18.61 0 0 1 420.06,308.5 L203.09,432.91 A23.51,23.51 0 0 1 191.04,436.04 L278.22,256 Z" />
+  <path fill="#B038EA" d="M191.04,75.96 A23.51,23.51 0 0 1 203.09,79.09 L420.06,203.5 A18.61,18.61 0 0 1 426.82,210.35 L331.12,256 L278.22,256 Z" />
+  <path fill="#E655DC" d="M283.02,194.19 L426.82,210.35 L331.12,256 L278.22,256 Z" />
+  <path fill="#D42DB2" d="M331.12,256 L426.82,301.65 L283.02,317.81 L278.22,256 Z" />
+  <path fill="#A27BFF" d="M113.07,123.86 A23.51,23.51 0 0 1 121.3,115.34 L178.99,79.49 A23.51,23.51 0 0 1 191.04,75.96 L239.04,217.7 Z" />
+  <path fill="#5E22B4" d="M191.04,436.04 A23.51,23.51 0 0 1 178.99,432.51 L121.3,396.66 A23.51,23.51 0 0 1 113.07,388.14 L239.04,295.08 Z" />
+  <path fill="#7A3AF2" d="M113.07,388.14 A23.51,23.51 0 0 1 110.13,376.68 L110.13,135.32 A23.51,23.51 0 0 1 113.07,123.86 L192.02,256 Z" />
+  <path fill="#5F20CF" d="M113.07,123.86 L203.78,183.12 L219.45,256 L171.55,256 Z" />
+  <path fill="#4A179F" d="M203.78,183.12 L219.45,256 L203.78,328.88 L113.07,388.14 Z" />
+  <path fill="#5418B4" d="M191.04,75.96 L331.12,256 L219.45,271.57 L203.78,183.12 Z" />
+  <path fill="#651389" d="M191.04,436.04 L203.78,328.88 L219.45,256 L331.12,256 Z" />
+  <path fill="#3FE0FF" d="M198.88,191.64 A9.8,9.8 0 0 1 213.57,183.12 L326.71,248.36 A8.82,8.82 0 0 1 326.71,263.64 L213.57,328.88 A9.8,9.8 0 0 1 198.88,320.36 Z" />
 </svg>
