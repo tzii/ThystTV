@@ -103,7 +103,7 @@ internal class KeepaliveWatchdog(
     @Synchronized
     private fun isCurrent(watch: Long) = this.watch == watch
 
-    /** Traffic arrived; restart the idle period. */
+    /** Traffic arrived; restart the idle period (disposable CI cache probe). */
     @Synchronized
     fun feed() {
         probing = false
