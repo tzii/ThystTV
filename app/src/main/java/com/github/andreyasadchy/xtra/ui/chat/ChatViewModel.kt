@@ -102,7 +102,7 @@ class ChatViewModel @Inject constructor(
     private var stvEventApiJob: Job? = null
     private var stvUserId: String? = null
     private var stvLastPresenceUpdate: Long? = null
-    private val allEmotes = mutableListOf<String>()
+    private val allEmotes = HashSet<String>()
     private var started = false
     var autoReconnect = true
 
@@ -1740,7 +1740,7 @@ class ChatViewModel @Inject constructor(
         val currentTime = System.currentTimeMillis()
         synchronized(allEmotes) {
             message.split(' ').forEach { word ->
-                allEmotes.find { it == word }?.let { usedEmotes.add(RecentEmote(word, currentTime)) }
+                if (word in allEmotes) usedEmotes.add(RecentEmote(word, currentTime))
             }
         }
         if (usedEmotes.isNotEmpty()) {
