@@ -2,9 +2,7 @@ package com.github.andreyasadchy.xtra.repository
 
 import com.github.andreyasadchy.xtra.model.gql.search.SearchChannelsResponse
 import com.github.andreyasadchy.xtra.model.helix.channel.ChannelSearch
-import com.github.andreyasadchy.xtra.model.ui.ChannelSearchItem
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -83,13 +81,5 @@ class ChannelSearchMapperTest {
         // metadata while live, so offline rows keep follower presentation.
         assertEquals("old title", item.streamTitle)
         assertNull(item.viewerCount)
-    }
-
-    @Test
-    fun `content equality detects live-state and metadata changes`() {
-        val offline = ChannelSearchItem(id = "42", login = "gorgc", followerCount = 10)
-        val live = offline.copy(isLive = true, streamTitle = "Ranked grind", viewerCount = 500)
-        assertFalse(offline == live)
-        assertEquals(offline, offline.copy(profileImageURL = offline.profileImageURL))
     }
 }

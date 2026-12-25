@@ -50,7 +50,7 @@ class ChannelPointRewardsLayoutTest {
     @Test fun `short and wide layouts retain scroll viewport at enlarged fonts`() {
         for (scale in listOf(1f, 2f)) {
             val context = context(scale)
-            for ((width, height) in listOf(280 to 260, 600 to 500, 280 to 260)) {
+            for ((width, height) in listOf(280 to 260, 600 to 500, 600 to 260)) {
                 val binding = DialogChannelPointRewardsBinding.inflate(LayoutInflater.from(context))
                 binding.balance.text = "Balance: 1,234,567 points"
                 binding.status.text = "Twitch did not confirm the outcome. Points may have been spent."
