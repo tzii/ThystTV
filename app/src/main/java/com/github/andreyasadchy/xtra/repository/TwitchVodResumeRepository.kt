@@ -165,15 +165,11 @@ class TwitchVodResumeRepository internal constructor(
         }
     }
 
-    internal fun invalidateValidationCache(accountId: String? = null) {
-        if (accountId == null) {
-            validationCache.clear()
-        } else {
-            val iterator = validationCache.keys.iterator()
-            while (iterator.hasNext()) {
-                if (iterator.next().accountId == accountId) {
-                    iterator.remove()
-                }
+    private fun invalidateValidationCache(accountId: String) {
+        val iterator = validationCache.keys.iterator()
+        while (iterator.hasNext()) {
+            if (iterator.next().accountId == accountId) {
+                iterator.remove()
             }
         }
     }

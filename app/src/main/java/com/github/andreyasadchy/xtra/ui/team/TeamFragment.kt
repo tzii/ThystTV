@@ -64,10 +64,6 @@ class TeamFragment : PagedListFragment(), Scrollable, IntegrityDialog.CallbackLi
     private val viewModel: TeamViewModel by viewModels()
     private lateinit var pagingAdapter: PagingDataAdapter<Stream, out RecyclerView.ViewHolder>
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-    }
-
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentTeamBinding.inflate(inflater, container, false)
         return binding.root

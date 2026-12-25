@@ -211,8 +211,6 @@ class HermesWebSocket(
                     }
                     "keepalive" -> keepAlive(webSocket)
                     "reconnect" -> {
-                        //val reconnect = json.optJSONObject("reconnect")
-                        //val reconnectUrl = if (reconnect?.isNull("url") == false) reconnect.optString("url").takeIf { it.isNotBlank() } else null
                         keepalive.stop()
                         webSocket.disconnect()
                     }

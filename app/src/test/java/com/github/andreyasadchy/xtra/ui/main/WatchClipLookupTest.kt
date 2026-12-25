@@ -45,7 +45,7 @@ class WatchClipLookupTest {
     @Before fun setup() {
         Dispatchers.setMain(dispatcher)
         viewModel = MainViewModel(
-            RuntimeEnvironment.getApplication(), gql, mock(), mock(), mock(), mock(), null, null, mock(), mock(), mock(), mock(),
+            RuntimeEnvironment.getApplication(), gql, mock(), mock(), mock(), null, null, mock(), mock(), mock(), mock(),
         )
         wheneverBlocking { gql.loadClipData(anyOrNull(), any(), anyOrNull()) }.thenReturn(
             ClipDataResponse(data = ClipDataResponse.Data(ClipDataResponse.Clip(ClipDataResponse.User(id = "1", login = "channel")))),

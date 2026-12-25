@@ -1,8 +1,6 @@
 package com.github.andreyasadchy.xtra.util
 
 import android.graphics.Rect
-import android.content.Context
-import android.view.inputmethod.InputMethodManager
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.recyclerview.widget.RecyclerView
@@ -49,27 +47,4 @@ fun ViewPager2.reduceDragSensitivity() {
 
 fun View.visible() {
     visibility = View.VISIBLE
-}
-
-fun View.invisible() {
-    visibility = View.INVISIBLE
-}
-
-fun View.gone() {
-    visibility = View.GONE
-}
-
-fun View.hideKeyboard() {
-    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-    imm?.hideSoftInputFromWindow(windowToken, 0)
-}
-
-fun View.enable() {
-    isEnabled = true
-    alpha = 1f
-}
-
-fun View.disable() {
-    isEnabled = false
-    alpha = 0.6f
 }

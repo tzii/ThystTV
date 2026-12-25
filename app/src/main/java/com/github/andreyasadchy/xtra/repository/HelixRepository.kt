@@ -6,7 +6,6 @@ import android.os.ext.SdkExtensions
 import androidx.core.net.toUri
 import com.github.andreyasadchy.xtra.model.helix.channel.ChannelSearchResponse
 import com.github.andreyasadchy.xtra.model.helix.chat.BadgesResponse
-import com.github.andreyasadchy.xtra.model.helix.chat.ChatUsersResponse
 import com.github.andreyasadchy.xtra.model.helix.chat.CheerEmotesResponse
 import com.github.andreyasadchy.xtra.model.helix.chat.EmoteSetsResponse
 import com.github.andreyasadchy.xtra.model.helix.chat.UserEmotesResponse
@@ -742,50 +741,6 @@ class HelixRepository @Inject constructor(
                     headers(headers.toHeaders())
                 }.build()).execute().use { response ->
                     json.decodeFromString<CheerEmotesResponse>(response.body.string())
-                }
-            }
-        }
-    }
-
-    suspend fun getChatters(networkLibrary: String?, headers: Map<String, String>, channelId: String?, userId: String?, limit: Int? = null, offset: String? = null): ChatUsersResponse = withContext(Dispatchers.IO) {
-        val url = "https://api.twitch.tv/helix/chat/chatters".toUri().buildUpon().apply {
-            channelId?.let { appendQueryParameter("broadcaster_id", it) }
-            userId?.let { appendQueryParameter("moderator_id", it) }
-            limit?.let { appendQueryParameter("first", it.toString()) }
-            offset?.let { appendQueryParameter("after", it) }
-        }.build().toString()
-        when {
-            networkLibrary == "HttpEngine" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7 && httpEngine != null -> {
-                val response = suspendCancellableCoroutine { continuation ->
-                    httpEngine.get().newUrlRequestBuilder(url, cronetExecutor, HttpEngineUtils.byteArrayUrlCallback(continuation)).apply {
-                        headers.forEach { addHeader(it.key, it.value) }
-                    }.build().start()
-                }
-                json.decodeFromString<ChatUsersResponse>(String(response.second))
-            }
-            networkLibrary == "Cronet" && cronetEngine != null -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    val request = UrlRequestCallbacks.forStringBody(RedirectHandlers.alwaysFollow())
-                    cronetEngine.get().newUrlRequestBuilder(url, request.callback, cronetExecutor).apply {
-                        headers.forEach { addHeader(it.key, it.value) }
-                    }.build().start()
-                    val response = request.future.get().responseBody as String
-                    json.decodeFromString<ChatUsersResponse>(response)
-                } else {
-                    val response = suspendCancellableCoroutine { continuation ->
-                        cronetEngine.get().newUrlRequestBuilder(url, getByteArrayCronetCallback(continuation), cronetExecutor).apply {
-                            headers.forEach { addHeader(it.key, it.value) }
-                        }.build().start()
-                    }
-                    json.decodeFromString<ChatUsersResponse>(String(response.second))
-                }
-            }
-            else -> {
-                okHttpClient.newCall(Request.Builder().apply {
-                    url(url)
-                    headers(headers.toHeaders())
-                }.build()).execute().use { response ->
-                    json.decodeFromString<ChatUsersResponse>(response.body.string())
                 }
             }
         }

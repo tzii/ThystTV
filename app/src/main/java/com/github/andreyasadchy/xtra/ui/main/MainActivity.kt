@@ -651,7 +651,7 @@ class MainActivity : AppCompatActivity() {
                     tokenPrefs().edit {
                         putLong(C.UPDATE_LAST_CHECKED, System.currentTimeMillis())
                     }
-                    showUpdateDownloadDialog(updateInfo.downloadUrl)
+                    viewModel.downloadUpdate(prefs.getString(C.NETWORK_LIBRARY, "OkHttp"), updateInfo.downloadUrl)
                 }
             },
             onLater = {
@@ -661,10 +661,6 @@ class MainActivity : AppCompatActivity() {
             },
             onGithub = { url -> openUpdateUrl(url, markChecked = false) }
         )
-    }
-
-    private fun showUpdateDownloadDialog(downloadUrl: String) {
-        viewModel.downloadUpdate(prefs.getString(C.NETWORK_LIBRARY, "OkHttp"), downloadUrl)
     }
 
     private fun openUpdateUrl(url: String, markChecked: Boolean) {
@@ -1116,10 +1112,6 @@ class MainActivity : AppCompatActivity() {
 
     fun downloadClip(filesDir: String, clipId: String?, title: String?, createdAt: String?, durationSeconds: Int?, videoId: String?, videoOffsetSeconds: Int?, channelId: String?, channelLogin: String?, channelName: String?, channelImage: String?, thumbnail: String?, gameId: String?, gameSlug: String?, gameName: String?, url: String, downloadPath: String, quality: String, downloadChat: Boolean, downloadChatEmotes: Boolean, wifiOnly: Boolean) {
         viewModel.downloadClip(prefs.getString(C.NETWORK_LIBRARY, "OkHttp"), filesDir, clipId, title, createdAt, durationSeconds, videoId, videoOffsetSeconds, channelId, channelLogin, channelName, channelImage, thumbnail, gameId, gameSlug, gameName, url, downloadPath, quality, downloadChat, downloadChatEmotes, wifiOnly)
-    }
-
-    fun popFragment() {
-        navController.navigateUp()
     }
 
     private fun initNavigation() {

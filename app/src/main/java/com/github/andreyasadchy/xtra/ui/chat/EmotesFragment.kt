@@ -168,7 +168,6 @@ class EmotesFragment : Fragment() {
         const val TAB_RECENT = 0
         const val TAB_CHANNEL = 1
         const val TAB_TWITCH = 2
-        const val TAB_THIRD_PARTY = 3
 
         fun newInstance(position: Int): EmotesFragment {
             return EmotesFragment().apply {

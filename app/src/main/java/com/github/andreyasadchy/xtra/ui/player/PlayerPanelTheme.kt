@@ -17,7 +17,6 @@ data class PlayerPanelColors(
     val onPanel: Int,
     val secondaryText: Int,
     val panelStroke: Int,
-    val handle: Int,
     val primary: Int,
     val controlFill: Int,
     val selectedFill: Int,
@@ -93,7 +92,6 @@ object PlayerPanelTheme {
             // short full-surface portrait sheets.
             secondaryText = ColorUtils.setAlphaComponent(onPanel, if (lightPanel) 176 else 210),
             panelStroke = ColorUtils.blendARGB(panel, onPanel, strokeAlpha),
-            handle = ColorUtils.setAlphaComponent(onPanel, if (lightPanel) 96 else 128),
             primary = primary,
             controlFill = ColorUtils.blendARGB(panel, onPanel, controlBlend),
             selectedFill = primary,

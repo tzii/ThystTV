@@ -90,9 +90,6 @@ class EventSubWebSocket(
                         }
                         "session_keepalive" -> keepAlive(webSocket)
                         "session_reconnect" -> {
-                            //val payload = json.optJSONObject("payload")
-                            //val session = payload?.optJSONObject("session")
-                            //val reconnectUrl = if (session?.isNull("reconnect_url") == false) session.optString("reconnect_url").takeIf { it.isNotBlank() } else null
                             keepalive.stop()
                             webSocket.disconnect()
                         }
