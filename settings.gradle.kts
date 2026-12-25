@@ -19,6 +19,14 @@ dependencyResolutionManagement {
     }
 }
 
+// CI saves ~/.gradle between runs. Without this, a release or a test job could reuse an earlier
+// run's compiled code or test results instead of making its own.
+buildCache {
+    local {
+        isEnabled = providers.environmentVariable("CI").orNull.isNullOrEmpty()
+    }
+}
+
 rootProject.name = "ThystTV"
 include(":app")
 include(":baselineprofile")
