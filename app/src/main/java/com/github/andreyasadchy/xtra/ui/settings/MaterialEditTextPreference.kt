@@ -51,7 +51,6 @@ class MaterialEditTextPreference : EditTextPreferenceDialogFragmentCompat() {
         }
         onPrepareDialogBuilder(builder)
 
-        // Create the dialog
         val dialog: Dialog = builder.create()
         requestInputMethod(dialog)
         return dialog
