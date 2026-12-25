@@ -2,7 +2,6 @@ package com.github.andreyasadchy.xtra.ui.stats
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.github.andreyasadchy.xtra.db.MonthlyWatchTime
 import com.github.andreyasadchy.xtra.model.stats.CategoryWatchTime
 import com.github.andreyasadchy.xtra.model.stats.HourlyWatchTime
 import com.github.andreyasadchy.xtra.model.stats.ScreenTime
@@ -43,19 +42,12 @@ class StatsViewModel @Inject constructor(
     val watchStreak: StateFlow<WatchStreak?> = repository.getWatchStreakFlow()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     
-    // Category breakdown for last 30 days
     private val _categoryBreakdown = MutableStateFlow<List<CategoryWatchTime>>(emptyList())
     val categoryBreakdown: StateFlow<List<CategoryWatchTime>> = _categoryBreakdown.asStateFlow()
     
-    // Hourly breakdown (heatmap data)
     private val _hourlyBreakdown = MutableStateFlow<List<HourlyWatchTime>>(emptyList())
     val hourlyBreakdown: StateFlow<List<HourlyWatchTime>> = _hourlyBreakdown.asStateFlow()
     
-    // Monthly summaries
-    private val _monthlySummary = MutableStateFlow<List<MonthlyWatchTime>>(emptyList())
-    val monthlySummary: StateFlow<List<MonthlyWatchTime>> = _monthlySummary.asStateFlow()
-    
-    // Streamer loyalty
     private val _streamerLoyalty = MutableStateFlow<List<StreamerLoyalty>>(emptyList())
     val streamerLoyalty: StateFlow<List<StreamerLoyalty>> = _streamerLoyalty.asStateFlow()
 
@@ -72,7 +64,6 @@ class StatsViewModel @Inject constructor(
             
             _categoryBreakdown.value = repository.getCategoryBreakdown(startDate, endDate)
             _hourlyBreakdown.value = repository.getHourlyBreakdown(startDate, endDate)
-            _monthlySummary.value = repository.getMonthlySummary(12)
             _streamerLoyalty.value = if (_timeRange.value == StatsTimeRange.ALL_TIME) {
                 repository.getStreamerLoyalty(10)
             } else {

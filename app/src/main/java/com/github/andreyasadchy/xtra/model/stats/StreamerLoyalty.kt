@@ -28,8 +28,6 @@
              maxSessionCount: Int,
              maxDistinctDays: Int
          ): Float {
-             if (maxWatchSeconds == 0L && maxSessionCount == 0 && maxDistinctDays == 0) return 0f
-             
              val timeScore = if (maxWatchSeconds > 0) {
                  (totalWatchSeconds.toFloat() / maxWatchSeconds) * 40f
              } else 0f
