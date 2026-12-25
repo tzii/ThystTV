@@ -122,8 +122,30 @@ jobs:
             -keypass 123456 \
             -dname "CN=Android Debug,O=Android,C=US"
 
+      # PRs restore master's clean incremental build state read-only and strip previous outputs
+      # so APKs and reports are always freshly produced. Pushes to master always build clean.
+      - name: Restore incremental full build state
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/build
+          key: ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
+          restore-keys: |
+            ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-
+
+      - name: Clear previous APK and report outputs
+        if: github.event_name == 'pull_request'
+        run: rm -rf app/build/outputs/apk app/build/reports app/build/test-results
+
       - name: Build full debug
         run: ./gradlew assembleFullDebug
+
+      - name: Save clean master incremental full build state
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/build
+          key: ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
 
       - name: Verify structured APK signer integration
         run: |
@@ -194,6 +216,19 @@ jobs:
             -keypass 123456 \
             -dname "CN=Android Debug,O=Android,C=US"
 
+      - name: Restore incremental full build state
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/build
+          key: ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
+          restore-keys: |
+            ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-
+
+      - name: Clear previous APK and report outputs
+        if: github.event_name == 'pull_request'
+        run: rm -rf app/build/outputs/apk app/build/reports app/build/test-results
+
       - name: Run full unit tests (shard ${{ matrix.shard }}/2)
         env:
           SHARD_INDEX: ${{ matrix.shard }}
@@ -246,8 +281,28 @@ jobs:
             -keypass 123456 \
             -dname "CN=Android Debug,O=Android,C=US"
 
+      - name: Restore incremental foss build state
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/build
+          key: ci-incr-foss-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
+          restore-keys: |
+            ci-incr-foss-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-
+
+      - name: Clear previous APK and report outputs
+        if: github.event_name == 'pull_request'
+        run: rm -rf app/build/outputs/apk app/build/reports app/build/test-results
+
       - name: Build foss debug
         run: ./gradlew assembleFossDebug
+
+      - name: Save clean master incremental foss build state
+        if: github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/build
+          key: ci-incr-foss-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
 
       # F-Droid builds foss from source; it must never pick up a Google library or the updater.
       - name: Check the foss build has no Google libraries
@@ -296,6 +351,19 @@ jobs:
             -storepass 123456 \
             -keypass 123456 \
             -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Restore incremental foss build state
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/build
+          key: ci-incr-foss-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
+          restore-keys: |
+            ci-incr-foss-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-
+
+      - name: Clear previous APK and report outputs
+        if: github.event_name == 'pull_request'
+        run: rm -rf app/build/outputs/apk app/build/reports app/build/test-results
 
       - name: Run foss unit tests (shard ${{ matrix.shard }}/2)
         env:
@@ -348,6 +416,19 @@ jobs:
             -storepass 123456 \
             -keypass 123456 \
             -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Restore incremental full build state
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/build
+          key: ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
+          restore-keys: |
+            ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-
+
+      - name: Clear previous APK and report outputs
+        if: github.event_name == 'pull_request'
+        run: rm -rf app/build/outputs/apk app/build/reports app/build/test-results
 
       - name: Run lint
         run: ./gradlew lintFullDebug

@@ -22,6 +22,8 @@ const permittedActions = new Set([
   "gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb",
   "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
   "actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c",
+  "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+  "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
 ]);
 
 function actionSteps(workflowName, contents) {
@@ -276,6 +278,20 @@ test("PR CI keeps Google libraries and the updater out of foss", () => {
   assert.match(ciWorkflow, /--configuration fossReleaseRuntimeClasspath/);
   assert.match(ciWorkflow, /bash scripts\/check-foss-build\.sh foss-dependencies\.txt app\/build\/outputs\/apk\/foss\/debug\/app-foss-debug\.apk/);
   assert.match(ciWorkflow, /gradlew testFossDebugUnitTest/);
+});
+
+test("incremental build cache is read-only on PRs, clean on master, and never used in releases", () => {
+  const cacheSteps = actionSteps("CI", ciWorkflow).filter((step) => step.uses.startsWith("actions/cache/"));
+  assert.ok(cacheSteps.length > 0);
+  for (const step of cacheSteps) {
+    if (step.uses.startsWith("actions/cache/save@")) {
+      assert.match(step.block, /^ {8}if: github\.event_name == 'push'\s*$/m, `${step.stepName} may only save on push to master`);
+    } else if (step.uses.startsWith("actions/cache/restore@")) {
+      assert.match(step.block, /^ {8}if: github\.event_name == 'pull_request'\s*$/m, `${step.stepName} may only restore on pull requests`);
+    }
+  }
+  assert.doesNotMatch(workflow, /actions\/cache\//, "release workflow must never restore incremental build state");
+  assert.doesNotMatch(fossCompanion, /actions\/cache\//, "FOSS companion must never restore incremental build state");
 });
 
 test("CI test sharding covers every shard and fails closed on invalid shard configuration", () => {
