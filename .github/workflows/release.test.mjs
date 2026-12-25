@@ -287,12 +287,27 @@ test("PR CI keeps Google libraries and the updater out of foss", () => {
 test("incremental build cache is read-only on PRs, clean on master, and never used in releases", () => {
   const cacheSteps = actionSteps("CI", ciWorkflow).filter((step) => step.uses.startsWith("actions/cache/"));
   assert.ok(cacheSteps.length > 0);
+  const saveKeys = new Set();
+  const restoreKeys = [];
   for (const step of cacheSteps) {
+    assert.doesNotMatch(
+      step.block,
+      /\*\*\/\*\.gradle\*/,
+      `${step.stepName} must list build files explicitly so .gradle/ created during a build cannot skew save vs restore hashes`,
+    );
+    const key = step.block.match(/^ {10}key:\s*(.+)$/m)?.[1]?.trim();
+    assert.ok(key, `${step.stepName} must define a cache key`);
     if (step.uses.startsWith("actions/cache/save@")) {
       assert.match(step.block, /^ {8}if: github\.event_name == 'push'\s*$/m, `${step.stepName} may only save on push to master`);
+      saveKeys.add(key);
     } else if (step.uses.startsWith("actions/cache/restore@")) {
       assert.match(step.block, /^ {8}if: github\.event_name == 'pull_request'\s*$/m, `${step.stepName} may only restore on pull requests`);
+      restoreKeys.push(key);
     }
+  }
+  assert.ok(saveKeys.size > 0 && restoreKeys.length > 0);
+  for (const key of restoreKeys) {
+    assert.ok(saveKeys.has(key), `restore key must match a master save key: ${key}`);
   }
   assert.doesNotMatch(workflow, /actions\/cache\//, "release workflow must never restore incremental build state");
   assert.doesNotMatch(fossCompanion, /actions\/cache\//, "FOSS companion must never restore incremental build state");

@@ -129,9 +129,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: app/build
-          key: ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
+          key: ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'app/build.gradle.kts', 'baselineprofile/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
           restore-keys: |
-            ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-
+            ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'app/build.gradle.kts', 'baselineprofile/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-
 
       - name: Clear previous APK and report outputs
         if: github.event_name == 'pull_request'
@@ -145,7 +145,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: app/build
-          key: ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
+          key: ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'app/build.gradle.kts', 'baselineprofile/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
 
       - name: Verify structured APK signer integration
         run: |
@@ -221,9 +221,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: app/build
-          key: ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
+          key: ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'app/build.gradle.kts', 'baselineprofile/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
           restore-keys: |
-            ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-
+            ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'app/build.gradle.kts', 'baselineprofile/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-
 
       - name: Clear previous APK and report outputs
         if: github.event_name == 'pull_request'
@@ -286,9 +286,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: app/build
-          key: ci-incr-foss-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
+          key: ci-incr-foss-v1-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'app/build.gradle.kts', 'baselineprofile/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
           restore-keys: |
-            ci-incr-foss-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-
+            ci-incr-foss-v1-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'app/build.gradle.kts', 'baselineprofile/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-
 
       - name: Clear previous APK and report outputs
         if: github.event_name == 'pull_request'
@@ -302,7 +302,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: app/build
-          key: ci-incr-foss-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
+          key: ci-incr-foss-v1-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'app/build.gradle.kts', 'baselineprofile/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
 
       # F-Droid builds foss from source; it must never pick up a Google library or the updater.
       - name: Check the foss build has no Google libraries
@@ -357,9 +357,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: app/build
-          key: ci-incr-foss-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
+          key: ci-incr-foss-v1-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'app/build.gradle.kts', 'baselineprofile/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
           restore-keys: |
-            ci-incr-foss-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-
+            ci-incr-foss-v1-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'app/build.gradle.kts', 'baselineprofile/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-
 
       - name: Clear previous APK and report outputs
         if: github.event_name == 'pull_request'
@@ -422,9 +422,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: app/build
-          key: ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
+          key: ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'app/build.gradle.kts', 'baselineprofile/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
           restore-keys: |
-            ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('**/*.gradle*', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-
+            ci-incr-full-v1-${{ runner.os }}-${{ hashFiles('build.gradle.kts', 'settings.gradle.kts', 'app/build.gradle.kts', 'baselineprofile/build.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties') }}-
 
       - name: Clear previous APK and report outputs
         if: github.event_name == 'pull_request'
