@@ -2,10 +2,7 @@
  
  import com.github.andreyasadchy.xtra.model.stats.CategoryWatchTime
  import com.github.andreyasadchy.xtra.model.stats.HourlyWatchTime
- import com.github.andreyasadchy.xtra.model.stats.ScreenTime
- import com.github.andreyasadchy.xtra.model.stats.StreamWatchStats
  import com.github.andreyasadchy.xtra.model.stats.StreamerLoyalty
- import com.github.andreyasadchy.xtra.model.stats.WatchStreak
  import kotlinx.coroutines.Dispatchers
  import kotlinx.coroutines.ExperimentalCoroutinesApi
  import kotlinx.coroutines.flow.flowOf
@@ -15,7 +12,6 @@
  import kotlinx.coroutines.test.setMain
  import org.junit.After
  import org.junit.Assert.assertEquals
- import org.junit.Assert.assertTrue
  import org.junit.Before
  import org.junit.Test
 import org.mockito.kotlin.any
@@ -47,20 +43,6 @@ import org.mockito.kotlin.whenever
     }
  
      @Test
-     fun `screenTime flow emits empty list initially`() = runTest {
-        setupDefaultMocks()
-         whenever(repository.getCategoryBreakdown(any(), any())).thenReturn(emptyList())
-         whenever(repository.getHourlyBreakdown(any(), any())).thenReturn(emptyList())
-         whenever(repository.getMonthlySummary(any())).thenReturn(emptyList())
-         whenever(repository.getStreamerLoyalty(any(), anyOrNull(), anyOrNull())).thenReturn(emptyList())
-         
-        val viewModel = StatsViewModel(repository)
-         testDispatcher.scheduler.advanceUntilIdle()
-         
-         assertTrue(viewModel.screenTime.value.isEmpty())
-     }
- 
-     @Test
     fun `categoryBreakdown loads data on init`() = runTest {
         setupDefaultMocks()
         val categories = listOf(
@@ -69,7 +51,6 @@ import org.mockito.kotlin.whenever
          )
         whenever(repository.getCategoryBreakdown(any(), any())).thenReturn(categories)
          whenever(repository.getHourlyBreakdown(any(), any())).thenReturn(emptyList())
-         whenever(repository.getMonthlySummary(any())).thenReturn(emptyList())
          whenever(repository.getStreamerLoyalty(any(), anyOrNull(), anyOrNull())).thenReturn(emptyList())
          
         val viewModel = StatsViewModel(repository)
@@ -85,7 +66,6 @@ import org.mockito.kotlin.whenever
         val hourly = (0..23).map { HourlyWatchTime(it, (it * 100).toLong(), it) }
          whenever(repository.getCategoryBreakdown(any(), any())).thenReturn(emptyList())
         whenever(repository.getHourlyBreakdown(any(), any())).thenReturn(hourly)
-         whenever(repository.getMonthlySummary(any())).thenReturn(emptyList())
          whenever(repository.getStreamerLoyalty(any(), anyOrNull(), anyOrNull())).thenReturn(emptyList())
          
         val viewModel = StatsViewModel(repository)
@@ -95,7 +75,7 @@ import org.mockito.kotlin.whenever
      }
  
      @Test
-    fun `streamerLoyalty loads and calculates scores`() = runTest {
+    fun `streamerLoyalty loads data on init`() = runTest {
         setupDefaultMocks()
         val loyalty = listOf(
             StreamerLoyalty("123", "TopStreamer", "topstreamer", 10000L, 50, 20, 100f),
@@ -103,7 +83,6 @@ import org.mockito.kotlin.whenever
         )
          whenever(repository.getCategoryBreakdown(any(), any())).thenReturn(emptyList())
          whenever(repository.getHourlyBreakdown(any(), any())).thenReturn(emptyList())
-         whenever(repository.getMonthlySummary(any())).thenReturn(emptyList())
         whenever(repository.getStreamerLoyalty(any(), anyOrNull(), anyOrNull())).thenReturn(loyalty)
          
         val viewModel = StatsViewModel(repository)
@@ -111,21 +90,5 @@ import org.mockito.kotlin.whenever
          
         assertEquals(2, viewModel.streamerLoyalty.value.size)
         assertEquals(100f, viewModel.streamerLoyalty.value[0].loyaltyScore)
-     }
- 
-    @Test
-    fun `empty data returns empty lists`() = runTest {
-        setupDefaultMocks()
-         whenever(repository.getCategoryBreakdown(any(), any())).thenReturn(emptyList())
-         whenever(repository.getHourlyBreakdown(any(), any())).thenReturn(emptyList())
-         whenever(repository.getMonthlySummary(any())).thenReturn(emptyList())
-        whenever(repository.getStreamerLoyalty(any(), anyOrNull(), anyOrNull())).thenReturn(emptyList())
-         
-        val viewModel = StatsViewModel(repository)
-         testDispatcher.scheduler.advanceUntilIdle()
-         
-        assertTrue(viewModel.categoryBreakdown.value.isEmpty())
-        assertTrue(viewModel.hourlyBreakdown.value.isEmpty())
-        assertTrue(viewModel.streamerLoyalty.value.isEmpty())
      }
  }

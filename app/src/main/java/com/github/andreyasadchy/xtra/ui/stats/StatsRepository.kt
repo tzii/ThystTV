@@ -1,6 +1,5 @@
 package com.github.andreyasadchy.xtra.ui.stats
 
-import com.github.andreyasadchy.xtra.db.MonthlyWatchTime
 import com.github.andreyasadchy.xtra.db.ScreenTimeDao
 import com.github.andreyasadchy.xtra.db.StreamWatchStatsDao
 import com.github.andreyasadchy.xtra.db.WatchSessionDao
@@ -21,8 +20,6 @@ class StatsRepository @Inject constructor(
     private val watchSessionDao: WatchSessionDao,
     private val watchStreakDao: WatchStreakDao
 ) {
-
-    fun getScreenTimeFlow(date: String): Flow<ScreenTime?> = screenTimeDao.getScreenTimeFlow(date)
 
     suspend fun updateScreenTime(date: String, secondsToAdd: Long) {
         val current = screenTimeDao.getScreenTime(date)
@@ -55,20 +52,8 @@ class StatsRepository @Inject constructor(
         return watchSessionDao.getCategoryBreakdown(startDate, endDate)
     }
     
-    fun getCategoryBreakdownFlow(startDate: String, endDate: String): Flow<List<CategoryWatchTime>> {
-        return watchSessionDao.getCategoryBreakdownFlow(startDate, endDate)
-    }
-    
     suspend fun getHourlyBreakdown(startDate: String, endDate: String): List<HourlyWatchTime> {
         return watchSessionDao.getHourlyBreakdown(startDate, endDate)
-    }
-    
-    fun getHourlyBreakdownFlow(startDate: String, endDate: String): Flow<List<HourlyWatchTime>> {
-        return watchSessionDao.getHourlyBreakdownFlow(startDate, endDate)
-    }
-    
-    suspend fun getMonthlySummary(limit: Int = 12): List<MonthlyWatchTime> {
-        return watchSessionDao.getMonthlySummary(limit)
     }
     
     // Streamer Loyalty

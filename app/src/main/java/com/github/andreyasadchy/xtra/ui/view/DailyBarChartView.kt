@@ -14,9 +14,7 @@ import com.github.andreyasadchy.xtra.ui.stats.StatsChartScale
 import java.util.Locale
 
 /**
- * Custom bar chart view for displaying daily screen time.
- * Shows 7 days of data with animated bars, grid lines, and day labels.
- * Automatically adapts to light/dark theme.
+ * Custom bar chart view for displaying daily screen time with animated bars, grid lines, and labels.
  */
 class DailyBarChartView @JvmOverloads constructor(
     context: Context,
@@ -91,22 +89,10 @@ class DailyBarChartView @JvmOverloads constructor(
             typedValue.data
         }
 
-        // Apply theme colors (can be overridden by XML attrs)
         barPaint.color = primaryColor
         gridLinePaint.color = outlineColor
         labelPaint.color = onSurfaceColor
         gridLabelPaint.color = onSurfaceColor
-
-        // Apply XML attributes if provided
-        context.theme.obtainStyledAttributes(attrs, R.styleable.DailyBarChartView, 0, 0).apply {
-            try {
-                barPaint.color = getColor(R.styleable.DailyBarChartView_barColor, primaryColor)
-                gridLinePaint.color = getColor(R.styleable.DailyBarChartView_gridLineColor, outlineColor)
-                labelPaint.color = getColor(R.styleable.DailyBarChartView_labelColor, onSurfaceColor)
-            } finally {
-                recycle()
-            }
-        }
     }
 
     fun setData(dayData: List<DayData>, animate: Boolean = true) {
@@ -181,11 +167,9 @@ class DailyBarChartView @JvmOverloads constructor(
         if (chartWidth <= 0 || chartHeight <= 0) return
 
         for ((seconds, label) in gridLines) {
-            if (seconds <= maxSeconds) {
-                val y = chartBottom - (seconds.toFloat() / maxSeconds * chartHeight)
-                canvas.drawLine(leftMargin, y, width - rightMargin, y, gridLinePaint)
-                canvas.drawText(label, leftMargin - 6f * density, y + gridLabelPaint.textSize / 3f, gridLabelPaint)
-            }
+            val y = chartBottom - (seconds.toFloat() / maxSeconds * chartHeight)
+            canvas.drawLine(leftMargin, y, width - rightMargin, y, gridLinePaint)
+            canvas.drawText(label, leftMargin - 6f * density, y + gridLabelPaint.textSize / 3f, gridLabelPaint)
         }
 
         // Calculate bar dimensions

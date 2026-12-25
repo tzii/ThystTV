@@ -10,9 +10,6 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ScreenTimeDao {
     @Query("SELECT * FROM screen_time WHERE date = :date")
-    fun getScreenTimeFlow(date: String): Flow<ScreenTime?>
-
-    @Query("SELECT * FROM screen_time WHERE date = :date")
     suspend fun getScreenTime(date: String): ScreenTime?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
