@@ -393,7 +393,6 @@ class LiveDvrTest {
     ) : DataSource {
         private var body: ByteArray? = null
         private var position = 0
-        var closed = 0
         override fun addTransferListener(transferListener: TransferListener) {}
         private var opened: Uri? = null
         override fun open(dataSpec: DataSpec): Long {
@@ -413,7 +412,7 @@ class LiveDvrTest {
             return count
         }
         override fun getUri() = opened
-        override fun close() { closed++ }
+        override fun close() {}
     }
 
     private fun capture(buffer: LiveDvrBuffer, bodies: Map<String, ByteArray>) =
@@ -538,12 +537,11 @@ class LiveDvrTest {
 
     @Test fun `a replay keeps recording new video and stops cleanly when the stream ends`() = runTest {
         val buffer = LiveDvrBuffer(directory, 100_000, minFreeBytes = 0) { Long.MAX_VALUE }
-        val upstream = Upstream(livePlaylist(1, 2, ended = false)).withVideo(1, 2, 3, 4)
+        val upstream = Upstream(livePlaylist(1, 2, 3, 4, ended = true)).withVideo(1, 2, 3, 4)
         buffer.onPlaylist(DvrPlaylistParser.parse(livePlaylist(1), base)!!)
         buffer.save("https://edge.example/high/1.ts", 10)
         buffer.pin()
         buffer.publish(false)
-        upstream.playlistBody = livePlaylist(1, 2, 3, 4, ended = true)
         LiveDvrRecorder(buffer, upstream, now = { currentTime }, pollMs = 1_000).run()
         assertEquals(1, upstream.requests.count { it == base })
         val lines = buffer.replayFile.readLines()

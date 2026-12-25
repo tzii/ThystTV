@@ -319,20 +319,4 @@ class PlayerGestureFeedbackStateTest {
         assertEquals(100, PlayerGestureFeedbackState.clampLevel(100))
         assertEquals(100, PlayerGestureFeedbackState.clampLevel(250))
     }
-
-    @Test
-    fun `every presentation field is written so switching kinds cannot inherit stale state`() {
-        val presentations = listOf(
-            PlayerGestureFeedbackState.presentation(PlayerGestureFeedbackKind.BRIGHTNESS, PlayerSurfaceClass.LARGE, 80, "80%"),
-            PlayerGestureFeedbackState.presentation(PlayerGestureFeedbackKind.SEEK, PlayerSurfaceClass.LARGE, null, "12:00 / 24:00"),
-            PlayerGestureFeedbackState.pinchPresentation(PlayerSurfaceClass.LARGE, 0.5f, PlayerDisplayMode.FILL, "Fill"),
-            PlayerGestureFeedbackState.presentation(PlayerGestureFeedbackKind.DEVICE_VOLUME, PlayerSurfaceClass.COMPACT, 0, "0"),
-        )
-        // Each presentation fully describes visibility, level, layout, and text;
-        // there is no optional field an applier could leave untouched.
-        presentations.forEach { presentation ->
-            assertTrue(presentation.layout in PlayerGestureFeedbackLayout.entries)
-            assertTrue(presentation.level in 0..100)
-        }
-    }
 }

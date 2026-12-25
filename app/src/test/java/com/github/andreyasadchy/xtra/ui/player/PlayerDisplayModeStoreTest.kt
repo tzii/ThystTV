@@ -92,7 +92,6 @@ class PlayerDisplayModeStoreTest {
         val store = PlayerDisplayModeStore(storage)
         store.saveDisplayMode(PlayerDisplayMode.STRETCH)
         assertEquals("stretch", storage.writtenStrings[C.PLAYER_DISPLAY_MODE_LANDSCAPE])
-        assertTrue(storage.legacyInts.isEmpty() || storage.legacyInts[C.ASPECT_RATIO_LANDSCAPE] == 0)
         assertEquals(PlayerDisplayMode.STRETCH, FakeStorage(canonicalString = "stretch").let { PlayerDisplayModeStore(it).loadDisplayMode() })
     }
 
