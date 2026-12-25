@@ -51,7 +51,7 @@ internal fun settingsSearchItems(
     val preferenceManager = PreferenceManager(context)
     return screens.flatMap { screen ->
         preferenceManager.inflateFromResource(context, screen.xml, null).leafPreferences().mapNotNull {
-            if (it is PreferenceCategory || it.key in hiddenKeys) return@mapNotNull null
+            if (it.key in hiddenKeys) return@mapNotNull null
             SettingsSearchItem(
                 navDirections = screen.directions,
                 location = screen.title,
