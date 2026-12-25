@@ -285,13 +285,35 @@ test("the required verify check fails unless every other CI job passed", () => {
   assert.deepEqual([...needs, "verify"].sort(), jobs.sort(), "verify must need every other CI job");
   assert.match(verify, /^ {4}if: always\(\)\s*$/m);
 
-  const script = verify.match(/^ {8}run: \|\s*\r?\n([\s\S]*)/m)[1].replace(/^ {10}/gm, "");
-  const status = (results) =>
-    spawnSync("bash", ["-c", script], { env: { ...process.env, RESULTS: results } }).status;
-  assert.equal(status("success success"), 0);
+  const gitBash = process.platform === "win32"
+    ? [process.env.THYSTTV_GIT_BASH, path.join(process.env.ProgramFiles || "C:\\Program Files", "Git", "bin", "bash.exe"),
+        path.join(process.env.LOCALAPPDATA || "", "Programs", "Git", "bin", "bash.exe")].find((value) => value && fs.existsSync(value))
+    : null;
+  const bashBin = gitBash || "bash";
+  const script = verify.match(/^ {8}run: \|\s*\r?\n([\s\S]*)/m)[1].replaceAll("\r\n", "\n").replace(/^ {10}/gm, "");
+  const status = (env) =>
+    spawnSync(bashBin, ["-c", script], { env: { ...process.env, ...env } }).status;
+
+  // Full Android run: every job must succeed; skipped must fail.
+  assert.equal(status({ CHANGES_RESULT: "success", CONTRACTS_RESULT: "success", ANDROID_NEEDED: "true", ANDROID_RESULTS: "success success success success" }), 0);
   for (const bad of ["failure", "cancelled", "skipped"]) {
-    assert.notEqual(status(`success ${bad} success`), 0, `${bad} must fail verify`);
+    assert.notEqual(
+      status({ CHANGES_RESULT: "success", CONTRACTS_RESULT: "success", ANDROID_NEEDED: "true", ANDROID_RESULTS: `success ${bad} success success` }),
+      0,
+      `${bad} must fail verify when Android checks are required`,
+    );
   }
+  // Missing/unknown ANDROID_NEEDED fails closed: skipped must fail.
+  assert.notEqual(
+    status({ CHANGES_RESULT: "success", CONTRACTS_RESULT: "success", ANDROID_NEEDED: "", ANDROID_RESULTS: "skipped skipped skipped skipped" }),
+    0,
+    "missing ANDROID_NEEDED must fail closed on skipped jobs",
+  );
+  // Non-Android PR: skipped Android jobs pass, but failures/cancellations and contracts/changes failures still fail.
+  assert.equal(status({ CHANGES_RESULT: "success", CONTRACTS_RESULT: "success", ANDROID_NEEDED: "false", ANDROID_RESULTS: "skipped skipped skipped skipped" }), 0);
+  assert.notEqual(status({ CHANGES_RESULT: "success", CONTRACTS_RESULT: "failure", ANDROID_NEEDED: "false", ANDROID_RESULTS: "skipped skipped skipped skipped" }), 0);
+  assert.notEqual(status({ CHANGES_RESULT: "failure", CONTRACTS_RESULT: "success", ANDROID_NEEDED: "false", ANDROID_RESULTS: "skipped skipped skipped skipped" }), 0);
+  assert.notEqual(status({ CHANGES_RESULT: "success", CONTRACTS_RESULT: "success", ANDROID_NEEDED: "false", ANDROID_RESULTS: "skipped failure skipped skipped" }), 0);
 });
 
 test("RC binds run ID and manifest digest through tag metadata", () => {

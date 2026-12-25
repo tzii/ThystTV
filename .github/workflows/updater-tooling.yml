@@ -3,8 +3,14 @@ name: Updater tooling portability
 on:
   pull_request:
     branches: ["master"]
+    paths:
+      - "scripts/release/**"
+      - ".github/workflows/updater-tooling.yml"
   push:
     branches: ["master"]
+    paths:
+      - "scripts/release/**"
+      - ".github/workflows/updater-tooling.yml"
   workflow_dispatch:
 
 permissions:
