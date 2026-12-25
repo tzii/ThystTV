@@ -15,6 +15,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Skips Android Gradle jobs on pull requests that cannot affect Android code or CI.
+  # Pushes to master and unresolvable diffs fail open and run every job.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      android: ${{ steps.detect.outputs.android }}
+
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Detect Android changes
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse --verify HEAD^1 >/dev/null 2>&1 || ! git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+            echo "Could not resolve pull request merge parents; running full CI."
+            echo "android=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only --no-renames HEAD^1 HEAD || true)"
+          if [[ -z "$changed" ]]; then
+            echo "Empty diff; running full CI."
+            echo "android=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if grep -Eq '^(app/|baselineprofile/|gradle/|build\.gradle\.kts$|settings\.gradle\.kts$|gradle\.properties$|gradlew$|gradlew\.bat$|scripts/check-foss-build\.sh$|scripts/release/VerifyApkSigner\.java$|\.github/workflows/ci\.yml$|\.github/scripts/)' <<<"$changed"; then
+            echo "Android or CI inputs changed; running full CI."
+            echo "android=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Only non-Android files changed; skipping Android Gradle jobs."
+            echo "android=false" >> "$GITHUB_OUTPUT"
+          fi
+
   contracts:
     runs-on: ubuntu-latest
 
@@ -38,6 +81,8 @@ jobs:
           bash -n scripts/check-foss-build.sh
 
   build-full:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -109,6 +154,8 @@ jobs:
           ./gradlew lintFullDebug
 
   test-full:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -156,6 +203,8 @@ jobs:
             app/build/test-results/
 
   foss:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -213,6 +262,8 @@ jobs:
             app/build/test-results/
 
   lint:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -259,18 +310,28 @@ jobs:
             app/build/reports/
             app/build/test-results/
 
-  # The one check the master ruleset requires. It passes only when every job above passed.
+  # The one check the master ruleset requires. It passes only when changes and contracts
+  # passed, and every Android job passed (or was skipped because changes.outputs.android == false).
   verify:
-    needs: [contracts, build-full, test-full, foss, lint]
+    needs: [changes, contracts, build-full, test-full, foss, lint]
     if: always()
     runs-on: ubuntu-latest
 
     steps:
       - name: Require every job to pass
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          CONTRACTS_RESULT: ${{ needs.contracts.result }}
+          ANDROID_NEEDED: ${{ needs.changes.outputs.android }}
+          ANDROID_RESULTS: ${{ needs.build-full.result }} ${{ needs.test-full.result }} ${{ needs.foss.result }} ${{ needs.lint.result }}
         run: |
-          echo "contracts, build-full, test-full, foss, lint: $RESULTS"
-          for result in $RESULTS; do
-            [[ "$result" == "success" ]] || exit 1
+          echo "changes=$CHANGES_RESULT contracts=$CONTRACTS_RESULT android_needed=$ANDROID_NEEDED android=($ANDROID_RESULTS)"
+          [[ "$CHANGES_RESULT" == "success" ]] || exit 1
+          [[ "$CONTRACTS_RESULT" == "success" ]] || exit 1
+          for result in $ANDROID_RESULTS; do
+            if [[ "$ANDROID_NEEDED" == "false" ]]; then
+              [[ "$result" == "success" || "$result" == "skipped" ]] || exit 1
+            else
+              [[ "$result" == "success" ]] || exit 1
+            fi
           done
