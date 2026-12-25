@@ -90,6 +90,7 @@ On Windows PowerShell, use:
 - Update docs when behavior, process, QA expectations, or release flow changes.
 - If mapped paths are stale, search the repo, use the current path, and update the map.
 - Never commit secrets, keystores, tokens, private crash logs, private APKs, or personal local notes.
+- Never open or change a PR, issue, comment or branch on upstream `crackededed/Xtra`; it is read-only. Everything goes to `tzii/ThystTV`. GitHub tools can default to upstream because this is a fork, so run `gh repo set-default tzii/ThystTV` in a new clone, create PRs with `gh pr create -R tzii/ThystTV --base master`, and don't use a PR tool that can't name the repository. Check the URL it returns.
 - Commits and PRs are the maintainer's: never add `Co-authored-by` trailers, "Generated with" lines or other attribution for Claude, Codex, GLM, Droid, Amp or any other agent. Author commits as `tzii <178386212+tzii@users.noreply.github.com>`, never a placeholder such as `@example.com`.
 
 ## Player Safety
