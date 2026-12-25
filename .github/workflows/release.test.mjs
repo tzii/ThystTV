@@ -278,6 +278,20 @@ test("PR CI keeps Google libraries and the updater out of foss", () => {
   assert.match(ciWorkflow, /gradlew testFossDebugUnitTest/);
 });
 
+test("CI test sharding covers every shard and fails closed on invalid shard configuration", () => {
+  const initScript = fs.readFileSync(".github/scripts/shard-tests.init.groovy", "utf8");
+  assert.match(initScript, /SHARD_INDEX/);
+  assert.match(initScript, /SHARD_TOTAL/);
+  assert.match(initScript, /idx % shardTotal == shardIndex/);
+  assert.match(initScript, /No compiled test classes found to shard/);
+  for (const jobName of ["test-full", "test-foss"]) {
+    const job = ciWorkflow.split(new RegExp(`^ {2}${jobName}:\\s*$`, "m"))[1]?.split(/^ {2}[\w-]+:\s*$/m)[0] ?? "";
+    assert.match(job, /^\s*shard:\s*\[0,\s*1\]\s*$/m, `${jobName} must run both shards 0 and 1`);
+    assert.match(job, /^\s*SHARD_TOTAL:\s*"2"\s*$/m, `${jobName} must set SHARD_TOTAL to 2`);
+    assert.match(job, /-I \.github\/scripts\/shard-tests\.init\.groovy/, `${jobName} must use the shard init script`);
+  }
+});
+
 test("the required verify check fails unless every other CI job passed", () => {
   const jobs = [...ciWorkflow.split(/^jobs:\s*$/m)[1].matchAll(/^ {2}([\w-]+):\s*$/gm)].map((match) => match[1]);
   const verify = ciWorkflow.split(/^ {2}verify:\s*$/m)[1] ?? "";

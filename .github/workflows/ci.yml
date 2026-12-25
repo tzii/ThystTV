@@ -157,6 +157,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
 
     steps:
       - name: Checkout sources
@@ -190,19 +194,22 @@ jobs:
             -keypass 123456 \
             -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Run full unit tests
-        run: ./gradlew testFullDebugUnitTest
+      - name: Run full unit tests (shard ${{ matrix.shard }}/2)
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: "2"
+        run: ./gradlew testFullDebugUnitTest -I .github/scripts/shard-tests.init.groovy
 
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: ci-reports-test-full
+          name: ci-reports-test-full-shard-${{ matrix.shard }}
           path: |
             app/build/reports/
             app/build/test-results/
 
-  foss:
+  build-foss:
     needs: changes
     if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
@@ -249,14 +256,58 @@ jobs:
           ./gradlew -q :app:dependencies --configuration fossReleaseRuntimeClasspath > foss-dependencies.txt
           bash scripts/check-foss-build.sh foss-dependencies.txt app/build/outputs/apk/foss/debug/app-foss-debug.apk
 
-      - name: Run foss unit tests
-        run: ./gradlew testFossDebugUnitTest
+  test-foss:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
+
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+        with:
+          cache-provider: basic
+          # build-full alone writes the shared dependency cache.
+          cache-read-only: true
+
+      - name: Generate debug keystore
+        run: |
+          keytool -genkeypair \
+            -alias debug \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storetype JKS \
+            -keystore app/debug-keystore.jks \
+            -storepass 123456 \
+            -keypass 123456 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Run foss unit tests (shard ${{ matrix.shard }}/2)
+        env:
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: "2"
+        run: ./gradlew testFossDebugUnitTest -I .github/scripts/shard-tests.init.groovy
 
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: ci-reports-foss
+          name: ci-reports-test-foss-shard-${{ matrix.shard }}
           path: |
             app/build/reports/
             app/build/test-results/
@@ -313,7 +364,7 @@ jobs:
   # The one check the master ruleset requires. It passes only when changes and contracts
   # passed, and every Android job passed (or was skipped because changes.outputs.android == false).
   verify:
-    needs: [changes, contracts, build-full, test-full, foss, lint]
+    needs: [changes, contracts, build-full, test-full, build-foss, test-foss, lint]
     if: always()
     runs-on: ubuntu-latest
 
@@ -323,7 +374,7 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           CONTRACTS_RESULT: ${{ needs.contracts.result }}
           ANDROID_NEEDED: ${{ needs.changes.outputs.android }}
-          ANDROID_RESULTS: ${{ needs.build-full.result }} ${{ needs.test-full.result }} ${{ needs.foss.result }} ${{ needs.lint.result }}
+          ANDROID_RESULTS: ${{ needs.build-full.result }} ${{ needs.test-full.result }} ${{ needs.build-foss.result }} ${{ needs.test-foss.result }} ${{ needs.lint.result }}
         run: |
           echo "changes=$CHANGES_RESULT contracts=$CONTRACTS_RESULT android_needed=$ANDROID_NEEDED android=($ANDROID_RESULTS)"
           [[ "$CHANGES_RESULT" == "success" ]] || exit 1
