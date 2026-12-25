@@ -364,7 +364,7 @@ the platform's double-tap timing or actual playback.
   opaque background, aligned themed silhouette/play counter and the adaptive safe
   circle. A native normal/light-themed/dark-themed preview is saved in
   `app/build/ui-previews/launcher-gem-native.png`. Legacy PNGs at all five densities
-  and the drawable XML were checked against the supplied archive bytes.
+  and the drawable XML are exported from the SVG masters in `docs/images/icons/launcher/`.
 - Device launcher masks, actual Android 13+ themed-icon selection, launcher cache
   refresh and pre-Oreo launcher display remain human QA; simulated themed rendering
   on API 28 does not exercise the Android 13 launcher implementation.

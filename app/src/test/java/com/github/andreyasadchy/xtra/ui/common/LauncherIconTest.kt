@@ -34,7 +34,7 @@ class LauncherIconTest {
     @Test fun `adaptive and round launcher use the supplied gem layers`() {
         val foreground = render(context.getDrawable(R.drawable.ic_launcher_foreground)!!)
         val background = render(context.getDrawable(R.drawable.ic_launcher_background_p4)!!)
-        assertEquals(Color.rgb(0, 229, 239), foreground.getPixel(128, 128))
+        assertEquals(Color.rgb(63, 224, 255), foreground.getPixel(128, 128))
         assertEquals(0, Color.alpha(foreground.getPixel(0, 0)))
         assertEquals(255, Color.alpha(background.getPixel(0, 0)))
         for (id in listOf(R.mipmap.ic_launcher, R.mipmap.ic_launcher_round)) {
