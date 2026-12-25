@@ -112,7 +112,7 @@ class ReauthorizationTest {
     }
 
     private fun mainViewModel(auth: AuthRepository) = MainViewModel(
-        RuntimeEnvironment.getApplication(), mock(), mock(), mock(), mock(), auth, null, null, mock(), mock(), mock(), mock(),
+        RuntimeEnvironment.getApplication(), mock(), mock(), mock(), auth, null, null, mock(), mock(), mock(), mock(),
     )
 
     @Test fun `a replaced token is revoked by the next set of screens, not the current one`() {

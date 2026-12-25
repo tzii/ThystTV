@@ -8,7 +8,6 @@ import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
-import android.util.TypedValue
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
@@ -31,12 +30,6 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-val Context.isMeteredConnection
-    get() = getConnectivityManager(this).let { connectivityManager ->
-        val networkCapabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
-        networkCapabilities != null && !networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-    }
-
 val Context.isNetworkAvailable
     get() = getConnectivityManager(this).let { connectivityManager ->
         val networkCapabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
@@ -49,13 +42,6 @@ private fun getConnectivityManager(context: Context) = context.getSystemService(
 fun Context.prefs(): SharedPreferences = PreferenceManager.getDefaultSharedPreferences(this)
 
 fun Context.tokenPrefs(): SharedPreferences = SecureTokenStorage.getSecurePrefs(this)
-
-fun Context.convertDpToPixels(dp: Float) =  TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, this.resources.displayMetrics).toInt()
-
-fun Context.convertPixelsToDp(pixels: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_PX, pixels, this.resources.displayMetrics).toInt()
-
-val Context.displayDensity
-    get() = this.resources.displayMetrics.density
 
 fun SharedPreferences.getSafeBoolean(key: String, defValue: Boolean): Boolean {
     return try {
@@ -174,26 +160,12 @@ val Context.isLightTheme
         it.getBoolean(0, false)
     }
 
-val Context.isInPortraitOrientation
-    get() = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-
-val Context.isInLandscapeOrientation
-    get() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-
 fun Context.toast(@StringRes resId: Int) {
     Toast.makeText(this, resId, Toast.LENGTH_LONG).show()
 }
 
-fun Context.shortToast(@StringRes resId: Int) {
-    Toast.makeText(this, resId, Toast.LENGTH_SHORT).show()
-}
-
 fun Context.toast(text: CharSequence) {
     Toast.makeText(this, text, Toast.LENGTH_LONG).show()
-}
-
-fun Context.shortToast(text: CharSequence) {
-    Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
 }
 
 fun getByteArrayCronetCallback(continuation: Continuation<Pair<UrlResponseInfo, ByteArray>>): ByteArrayCronetCallback {

@@ -1,7 +1,6 @@
 package com.github.andreyasadchy.xtra.ui.chat
 
 import android.graphics.drawable.Animatable
-import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -35,7 +34,6 @@ class ImageClickedDialog : BottomSheetDialogFragment(), IntegrityDialog.Callback
     companion object {
         private const val IMAGE_URL = "image_url"
         private const val IMAGE_NAME = "image_name"
-        private const val IMAGE_FORMAT = "image_format"
         private const val IMAGE_ANIMATED = "image_animated"
         private const val IMAGE_SOURCE = "image_source"
         private const val IMAGE_THIRD_PARTY = "image_third_party"
@@ -46,7 +44,6 @@ class ImageClickedDialog : BottomSheetDialogFragment(), IntegrityDialog.Callback
                 arguments = Bundle().apply {
                     putString(IMAGE_URL, url)
                     putString(IMAGE_NAME, name)
-                    putString(IMAGE_FORMAT, format)
                     putBoolean(IMAGE_ANIMATED, isAnimated == true)
                     putInt(IMAGE_SOURCE, source ?: -1)
                     putBoolean(IMAGE_THIRD_PARTY, thirdParty == true)

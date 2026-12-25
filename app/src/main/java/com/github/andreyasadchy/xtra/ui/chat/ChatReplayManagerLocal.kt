@@ -19,7 +19,6 @@ class ChatReplayManagerLocal(
     private var startTime = 0L
     private val list = mutableListOf<ChatMessage>()
     private var started = false
-    private var isLoading = false
     private var loadJob: Job? = null
     private var messageJob: Job? = null
     private var lastCheckedPosition = 0L
@@ -61,12 +60,10 @@ class ChatReplayManagerLocal(
     }
 
     private fun load(position: Long) {
-        isLoading = true
         loadJob = coroutineScope.launch(Dispatchers.IO) {
             try {
                 messageJob?.cancel()
                 list.addAll(messages.filter { it.timestamp != null && it.timestamp >= (max(position - 20000, 0)) })
-                isLoading = false
                 startJob()
             } catch (e: Exception) {
 
