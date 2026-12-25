@@ -364,7 +364,11 @@ the platform's double-tap timing or actual playback.
   opaque background, aligned themed silhouette/play counter and the adaptive safe
   circle. A native normal/light-themed/dark-themed preview is saved in
   `app/build/ui-previews/launcher-gem-native.png`. Legacy PNGs at all five densities
-  and the drawable XML were checked against the supplied archive bytes.
+  and the drawable XML are exported from the SVG masters in `docs/images/icons/launcher/`.
+- `NotificationIconTest` checks that every density selects the notification vector on
+  API 23 and 28, and that the play cutout is transparent from 24px to 96px. API 23
+  has no native rendering in Robolectric, so there the test only checks that the icon
+  doesn't rely on `fillType`, which API 23 ignores.
 - Device launcher masks, actual Android 13+ themed-icon selection, launcher cache
   refresh and pre-Oreo launcher display remain human QA; simulated themed rendering
   on API 28 does not exercise the Android 13 launcher implementation.
