@@ -4,8 +4,21 @@ All notable changes to ThystTV should be documented here.
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-26
+
 ### Changed
-- Refreshed the ThystTV logo with a violet-to-magenta gem and a larger play mark, across the launcher, themed, TV, store and notification icons. The remaining Xtra artwork is gone, including the notification icon and the debug build icon. Debug builds are now named ThystTV Debug.
+- Refreshed the ThystTV logo with a violet-to-magenta gem and a larger play mark, across the launcher, themed, TV, store and notification icons. The remaining Xtra artwork is gone, including the notification icon and the debug build icon. Debug builds are now named ThystTV Debug ([#212](https://github.com/tzii/ThystTV/pull/212)).
+- Emote names load 14 to 30 times faster on the main thread when a chat opens, measured on an emulator. Suggestions keep the same emotes and order ([#198](https://github.com/tzii/ThystTV/pull/198)).
+- Stats no longer runs a monthly summary query whose result was never shown ([#208](https://github.com/tzii/ThystTV/pull/208)).
+- The settings screens share one copy of their inset, app bar and search-scroll code ([#209](https://github.com/tzii/ThystTV/pull/209)).
+- CI and release candidate builds run in parallel, reuse earlier build state on pull requests and skip Android jobs when no Android files changed (#193-#196, #201-#205, #210). Local builds reuse Gradle task outputs ([#199](https://github.com/tzii/ThystTV/pull/199)).
+- Refreshed the project website's copy and layout ([#213](https://github.com/tzii/ThystTV/pull/213)).
+
+### Removed
+- Unused code and Xtra-era leftovers, and unit tests that couldn't fail (#197, #206-#208).
+
+### Release metadata
+- Version 1.9.1 uses version code 26 and keeps database version 36. See the [release notes](docs/release-notes/1.9.1.md) for upgrade guidance.
 
 ## [1.9.0] - 2026-12-23
 

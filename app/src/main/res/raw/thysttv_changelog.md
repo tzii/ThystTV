@@ -1,3 +1,30 @@
+# ThystTV 1.9.1
+
+Opening a chat does much less work on the main thread, so it should stutter less, most of all if you have many emotes. ThystTV also has a new logo. The rest of this update removes unused code, with no new features or settings.
+
+## New logo
+
+- The gem logo now runs from violet to magenta and has a larger play mark. The home screen, Android TV and notifications all use the same gem.
+
+## Chat
+
+- ThystTV loads emote names 14 to 30 times faster on the main thread when a chat opens. In emulator tests this work dropped from 30 ms to 2 ms with about 1,200 emotes, and from 293 ms to 10 ms with about 4,700. Phones will differ, and the time spent waiting for the network is unchanged.
+- Emote suggestions keep the same emotes in the same order, and channel emotes still replace global ones with the same name.
+
+## Stats and settings
+
+- Stats no longer runs a monthly summary query whose result was never shown. Your statistics are unchanged.
+- The settings screens now share one copy of their scrolling and search code. They should look and work as before.
+- Unused code left over from Xtra and earlier ThystTV versions is gone.
+
+## Upgrading
+
+Version 1.9.1 uses version code 26 and database version 36, unchanged from 1.9.0. Install the signed full APK over the official 1.9.0 release to keep your data. Debug builds install separately.
+
+The GitHub release includes Google Cast, chat translation and the in-app updater. The separate FOSS build for F-Droid leaves out Google libraries and the updater.
+
+See the [APK verification guide](https://github.com/tzii/ThystTV/blob/master/docs/APK_VERIFICATION.md) for checksum and signing certificate verification.
+
 # ThystTV 1.9.0
 
 Turn on the local rewind buffer, and the chat rewinds together with a live stream, even when the broadcast has no recording. You can also follow your Twitch Drops, keep your favorite channels at the top of Following, and hide chat you don't want to read.

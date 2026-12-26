@@ -15,6 +15,25 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
 
 ## Checklist
 
+### 1.9.1 signed upgrade
+
+- [ ] Record the frozen SHA, workflow run, APK checksum and device. Install the exact
+  signed full APK (26) over official 1.9.0 (25). Accounts, local progress, bookmarks,
+  downloads, pins, chat settings and statistics survive.
+- [ ] Cold-start signed in and offline. Check Saved, Bookmarks and Downloads, reconnect
+  and retry. Check updater discovery, changelog, cancel and install.
+- [ ] Signed in, open chats with many 7TV, BTTV, FFZ and subscriber emotes. Chat opens
+  smoothly, emotes show in messages and suggestions, a channel emote wins over a global
+  one with the same name, and emotes you send appear under recent emotes.
+- [ ] Open every settings screen on a phone and in the two-pane layout. The last row
+  clears the navigation bar, the app bar lifts on scroll, and a search result scrolls to
+  its setting.
+- [ ] Open Stats in compact and wide layouts and change the time range.
+- [ ] Check the new logo: the launcher icon with the device's own mask, the themed icon on
+  Android 13 or later, live and playback notification icons, and the Android TV banner.
+- [ ] Phone player pass: live and VoD playback, stream switching, minimize/restore,
+  close/reopen, PiP, background, speed, quality, gestures and floating chat.
+
 ### 1.9.0 signed upgrade
 
 Emulators covered much of 1.9 with debug builds. These still need a person, on the exact

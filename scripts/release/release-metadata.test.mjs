@@ -132,21 +132,22 @@ test("verifyPromotion rejects every mismatched field", () => {
   assert.throws(() => verifyPromotion({ extra: true }, validManifestFields), /manifest schema mismatch/);
 });
 
-test("1.9.0 release metadata is finalized", () => {
+test("1.9.1 release metadata is finalized", () => {
   const buildGradle = fs.readFileSync("app/build.gradle.kts", "utf8");
   const changelog = fs.readFileSync("CHANGELOG.md", "utf8");
   const bundledChangelog = fs.readFileSync("app/src/main/res/raw/thysttv_changelog.md", "utf8");
-  const releaseNotes = fs.readFileSync("docs/release-notes/1.9.0.md", "utf8");
-  const fastlaneNotes = fs.readFileSync("fastlane/metadata/android/en-US/changelogs/25.txt", "utf8");
+  const releaseNotes = fs.readFileSync("docs/release-notes/1.9.1.md", "utf8");
+  const fastlaneNotes = fs.readFileSync("fastlane/metadata/android/en-US/changelogs/26.txt", "utf8");
 
   assert.deepEqual(readVersionConfig(buildGradle), {
-    versionName: "1.9.0",
-    versionCode: 25,
+    versionName: "1.9.1",
+    versionCode: 26,
   });
-  assert.match(changelog, /^## \[1\.9\.0\] - \d{4}-\d{2}-\d{2}$/m);
-  assert.match(bundledChangelog, /^# ThystTV 1\.9\.0\r?\n/);
-  assert.equal(bundledChangelog.split(/^# ThystTV 1\.8\.2$/m)[0].trim().replaceAll("\r\n", "\n"),
+  assert.match(changelog, /^## \[1\.9\.1\] - \d{4}-\d{2}-\d{2}$/m);
+  assert.match(bundledChangelog, /^# ThystTV 1\.9\.1\r?\n/);
+  assert.equal(bundledChangelog.split(/^# ThystTV 1\.9\.0$/m)[0].trim().replaceAll("\r\n", "\n"),
     releaseNotes.trim().replaceAll("\r\n", "\n"));
+  assert.match(bundledChangelog, /^# ThystTV 1\.9\.0$/m);
   assert.match(bundledChangelog, /^# ThystTV 1\.8\.2$/m);
   assert.match(bundledChangelog, /^# ThystTV 1\.8\.1$/m);
   assert.match(bundledChangelog, /^# ThystTV 1\.8\.0$/m);
@@ -162,15 +163,12 @@ test("1.9.0 release metadata is finalized", () => {
   assert.match(bundledChangelog, /^# ThystTV 1\.3\.0$/m);
   assert.match(bundledChangelog, /^# ThystTV 1\.2\.1$/m);
   assertCompleteReleaseNotes(releaseNotes);
-  assert.match(releaseNotes, /^# ThystTV 1\.9\.0$/m);
-  assert.match(releaseNotes, /Settings → Player → Live → Local rewind buffer/);
-  assert.match(releaseNotes, /ThystTV never claims one by itself/);
-  assert.match(releaseNotes, /Most watched by me/);
-  assert.match(releaseNotes, /Settings → Chat → Messages/);
-  assert.match(releaseNotes, /Delay live chat/);
-  assert.match(releaseNotes, /Settings → UI → Allow upside-down portrait/);
+  assert.match(releaseNotes, /^# ThystTV 1\.9\.1$/m);
+  assert.match(releaseNotes, /14 to 30 times faster on the main thread when a chat opens/);
+  assert.match(releaseNotes, /^## New logo$/m);
+  assert.match(releaseNotes, /same emotes in the same order/);
   assert.match(releaseNotes, /FOSS build for F-Droid/);
-  assert.match(releaseNotes, /database version 36, unchanged from\s+1\.8\.2/i);
+  assert.match(releaseNotes, /database version 36, unchanged from\s+1\.9\.0/i);
   assert.doesNotMatch(releaseNotes, /TBD|TODO|placeholder|Release notes were not found/i);
   assert.ok(fastlaneNotes.trim().length > 0 && fastlaneNotes.length <= 500);
 });

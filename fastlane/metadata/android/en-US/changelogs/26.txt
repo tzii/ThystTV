@@ -1,0 +1,1 @@
+Opening a chat does much less work on the main thread, so it should stutter less, most of all if you have many emotes. ThystTV also has a new logo, used on the home screen, Android TV and notifications. Emote suggestions stay the same. Stats skips a database query it never used, and unused code is gone. No new features or settings, and your data is unchanged.
