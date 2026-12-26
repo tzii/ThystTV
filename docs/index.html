@@ -1,21 +1,21 @@
 <!doctype html>
-<html lang="en" data-theme="dark" data-motion="running">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#121416">
-    <title>ThystTV — Your stream. Your rules.</title>
-    <meta name="description" content="A free, open-source Twitch client for Android. Floating chat, thoughtful playback controls, local viewing stats. Make yourself comfortable.">
+    <title>ThystTV — Watch Twitch on Android with floating chat</title>
+    <meta name="description" content="Open-source Twitch client for Android with floating, resizable chat, live stream rewind with synced messages, Twitch Drops tracking, and on-device viewing stats.">
     <link rel="icon" type="image/svg+xml" href="images/icons/launcher/store-icon.svg">
     <link rel="canonical" href="https://tzii.github.io/ThystTV/">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="ThystTV — Your stream. Your rules.">
-    <meta property="og:description" content="Open-source Android Twitch viewing with floating chat, local stats, and thoughtful playback controls.">
+    <meta property="og:title" content="ThystTV — Watch Twitch on Android with floating chat">
+    <meta property="og:description" content="Open-source Twitch client for Android with floating chat, live rewind with synced messages, Drops tracking, and local viewing stats.">
     <meta property="og:url" content="https://tzii.github.io/ThystTV/">
     <meta property="og:image" content="https://tzii.github.io/ThystTV/images/banners/minimal/readme-clean.png">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="ThystTV — Your stream. Your rules.">
-    <meta name="twitter:description" content="A free, open-source Twitch client for Android. Make yourself comfortable.">
+    <meta name="twitter:title" content="ThystTV — Watch Twitch on Android with floating chat">
+    <meta name="twitter:description" content="Open-source Twitch client for Android with floating chat, live rewind with synced messages, and Drops tracking.">
     <meta name="twitter:image" content="https://tzii.github.io/ThystTV/images/banners/minimal/readme-clean.png">
     <script>
       (() => {
@@ -25,31 +25,19 @@
         try { stored = localStorage.getItem("thysttv-theme"); } catch (_) {}
         const theme = requested === "light" || requested === "dark" ? requested : stored;
         root.dataset.theme = theme === "light" ? "light" : "dark";
-        let paused = matchMedia("(prefers-reduced-motion: reduce)").matches;
-        try { paused ||= localStorage.getItem("thysttv-motion") === "paused"; } catch (_) {}
-        root.dataset.motion = paused ? "paused" : "running";
       })();
     </script>
     <link rel="preload" href="fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="styles.css?v=2026-10-01">
-    <script src="script.js?v=2026-10-01" defer></script>
+    <link rel="stylesheet" href="styles.css?v=2026-12-26">
+    <script src="script.js?v=2026-12-26" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
     <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <symbol id="i-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7Z"/></symbol>
       <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
-      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h6"/></symbol>
-      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9m4 0h3M4 17h3m4 0h9M13 4v6M7 14v6"/></symbol>
-      <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h17M8 15v-4m5 4V6m5 9v-6"/></symbol>
-      <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7Z"/></symbol>
       <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3Z"/></symbol>
-      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
-      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
-      <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18"/></symbol>
-      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
-      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
     </svg>
 
     <div class="site-shell" id="top">
@@ -59,125 +47,255 @@
           <span>thyst<span class="brand-tv">tv</span></span>
         </a>
         <nav class="top-nav" aria-label="Primary navigation">
-          <a href="#features">The good stuff</a>
-          <a href="https://github.com/tzii/ThystTV" class="source-link"><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg> Source code</a>
+          <a href="#features">Features</a>
+          <a href="#install">Download</a>
+          <a href="https://tzii.github.io/ThystTV-Desktop/">Windows</a>
+          <a href="https://github.com/tzii/ThystTV">Source</a>
         </nav>
-        <div class="header-controls">
-          <button class="icon-button motion-toggle" type="button" aria-label="Pause decorative motion" aria-pressed="false" hidden><svg class="icon motion-pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="icon motion-play" aria-hidden="true"><use href="#i-play"/></svg></button>
-          <button class="icon-button theme-toggle" type="button" aria-label="Switch to light mode" aria-pressed="true" hidden><svg class="icon theme-sun" aria-hidden="true"><use href="#i-sun"/></svg><svg class="icon theme-moon" aria-hidden="true"><use href="#i-moon"/></svg></button>
-          <a class="header-download" href="https://github.com/tzii/ThystTV/releases/latest">Get the app <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></a>
-        </div>
+        <button class="icon-button theme-toggle" type="button" aria-label="Switch to light mode" hidden>
+          <svg class="icon theme-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+          <svg class="icon theme-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+        </button>
       </header>
 
       <main id="main">
         <section class="hero" aria-labelledby="hero-title">
           <div class="hero-copy">
-            <p class="eyebrow"><span class="tiny-gem" aria-hidden="true"></span> A TWITCH CLIENT WITH A TWIST</p>
-            <h1 id="hero-title">Your stream.<br>Your <span class="rules">rules.<svg class="rule-underline" viewBox="0 0 280 22" aria-hidden="true"><path d="M3 13Q112 1 275 9M34 20Q143 7 254 17"/></svg></span></h1>
-            <p class="hero-description">Your favorite streams, with room to enjoy them. A free, open-source Twitch client for Android that puts you in control.</p>
+            <h1 id="hero-title">Watch Twitch on Android with floating chat.</h1>
+            <p class="hero-lead">Move and resize chat over full-screen video, rewind live streams with synced messages, and track your Drops.</p>
             <div class="hero-actions">
-              <a class="button button-primary" href="https://github.com/tzii/ThystTV/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> Download for Android <span class="button-tail" aria-hidden="true"><svg class="icon"><use href="#i-chevron"/></svg></span></a>
-              <a class="demo-link" href="images/features-1.7/floating-chat.mp4" data-demo><span class="play-circle"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></span> See it in action</a>
+              <a class="button button-primary" href="https://github.com/tzii/ThystTV/releases/latest">
+                <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+                Download APK
+              </a>
+              <a class="button button-secondary" href="#demo-video" data-scroll-demo>
+                <svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>
+                Watch demo
+              </a>
             </div>
-            <p class="download-note">Android 6.0+ <span>·</span> Free &amp; open source</p>
+            <ul class="hero-meta" aria-label="Release summary">
+              <li><a href="https://github.com/tzii/ThystTV/blob/master/docs/release-notes/1.9.0.md">v1.9.0</a></li>
+              <li>AGPL-3.0</li>
+              <li><a href="#install">Obtainium and SHA-256</a></li>
+            </ul>
           </div>
 
-          <div class="hero-stage">
-            <div class="stage-grid" aria-hidden="true"></div>
-            <div class="orbit orbit-one" aria-hidden="true"></div>
-            <div class="orbit orbit-two" aria-hidden="true"></div>
-            <span class="stage-plus plus-one" aria-hidden="true">+</span>
-            <span class="stage-plus plus-two" aria-hidden="true">+</span>
-            <span class="stage-index" aria-hidden="true">LESS FRICTION. MORE WATCHING.</span>
-            <div class="stage-float">
-              <figure class="hero-device" data-tilt>
-                <picture>
-                  <source srcset="cropped/watch-player.webp" type="image/webp">
-                  <img src="cropped/watch-player.png" width="2042" height="986" fetchpriority="high" alt="Real ThystTV full-screen playback with floating chat over the stream">
-                </picture>
-                <figcaption class="device-caption"><span class="caption-line" aria-hidden="true"></span> YOUR FRONT-ROW SEAT</figcaption>
-              </figure>
+          <figure class="hero-media">
+            <picture>
+              <source srcset="cropped/watch-player.webp" type="image/webp">
+              <img src="cropped/watch-player.png" width="2042" height="986" fetchpriority="high" alt="ThystTV full-screen playback with a shaded floating chat card over the right side of the stream">
+            </picture>
+            <figcaption class="media-provenance">Real app playback recorded on a 1.7.1 test build.</figcaption>
+          </figure>
+        </section>
+
+        <section class="section demo-section" id="demo" aria-labelledby="demo-title">
+          <div class="demo-layout">
+            <div class="demo-video-column">
+              <div class="section-header">
+                <h2 id="demo-title">Floating chat demo</h2>
+              </div>
+              <video id="demo-video" width="1280" height="576" controls playsinline preload="none" poster="images/features-1.7/floating-chat-poster.webp" aria-label="Moving, resizing, and restyling ThystTV floating chat over full-screen video">
+                <source src="images/features-1.7/floating-chat.mp4" type="video/mp4">
+                <a href="images/features-1.7/floating-chat.mp4">Download the floating chat recording (MP4)</a>
+              </video>
+              <div class="media-footer">
+                <p class="media-provenance">Silent Android 16 emulator recording on a ThystTV 1.7.1 test build using public AlveusSanctuary 24/7 animal cams with chat replay; chat names and messages are public Twitch chat.</p>
+                <div class="inline-links">
+                  <a class="text-link" href="images/features-1.7/floating-chat.mp4">Download MP4</a>
+                  <a class="text-link" href="https://github.com/tzii/ThystTV/blob/master/docs/images/features-1.7/README.md">Capture details</a>
+                </div>
+              </div>
             </div>
-            <div class="chat-sticker"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span>Bring the chat.<br><strong>Keep the view.</strong></span><svg class="sticker-spark icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1v22M1 12h22M4 4l16 16M4 20 20 4"/></svg></div>
-            <a class="speed-sticker" href="#features" data-select-feature="controls"><span class="speed-number">1.25<span>×</span></span><span>Your pace.<br>Your playback.</span><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg></a>
-            <p class="stage-footnote">Real app footage, recorded on a ThystTV 1.7.1 test build.</p>
+
+            <div class="release-column" aria-labelledby="release-title">
+              <div class="section-header">
+                <h2 id="release-title">New in 1.9.0</h2>
+                <a class="text-link" href="https://github.com/tzii/ThystTV/blob/master/docs/release-notes/1.9.0.md">Release notes</a>
+              </div>
+              <div class="release-highlights">
+                <article class="highlight-item">
+                  <h3>Live rewind with synced chat</h3>
+                  <p>Turn on the optional local rewind buffer (requires the default player and 1 GB free storage) to rewind live broadcasts that have no recording, with chat following your playback position until you return to live.</p>
+                </article>
+                <article class="highlight-item">
+                  <h3>Twitch Drops</h3>
+                  <p>When signed in, check campaign progress and end times from the menu, and claim earned rewards yourself. Most game rewards require a linked game account.</p>
+                </article>
+                <article class="highlight-item">
+                  <h3>Channel pins and chat controls</h3>
+                  <p>Pin channels to the top of Following, sort by most watched on this device, hide chat by user, word, or phrase, or delay live chat by up to 30 seconds.</p>
+                </article>
+              </div>
+            </div>
           </div>
         </section>
 
-        <div class="principles" aria-label="Project principles">
-          <span><svg class="icon" aria-hidden="true"><use href="#i-code"/></svg> Open source. Open possibilities.</span>
-          <span><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg> Your stats stay on your device.</span>
-          <span><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg> Built on Xtra. Made for you.</span>
-        </div>
-
-        <section class="release-feature" aria-labelledby="release-feature-title">
-          <div class="feature-heading"><p class="eyebrow">IN THYSTTV 1.7</p><h2 id="release-feature-title">Chat floats. Video breathes.</h2><p>A new floating chat card, gesture sliders you can feel and chat that rides out a weak signal. <a href="https://github.com/tzii/ThystTV/blob/master/docs/release-notes/1.7.1.md">Read the release notes →</a></p></div>
-          <div class="release-inventory">
-            <div><h3>Chat where you want it.</h3><p>Floating chat is a rounded card in Clear, Shade or Solid. Drag it anywhere on screen, flush to any edge, and resize it from the corner while the controls show. Each channel remembers its size and spot.</p></div>
-            <div><h3>Never in the way.</h3><p>Quality, Speed and More open above the card. A tap on its drag bar still reaches the chat underneath, and the card fades back while you swipe brightness, volume, seek or speed.</p></div>
-            <div><h3>Feel every swipe.</h3><p>Brightness and volume slide at the edge you swipe; seek and speed show at the top with the target time and the VoD's length. Prefer one centered number? It's a setting. Chat keeps reconnecting over weak connections.</p></div>
+        <section class="section feature-section" id="features" aria-labelledby="features-title">
+          <div class="section-header">
+            <h2 id="features-title">Features</h2>
           </div>
-          <div class="release-gallery landscape">
-            <figure><a href="images/features-1.7/floating-chat-appearance.webp"><img src="images/features-1.7/floating-chat-appearance.webp" width="2400" height="1080" loading="lazy" alt="Chat appearance popover above the floating chat card, with Clear, Shade and Solid backgrounds and text size"></a><figcaption>Aa · Clear, Shade or Solid</figcaption></figure>
-            <figure><a href="images/features-1.7/floating-chat-clear.webp"><img src="images/features-1.7/floating-chat-clear.webp" width="2400" height="1080" loading="lazy" alt="Floating chat with the Clear background: outlined text only, over the video"></a><figcaption>Clear · just the text</figcaption></figure>
-            <figure><a href="images/features-1.7/gesture-seek.webp"><img src="images/features-1.7/gesture-seek.webp" width="2400" height="1080" loading="lazy" alt="VoD seek slider with the change, target time and video length, while floating chat fades back"></a><figcaption>Seek · target time and length</figcaption></figure>
-            <figure><a href="images/features-1.7/gesture-brightness.webp"><img src="images/features-1.7/gesture-brightness.webp" width="2400" height="1080" loading="lazy" alt="Brightness slider at the left edge while floating chat fades back on the right"></a><figcaption>Brightness · chat steps back</figcaption></figure>
-          </div>
-          <details class="release-recording"><summary>Watch the floating chat recording</summary><video controls playsinline preload="none" poster="images/features-1.7/floating-chat-poster.webp" aria-label="Moving, resizing and restyling ThystTV floating chat"><source src="images/features-1.7/floating-chat.mp4" type="video/mp4"><a href="images/features-1.7/floating-chat.mp4">Download the floating chat recording</a></video><p>Silent Android 16 emulator recording on a ThystTV 1.7.1 test build: drag the card across, down and back up, resize it from the corner while the controls show, then switch its look. <a href="images/features-1.7/floating-chat.mp4">Download MP4</a> · <a href="https://github.com/tzii/ThystTV/blob/master/docs/images/features-1.7/README.md">Capture details</a></p></details>
-          <p class="media-provenance">Footage from a past broadcast of the AlveusSanctuary public 24/7 animal cams, watched signed out with chat replay; chat names and messages are public Twitch chat. For one centered number instead of sliders: Settings → Player → Gesture indicator.</p>
-        </section>
 
-        <section class="feature-section" id="features" aria-labelledby="features-title">
-          <div class="feature-heading"><p class="eyebrow">SMALL DETAILS. BIG DIFFERENCE.</p><h2 id="features-title">Make yourself <span>comfortable.</span></h2><p>Pick a feature. Take a closer look.</p></div>
           <div class="feature-playground">
-            <div class="feature-tabs" role="tablist" aria-label="Explore ThystTV features" aria-orientation="vertical" hidden>
-              <button class="feature-tab" id="tab-chat" type="button" role="tab" aria-selected="true" aria-controls="panel-chat" tabindex="0" data-feature="chat"><span class="tab-number">01</span><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg><span>Floating chat<small>Good company. Full screen.</small></span><svg class="icon tab-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-              <button class="feature-tab" id="tab-controls" type="button" role="tab" aria-selected="false" aria-controls="panel-controls" tabindex="-1" data-feature="controls"><span class="tab-number">02</span><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg><span>Player controls<small>Find your perfect playback.</small></span><svg class="icon tab-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-              <button class="feature-tab" id="tab-stats" type="button" role="tab" aria-selected="false" aria-controls="panel-stats" tabindex="-1" data-feature="stats"><span class="tab-number">03</span><svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg><span>Local stats<small>A little self-discovery.</small></span><svg class="icon tab-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-              <button class="feature-tab" id="tab-space" type="button" role="tab" aria-selected="false" aria-controls="panel-space" tabindex="-1" data-feature="space"><span class="tab-number">04</span><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg><span>Room to watch<small>Small screen. Big screen. Yours.</small></span><svg class="icon tab-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+            <div class="feature-tabs" role="tablist" aria-label="ThystTV features" aria-orientation="vertical" hidden>
+              <button class="feature-tab" id="tab-chat" type="button" role="tab" aria-selected="true" aria-controls="panel-chat" tabindex="0" data-feature="chat">Floating chat</button>
+              <button class="feature-tab" id="tab-controls" type="button" role="tab" aria-selected="false" aria-controls="panel-controls" tabindex="-1" data-feature="controls">Playback and rewind</button>
+              <button class="feature-tab" id="tab-stats" type="button" role="tab" aria-selected="false" aria-controls="panel-stats" tabindex="-1" data-feature="stats">Local stats</button>
+              <button class="feature-tab" id="tab-screens" type="button" role="tab" aria-selected="false" aria-controls="panel-screens" tabindex="-1" data-feature="screens">Phones, tablets and TV</button>
             </div>
 
-            <div class="feature-display">
-              <section class="feature-panel panel-chat" id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" tabindex="0">
-                <div class="panel-chat-art"><img src="cropped/watch-player.webp" width="2042" height="986" loading="lazy" alt="Floating chat stays visible over full-screen video"><a href="images/features-1.7/floating-chat.mp4" class="mini-demo" data-demo><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg> Watch the demo</a></div>
-                <div class="panel-copy"><span class="panel-label">FLOATING CHAT</span><h3>The conversation comes with you.</h3><p>Keep chat over the stream in Clear, Shade or Solid. Drag it anywhere, resize it, and give the video the space it deserves. Redeem Channel Points rewards after confirmation. Poll and prediction timers catch up after sleep; event cards survive screen rebuilds.</p><p class="media-provenance">Device screenshot and demo recorded on a ThystTV 1.7.1 test build.</p></div>
+            <div class="feature-panels">
+              <section class="feature-panel" id="panel-chat" role="tabpanel" aria-labelledby="tab-chat" tabindex="0">
+                <div class="panel-media panel-media-stack">
+                  <figure>
+                    <a class="preview-link" href="images/features-1.7/floating-chat-appearance.webp" target="_blank" rel="noopener" aria-label="Open full-size chat appearance screenshot in a new tab">
+                      <img src="images/features-1.7/floating-chat-appearance.webp" width="2400" height="1080" loading="lazy" alt="Chat appearance popover showing Clear, Shade, and Solid background options and text size controls">
+                    </a>
+                    <figcaption>Appearance menu with Clear, Shade, and Solid backgrounds</figcaption>
+                  </figure>
+                  <figure>
+                    <a class="preview-link" href="images/features-1.7/floating-chat-clear.webp" target="_blank" rel="noopener" aria-label="Open full-size Clear floating chat screenshot in a new tab">
+                      <img src="images/features-1.7/floating-chat-clear.webp" width="2400" height="1080" loading="lazy" alt="Floating chat using the Clear background with outlined text directly over the video">
+                    </a>
+                    <figcaption>Clear background showing outlined text directly over the video</figcaption>
+                  </figure>
+                </div>
+                <div class="panel-copy">
+                  <h3>Chat appearance and controls</h3>
+                  <p>Drag the floating chat card anywhere on screen, resize it from the corner when controls are visible, and switch between Clear, Shade, and Solid backgrounds. Each channel remembers its size and position. Menus open above the card, chat fades back during swipe gestures, Channel Points rewards confirm before redeeming, and poll and prediction timers stay accurate after device sleep.</p>
+                  <p class="media-provenance">Captured on a 1.7.1 test build. Select an image to open full size.</p>
+                </div>
               </section>
 
-              <section class="feature-panel panel-controls" id="panel-controls" role="tabpanel" aria-labelledby="tab-controls" tabindex="0" hidden>
-                <div class="control-art"><figure><a class="preview-image" href="images/review-1.3/speed-large-text.png" target="_blank" rel="noopener" aria-label="Open full-size playback speed preview in a new tab"><img src="images/review-1.3/speed-large-text.png" width="288" height="344" loading="lazy" alt="ThystTV 1.3 Playback speed overlay with a slider and speed presets at enlarged text size"></a><figcaption>Playback speed</figcaption></figure><figure><a class="preview-image" href="images/review-1.3/quality-font-1.0.png" target="_blank" rel="noopener" aria-label="Open full-size video quality preview in a new tab"><img src="images/review-1.3/quality-font-1.0.png" width="288" height="362" loading="lazy" alt="ThystTV 1.3 Video quality overlay with codec labels, Auto, audio-only and chat-only actions"></a><figcaption>Video quality</figcaption></figure></div>
-                <div class="panel-copy"><span class="panel-label">PLAYER CONTROLS</span><h3>That sweet spot? Find it.</h3><p>VoD seek previews, quick scrubbing and spoiler-free VoDs. Speed, exact quality, audio-only and chat-only modes. Swipe for brightness, volume or landscape chat; pinch from Fit to Fill, or enable extended zoom and drag the picture.</p><p class="media-provenance">Native 1.3 previews. Speed uses enlarged text. Tap an image for a closer look.</p></div>
+              <section class="feature-panel" id="panel-controls" role="tabpanel" aria-labelledby="tab-controls" tabindex="0" hidden>
+                <div class="panel-media panel-media-pair">
+                  <figure>
+                    <a class="preview-link" href="images/review-1.3/speed-large-text.png" target="_blank" rel="noopener" aria-label="Open full-size playback speed preview in a new tab">
+                      <img src="images/review-1.3/speed-large-text.png" width="288" height="344" loading="lazy" alt="Playback speed overlay with slider and speed presets shown at enlarged text size">
+                    </a>
+                    <figcaption>Playback speed</figcaption>
+                  </figure>
+                  <figure>
+                    <a class="preview-link" href="images/review-1.3/quality-font-1.0.png" target="_blank" rel="noopener" aria-label="Open full-size video quality preview in a new tab">
+                      <img src="images/review-1.3/quality-font-1.0.png" width="288" height="362" loading="lazy" alt="Video quality overlay showing resolution, codec labels, Auto, audio-only, and chat-only options">
+                    </a>
+                    <figcaption>Video quality</figcaption>
+                  </figure>
+                </div>
+                <div class="panel-copy">
+                  <h3>Playback, gestures, and spoiler controls</h3>
+                  <ul class="panel-list">
+                    <li>Pick exact resolution, frame rate, and codec, or switch to audio-only and chat-only modes.</li>
+                    <li>Rewind live streams via their recording or the local rewind buffer, and scrub VoDs with storyboard previews and muted segments marked in red.</li>
+                    <li>Hide titles with Spoiler Shield and conceal VoD lengths with spoiler-free mode.</li>
+                    <li>Swipe for brightness, volume, seek, or speed, and pinch from Fit to Fill.</li>
+                  </ul>
+                  <p class="media-provenance">Native 1.3 layout previews (speed shown at enlarged text size). Select an image to open full size.</p>
+                </div>
               </section>
 
-              <section class="feature-panel panel-stats" id="panel-stats" role="tabpanel" aria-labelledby="tab-stats" tabindex="0" hidden>
-                <div class="stats-art"><a class="preview-image" href="images/review-1.3/stats-font-1.0.png" target="_blank" rel="noopener" aria-label="Open full-size local stats preview in a new tab"><img src="images/review-1.3/stats-font-1.0.png" width="320" height="800" loading="lazy" alt="Native ThystTV 1.3 Stats preview with sample weekly watch time, daily bars and viewing streaks"></a><span class="private-label"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg> Stays on your device</span></div>
-                <div class="panel-copy"><span class="panel-label">LOCAL STATS</span><h3>Your watching, in perspective.</h3><p>Local stats and watch-history insights: viewing time, favorite channels, categories, and streaks. Your habits stay yours.</p><p class="media-provenance">Native 1.3 layout preview with sample data. Tap the image for a closer look.</p></div>
+              <section class="feature-panel" id="panel-stats" role="tabpanel" aria-labelledby="tab-stats" tabindex="0" hidden>
+                <div class="panel-media panel-media-single">
+                  <figure>
+                    <a class="preview-link" href="images/review-1.3/stats-font-1.0.png" target="_blank" rel="noopener" aria-label="Open full-size local stats preview in a new tab">
+                      <img src="images/review-1.3/stats-font-1.0.png" width="320" height="800" loading="lazy" alt="Stats screen showing daily watch time bars, 7-day summary, and viewing streaks">
+                    </a>
+                    <figcaption>Watch time and streaks stay stored locally</figcaption>
+                  </figure>
+                </div>
+                <div class="panel-copy">
+                  <h3>On-device viewing statistics</h3>
+                  <p>Track watch time, daily averages, favorite channels, categories, and viewing streaks across 7-day, 30-day, and all-time ranges. Use your local watch history to sort followed channels by most watched. All statistics remain on your device.</p>
+                  <p class="media-provenance">Native 1.3 layout preview with sample data. Select the image to open full size.</p>
+                </div>
               </section>
 
-              <section class="feature-panel panel-space" id="panel-space" role="tabpanel" aria-labelledby="tab-space" tabindex="0" hidden>
-                <div class="space-art"><picture><source srcset="cropped/discover-phone.webp" type="image/webp"><img src="cropped/discover-phone.png" width="1069" height="2041" loading="lazy" alt="ThystTV discovery screen showing popular live channels"></picture><div class="space-notes"><span class="space-icon"><svg class="icon" aria-hidden="true"><use href="#i-screen"/></svg></span><strong>Find a stream.<br>Settle in.</strong><span>Phones &amp; tablets<br>Wide &amp; resized windows</span></div></div>
-                <div class="panel-copy"><span class="panel-label">ROOM TO WATCH</span><h3>A comfy fit for your screen.</h3><p>Browse on phones, tablets, foldables or Android TV. Half-folded layouts keep video and chat around the hinge; wide Settings shows two panes. Experimental Google Cast is off by default and supports live streams and clips with the default player; VoDs and downloads stay on the phone.</p><p class="media-provenance">Discovery device screenshot recorded before 1.3.</p></div>
+              <section class="feature-panel" id="panel-screens" role="tabpanel" aria-labelledby="tab-screens" tabindex="0" hidden>
+                <div class="panel-media panel-media-screens">
+                  <figure class="screen-phone">
+                    <picture>
+                      <source srcset="cropped/discover-phone.webp" type="image/webp">
+                      <img src="cropped/discover-phone.png" width="1069" height="2041" loading="lazy" alt="ThystTV discovery screen on a phone listing live streams">
+                    </picture>
+                    <figcaption>Phone browsing</figcaption>
+                  </figure>
+                  <figure class="screen-wide">
+                    <a class="preview-link" href="images/features-1.6/settings-wide.png" target="_blank" rel="noopener" aria-label="Open full-size two-pane Settings screenshot in a new tab">
+                      <img src="images/features-1.6/settings-wide.png" width="1800" height="1200" loading="lazy" alt="Two-pane Settings layout on a wide screen showing the section list alongside Player settings">
+                    </a>
+                    <figcaption>Two-pane Settings on wide screens</figcaption>
+                  </figure>
+                </div>
+                <div class="panel-copy">
+                  <h3>Built for phones, foldables, tablets, and Android TV</h3>
+                  <p>Half-folded layouts keep video above the hinge or beside chat in book posture, wide windows display two-pane Settings, and Android TV supports D-pad navigation with phone QR sign-in. Experimental Google Cast (off by default) supports live streams and clips with the default player; VoDs and downloads stay on the device.</p>
+                  <p class="media-provenance">Phone discovery screenshot recorded before 1.3; wide Settings captured on ThystTV 1.6.0.</p>
+                </div>
               </section>
             </div>
           </div>
         </section>
 
-        <section class="get-app" id="install" aria-labelledby="install-title">
-          <div><p class="eyebrow">YOUR NEXT STREAM IS CALLING.</p><h2 id="install-title">Come on in.</h2><p>A polished fork of Xtra, with in-app updates<br>and release notes to keep you in the loop.</p></div>
-          <div class="install-actions"><div class="install-buttons"><a class="button button-primary" href="https://github.com/tzii/ThystTV/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> Get ThystTV <span class="button-tail" aria-hidden="true"><svg class="icon"><use href="#i-chevron"/></svg></span></a><a class="obtainium-badge" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.tzii.thysttv%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ftzii%2FThystTV%22%2C%22author%22%3A%22tzii%22%2C%22name%22%3A%22ThystTV%22%7D"><img src="images/badges/obtainium.png" alt="Get it on Obtainium" width="181" height="54" loading="lazy"></a></div><p>Download and install from GitHub Releases, or let <a href="https://github.com/ImranR98/Obtainium">Obtainium</a> install it and keep it updated.<br><a href="https://github.com/tzii/ThystTV/blob/master/docs/APK_VERIFICATION.md">Verify the APK</a> with its checksum and signing certificate.</p></div>
+        <section class="section install-section" id="install" aria-labelledby="install-title">
+          <div class="section-header">
+            <h2 id="install-title">Download and verify</h2>
+          </div>
+
+          <div class="install-grid">
+            <div class="install-primary">
+              <p>Download the latest signed APK from GitHub Releases, or use <a class="text-link" href="https://github.com/ImranR98/Obtainium">Obtainium</a> to install ThystTV and track updates automatically.</p>
+              <div class="install-buttons">
+                <a class="button button-primary" href="https://github.com/tzii/ThystTV/releases/latest">
+                  <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+                  Download latest APK
+                </a>
+                <a class="obtainium-badge" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.tzii.thysttv%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ftzii%2FThystTV%22%2C%22author%22%3A%22tzii%22%2C%22name%22%3A%22ThystTV%22%7D">
+                  <img src="images/badges/obtainium.png" alt="Get it on Obtainium" width="181" height="54" loading="lazy">
+                </a>
+              </div>
+              <p class="install-sibling">Watching on Windows? <a class="text-link" href="https://tzii.github.io/ThystTV-Desktop/">ThystTV Desktop</a> is also available.</p>
+            </div>
+
+            <dl class="install-details">
+              <div>
+                <dt>Requirements</dt>
+                <dd>Android 6.0 or newer. Package ID <code>com.tzii.thysttv</code> installs alongside upstream Xtra without conflicts.</dd>
+              </div>
+              <div>
+                <dt>GitHub vs. F-Droid builds</dt>
+                <dd>GitHub Releases ships the signed full APK (Google Cast, ML Kit chat translation, and in-app update checks). A separate FOSS build without Google libraries or the updater is maintained for F-Droid.</dd>
+              </div>
+              <div>
+                <dt>APK SHA-256 verification</dt>
+                <dd>
+                  <p>Each release publishes an APK checksum and uses the official release signing certificate SHA-256:</p>
+                  <code class="fingerprint">7F:<wbr>8A:<wbr>84:<wbr>3B:<wbr>92:<wbr>56:<wbr>1E:<wbr>0F:<wbr>FF:<wbr>49:<wbr>D7:<wbr>75:<wbr>89:<wbr>F5:<wbr>4D:<wbr>95:<wbr>16:<wbr>9F:<wbr>6B:<wbr>73:<wbr>9F:<wbr>CF:<wbr>23:<wbr>5B:<wbr>52:<wbr>D4:<wbr>CA:<wbr>6B:<wbr>8A:<wbr>B7:<wbr>1F:<wbr>4A</code>
+                  <p><a class="text-link" href="https://github.com/tzii/ThystTV/blob/master/docs/APK_VERIFICATION.md">Verify the APK checksum and signing certificate</a></p>
+                </dd>
+              </div>
+            </dl>
+          </div>
         </section>
       </main>
 
       <footer class="site-footer">
-        <div class="footer-top"><a class="brand footer-brand" href="#top" aria-label="Back to ThystTV home"><img src="images/icons/launcher/store-512.png" alt="" width="512" height="512" class="brand-mark"><span>thyst<span class="brand-tv">tv</span></span></a><nav aria-label="Project resources"><a href="https://github.com/tzii/ThystTV/tree/master/docs">Docs</a><a href="https://github.com/tzii/ThystTV/blob/master/CONTRIBUTING.md">Contribute</a><a href="https://github.com/tzii/ThystTV/issues">Report a bug</a><a href="https://github.com/tzii/ThystTV/blob/master/LICENSE" aria-label="GNU Affero General Public License v3.0">AGPL-3.0</a></nav></div>
-        <p>Built on <a href="https://github.com/crackededed/Xtra">Xtra</a>; a lot of credit goes to the Xtra project. ThystTV is not affiliated with Twitch or Amazon.</p>
+        <div class="footer-top">
+          <a class="brand footer-brand" href="#top" aria-label="Back to ThystTV home">
+            <img src="images/icons/launcher/store-512.png" alt="" width="512" height="512" class="brand-mark">
+            <span>thyst<span class="brand-tv">tv</span></span>
+          </a>
+          <nav class="footer-nav" aria-label="Project resources">
+            <a href="https://github.com/tzii/ThystTV/tree/master/docs">Docs</a>
+            <a href="https://github.com/tzii/ThystTV/blob/master/CONTRIBUTING.md">Contribute</a>
+            <a href="https://github.com/tzii/ThystTV/issues">Report a bug</a>
+            <a href="https://github.com/tzii/ThystTV/blob/master/LICENSE" aria-label="GNU Affero General Public License v3.0">AGPL-3.0</a>
+          </nav>
+        </div>
+        <div class="footer-meta">
+          <p>Built on <a href="https://github.com/crackededed/Xtra">Xtra</a>; a lot of credit goes to the Xtra project. ThystTV is not affiliated with Twitch or Amazon.</p>
+          <p class="footer-credit">Made by <a href="https://tzii.github.io/">tzii</a></p>
+        </div>
       </footer>
     </div>
-
-    <dialog class="demo-dialog" aria-labelledby="demo-title" aria-describedby="demo-description">
-      <div class="dialog-header"><div><span class="panel-label">REAL APP. REAL FOOTAGE.</span><h2 id="demo-title">Chat, without the squeeze.</h2></div><button class="icon-button demo-close" type="button" aria-label="Close demo"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
-      <video controls playsinline preload="none" poster="images/features-1.7/floating-chat-poster.webp" aria-label="ThystTV floating chat demonstration"><source src="images/features-1.7/floating-chat.mp4" type="video/mp4"><a href="images/features-1.7/floating-chat.mp4">Download the floating chat demo video</a></video>
-      <p id="demo-description">Recorded on a ThystTV 1.7.1 test build. Drag the card anywhere, resize it from the corner, then switch its look, while the stream keeps its space.</p>
-      <a class="video-fallback" href="images/features-1.7/floating-chat.mp4">Download the demo video</a>
-    </dialog>
   </body>
 </html>
