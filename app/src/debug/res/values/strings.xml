@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Debug and release share the launcher icon, so the name tells them apart. -->
+    <string name="app_name" translatable="false">ThystTV Debug</string>
+</resources>
