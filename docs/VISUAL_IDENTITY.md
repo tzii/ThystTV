@@ -8,13 +8,13 @@ Avoid copying Twitch branding. The app can reference streaming/player UX, but it
 
 ## Core Look
 
-- Dark Android app aesthetic
-- Purple/violet gradients
-- Cyan highlights
-- Clean device frames
+- Charcoal dark surfaces with soft cyan accents
+- Gem app mark with cyan play icon
+- Self-hosted Outfit typography
+- Plain, straight device frames without decorative stickers or tilt
 - Real screenshots preferred over fake UI
+- Plain, literal copy without marketing slogans
 - GitHub/open-source friendly presentation
-- Sharp, modern, not corporate SaaS bland
 - Not gamer-cringe
 - Not neon overload
 - Not a Twitch clone
@@ -23,40 +23,35 @@ Avoid copying Twitch branding. The app can reference streaming/player UX, but it
 
 Good directions:
 
-- polished phone/device mockup
-- playback speed visible
-- quality popup or speed popup as a feature callout
-- floating translucent chat overlay
-- local stats as a differentiator
-- subtle purple/cyan lighting
-- GitHub-friendly open-source feel
-- no ugly black bars in showcased player states
+- plain, literal headline paired with one large, straight real player screenshot
+- floating chat visibly working over real stream footage
+- primary APK download action with compatibility, Obtainium, and SHA-256 verification easy to reach
+- real floating chat recording and current release highlights (floating chat, live rewind with synced chat, Drops)
+- subtle charcoal/cyan hierarchy without decorative stickers, dotted grids, or angled motion
 
 Avoid:
 
 - Twitch logo or Twitch wordmark
+- marketing slogans, all-caps eyebrow labels, or zero-padded numbering (`01`–`04`)
+- floating stickers, angled phone mockups, hover tilt, or looping decorative animation
 - random streamer faces unless from safe screenshots
 - fake impossible UI
 - messy collage
 - unreadable tiny screenshots
-- generic AI-app gradients
-- excessive glow
+- generic AI-app gradients or excessive glow
 
 ## Screenshot Rules
 
 - Prefer real screenshots.
-- Wrap screenshots in clean device frames when useful.
-- Keep feature popups readable.
+- Keep feature popups readable and straight.
 - Do not crop away important UI state.
 - Do not show private account data.
 - Avoid notches unless the target device actually has one.
 - Use screenshots that demonstrate real features:
-  - playback speed
-  - quality selection
-  - floating chat
-  - minimized player
-  - stats
-  - large-screen behavior
+  - floating chat (appearance menu, Clear/Shade/Solid)
+  - playback speed and quality selection
+  - local stats
+  - large-screen and wide Settings behavior
 
 ## Recent Visual Lessons
 
@@ -70,25 +65,32 @@ Avoid:
 
 ## README/Site Rules
 
-The website uses a compact editorial layout with charcoal surfaces, a soft cyan
-accent, self-hosted Outfit typography, and the existing violet/cyan gem artwork.
-The hero introduces the app; four selectable feature previews replace a long
-stack of feature sections. Floating device/sticker motion, a bounded desktop
-hover tilt, and feature transitions use transform/opacity. A pause control and
-system reduced-motion preference disable decoration. Dark is the initial theme;
-the retained light theme and saved preference remain available.
+The website uses a restrained editorial layout with charcoal surfaces, a cyan
+accent, self-hosted Outfit typography, and the gem icon. The hero leads with a
+literal summary and one large, straight real player screenshot; no dotted grid,
+orbit lines, angled stickers, hover tilt, or continuous decorative animation
+compete with the footage. A direct demonstration section embeds the real
+floating-chat recording alongside concise highlights of the current release
+(floating chat, live rewind with synced chat, and Drops). Four selectable
+feature tabs use literal labels (no `01`–`04` prefixes) and persist the active
+tab in the URL. Installation requirements, Obtainium, APK SHA-256 verification,
+and a direct link to the Windows sibling app sit beside Download. Dark is the
+initial theme, with a light theme toggle, accessible keyboard focus,
+`prefers-reduced-motion` support, Xtra attribution, and a subtle linked
+"Made by tzii" credit in the footer.
 
 Reuse public device screenshots and native layout previews unchanged. Label
-pre-1.3 footage and sample-data previews, and keep links to full-size control
-images. Keep the existing GitHub Pages static architecture and make download,
-project resources, and feature content usable without JavaScript. Typeface
-licensing lives in `docs/fonts/OFL-Outfit.txt`.
+recording builds, pre-1.3 footage, and sample-data previews clearly, and keep
+links to full-size control images. Keep the GitHub Pages static architecture and
+make download, verification, video playback, project resources, and all four
+feature panels usable without JavaScript. Typeface licensing lives in
+`docs/fonts/OFL-Outfit.txt`.
 
 - Screenshots should support the narrative.
 - Do not duplicate the same navigation concepts in multiple places.
 - Docs and Contribute should serve different purposes.
-- Use concise captions.
-- Prefer one polished hero over many mediocre images.
+- Use concise, literal captions without separator dots.
+- Prefer one clear, straight hero screenshot over decorative collages.
 
 ## Asset Safety
 

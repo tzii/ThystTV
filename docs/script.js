@@ -3,20 +3,14 @@
 
   const root = document.documentElement;
   const themeToggle = document.querySelector(".theme-toggle");
-  const motionToggle = document.querySelector(".motion-toggle");
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  const finePointer = matchMedia("(hover: hover) and (pointer: fine)");
-  const device = document.querySelector("[data-tilt]");
   const tabs = [...document.querySelectorAll("[role='tab']")];
   const panels = [...document.querySelectorAll("[role='tabpanel']")];
   const tabList = document.querySelector(".feature-tabs");
-  const narrowScreen = matchMedia("(max-width: 767px)");
-  const dialog = document.querySelector(".demo-dialog");
-  const video = dialog.querySelector("video");
-  let demoTrigger;
-  let tiltFrame = 0;
-  let motionPreference = "running";
-  try { if (localStorage.getItem("thysttv-motion") === "paused") motionPreference = "paused"; } catch (_) {}
+  const compactTabs = matchMedia("(max-width: 960px)");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const demoSection = document.querySelector("#demo");
+  const demoVideo = document.querySelector("#demo-video");
+  const validFeatures = new Set(tabs.map((tab) => tab.dataset.feature));
 
   function persist(key, value) {
     try { localStorage.setItem(key, value); } catch (_) { /* Preferences still work without storage. */ }
@@ -25,29 +19,22 @@
   function setTheme(theme) {
     root.dataset.theme = theme;
     const dark = theme === "dark";
-    themeToggle.setAttribute("aria-pressed", String(dark));
-    themeToggle.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
-    themeToggle.title = themeToggle.getAttribute("aria-label");
+    const label = dark ? "Switch to light mode" : "Switch to dark mode";
+    themeToggle.setAttribute("aria-label", label);
+    themeToggle.title = label;
     document.querySelector('meta[name="theme-color"]').content = dark ? "#121416" : "#f4f6f3";
   }
 
-  function resetTilt() {
-    cancelAnimationFrame(tiltFrame);
-    tiltFrame = 0;
-    device.style.removeProperty("transform");
+  function syncUrlFeature(feature) {
+    try {
+      const url = new URL(location.href);
+      if (feature === "chat") url.searchParams.delete("feature");
+      else url.searchParams.set("feature", feature);
+      history.replaceState(null, "", url.pathname + url.search + url.hash);
+    } catch (_) { /* URL updates are optional in restricted contexts. */ }
   }
 
-  function syncMotion() {
-    const paused = reducedMotion.matches || motionPreference === "paused";
-    root.dataset.motion = paused ? "paused" : "running";
-    motionToggle.setAttribute("aria-pressed", String(paused));
-    motionToggle.setAttribute("aria-label", reducedMotion.matches ? "Decorative motion disabled by system preference" : paused ? "Resume decorative motion" : "Pause decorative motion");
-    motionToggle.disabled = reducedMotion.matches;
-    motionToggle.title = reducedMotion.matches ? "Motion is off because of your system preference" : motionToggle.getAttribute("aria-label");
-    if (paused) resetTilt();
-  }
-
-  function setFeature(feature, focus = false) {
+  function setFeature(feature, { focus = false, updateUrl = false } = {}) {
     const selected = tabs.find((tab) => tab.dataset.feature === feature);
     if (!selected) return;
     tabs.forEach((tab) => {
@@ -55,19 +42,21 @@
       tab.setAttribute("aria-selected", String(active));
       tab.tabIndex = active ? 0 : -1;
     });
-    panels.forEach((panel) => { panel.hidden = panel.id !== selected.getAttribute("aria-controls"); });
+    panels.forEach((panel) => {
+      panel.hidden = panel.id !== selected.getAttribute("aria-controls");
+    });
+    if (updateUrl) syncUrlFeature(feature);
     if (focus) selected.focus({ preventScroll: true });
   }
 
   function syncTabOrientation() {
-    tabList.setAttribute("aria-orientation", narrowScreen.matches ? "horizontal" : "vertical");
-    resetTilt();
+    tabList.setAttribute("aria-orientation", compactTabs.matches ? "horizontal" : "vertical");
   }
 
   tabs.forEach((tab, index) => {
-    tab.addEventListener("click", () => setFeature(tab.dataset.feature));
+    tab.addEventListener("click", () => setFeature(tab.dataset.feature, { updateUrl: true }));
     tab.addEventListener("keydown", (event) => {
-      const horizontal = narrowScreen.matches;
+      const horizontal = compactTabs.matches;
       let next;
       if (event.key === (horizontal ? "ArrowRight" : "ArrowDown")) next = (index + 1) % tabs.length;
       if (event.key === (horizontal ? "ArrowLeft" : "ArrowUp")) next = (index - 1 + tabs.length) % tabs.length;
@@ -75,12 +64,20 @@
       if (event.key === "End") next = tabs.length - 1;
       if (next === undefined) return;
       event.preventDefault();
-      setFeature(tabs[next].dataset.feature, true);
+      setFeature(tabs[next].dataset.feature, { focus: true, updateUrl: true });
     });
   });
 
-  document.querySelectorAll("[data-select-feature]").forEach((link) => {
-    link.addEventListener("click", () => setFeature(link.dataset.selectFeature, true));
+  document.querySelectorAll("[data-scroll-demo]").forEach((link) => {
+    link.addEventListener("click", (event) => {
+      if (!demoVideo) return;
+      event.preventDefault();
+      const target = demoSection || demoVideo;
+      if (typeof target.scrollIntoView === "function") {
+        target.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
+      }
+      demoVideo.focus({ preventScroll: true });
+    });
   });
 
   themeToggle.addEventListener("click", () => {
@@ -89,68 +86,25 @@
     persist("thysttv-theme", theme);
   });
 
-  motionToggle.addEventListener("click", () => {
-    motionPreference = root.dataset.motion === "paused" ? "running" : "paused";
-    persist("thysttv-motion", motionPreference);
-    syncMotion();
-  });
-  reducedMotion.addEventListener("change", syncMotion);
-  narrowScreen.addEventListener("change", syncTabOrientation);
-  finePointer.addEventListener("change", resetTilt);
-
-  device.addEventListener("pointermove", (event) => {
-    if (!finePointer.matches || narrowScreen.matches || root.dataset.motion === "paused") return;
-    const bounds = device.parentElement.getBoundingClientRect();
-    const x = Math.max(-.5, Math.min(.5, (event.clientX - bounds.left) / bounds.width - .5));
-    const y = Math.max(-.5, Math.min(.5, (event.clientY - bounds.top) / bounds.height - .5));
-    cancelAnimationFrame(tiltFrame);
-    tiltFrame = requestAnimationFrame(() => {
-      device.style.transform = "perspective(1000px) rotateX(" + (-y * 7) + "deg) rotateY(" + (-8 + x * 9) + "deg) rotateZ(-5deg)";
-      tiltFrame = 0;
-    });
-  });
-  device.addEventListener("pointerleave", resetTilt);
-
-  if (typeof dialog.showModal === "function") {
-    document.querySelectorAll("[data-demo]").forEach((link) => {
-      link.addEventListener("click", (event) => {
-        event.preventDefault();
-        demoTrigger = link;
-        dialog.showModal();
-        // Playback starts only through the video's native controls.
-        dialog.querySelector(".demo-close").focus();
-      });
-    });
-    dialog.querySelector(".demo-close").addEventListener("click", () => dialog.close());
-    dialog.addEventListener("click", (event) => {
-      if (event.target !== dialog) return;
-      const bounds = dialog.getBoundingClientRect();
-      if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
-    });
-    dialog.addEventListener("close", () => {
-      video.pause();
-      demoTrigger?.focus({ preventScroll: true });
-    });
-  }
+  compactTabs.addEventListener("change", syncTabOrientation);
 
   setTheme(root.dataset.theme);
-  syncMotion();
   syncTabOrientation();
-  const requestedFeature = location.hash.slice(1);
-  setFeature(requestedFeature === "stats" ? "stats" : "chat");
+
+  const queryFeature = new URLSearchParams(location.search).get("feature");
+  const hashFeature = location.hash.slice(1);
+  const initialFeature = validFeatures.has(queryFeature)
+    ? queryFeature
+    : validFeatures.has(hashFeature)
+      ? hashFeature
+      : "chat";
+  setFeature(initialFeature);
+
   root.classList.add("js-ready");
   themeToggle.hidden = false;
-  motionToggle.hidden = false;
   tabList.hidden = false;
 
-  // Stop looping decoration and video while the page is in the background.
   document.addEventListener("visibilitychange", () => {
-    document.querySelectorAll(".stage-float, .chat-sticker").forEach((element) => {
-      element.style.animationPlayState = document.hidden ? "paused" : "running";
-    });
-    if (document.hidden) {
-      resetTilt();
-      video.pause();
-    }
+    if (document.hidden && demoVideo) demoVideo.pause();
   });
 })();

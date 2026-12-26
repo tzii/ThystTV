@@ -15,15 +15,17 @@ python -m http.server 4173 --bind 127.0.0.1 --directory docs
 ```
 
 Inspect `http://127.0.0.1:4173/` at phone, tablet, and laptop sizes in both themes.
-Check all four feature tabs, arrow/Home/End navigation, visible keyboard focus,
-the video dialog (Escape, close, focus restoration, playback pause on close),
-persisted theme/motion preferences, system reduced motion, 200% text, missing
-storage, and the readable no-JavaScript fallback. Native control-preview images
-link to their full-size originals. Verify download, APK verification, credit,
-license, and project links. Use `?theme=light` or `?theme=dark` for explicit theme
-previews. Assets and fonts are self-hosted; no app playback is simulated by the
-feature showcase. Android Gradle checks are required when Android files change,
-but are not part of a website-only verification pass.
+Check all four feature tabs, arrow/Home/End navigation, URL `?feature=` tab
+persistence, visible keyboard focus, the embedded floating-chat video (including
+"Watch demo" keyboard focus and playback pause when the tab is hidden), persisted
+theme preference, system reduced motion, 200% zoom, missing storage, and the
+readable no-JavaScript fallback. Native control-preview images link to their
+full-size originals. Verify download, Obtainium, APK SHA-256 verification,
+Windows sibling, credit, license, and project links. Use `?theme=light` or
+`?theme=dark` for explicit theme previews. Assets and fonts are self-hosted; no
+app playback is simulated by the feature showcase. Android Gradle checks are
+required when Android files change, but are not part of a website-only
+verification pass.
 
 ### Android changes
 
