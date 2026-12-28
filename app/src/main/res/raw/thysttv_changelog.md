@@ -9,7 +9,7 @@ Opening a chat does much less work on the main thread, so it should stutter less
 ## Chat
 
 - ThystTV loads emote names 14 to 30 times faster on the main thread when a chat opens. In emulator tests this work dropped from 30 ms to 2 ms with about 1,200 emotes, and from 293 ms to 10 ms with about 4,700. Phones will differ, and the time spent waiting for the network is unchanged.
-- Emote suggestions keep the same emotes in the same order, and channel emotes still replace global ones with the same name.
+- Emote suggestions keep the same emotes in the same order, and a channel emote from 7TV, BTTV or FFZ still replaces a global one with the same name. As before, a Twitch emote is skipped if another service's emote with that name has already loaded.
 
 ## Stats and settings
 

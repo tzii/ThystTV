@@ -23,8 +23,8 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
 - [ ] Cold-start signed in and offline. Check Saved, Bookmarks and Downloads, reconnect
   and retry. Check updater discovery, changelog, cancel and install.
 - [ ] Signed in, open chats with many 7TV, BTTV, FFZ and subscriber emotes. Chat opens
-  smoothly, emotes show in messages and suggestions, a channel emote wins over a global
-  one with the same name, and emotes you send appear under recent emotes.
+  smoothly, emotes show in messages and suggestions, a channel 7TV, BTTV or FFZ emote
+  wins over a global one with the same name, and emotes you send appear under recent emotes.
 - [ ] Open every settings screen on a phone and in the two-pane layout. The last row
   clears the navigation bar, the app bar lifts on scroll, and a search result scrolls to
   its setting.

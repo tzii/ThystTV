@@ -4,7 +4,7 @@ All notable changes to ThystTV should be documented here.
 
 ## [Unreleased]
 
-## [1.9.1] - 2026-12-26
+## [1.9.1] - 2026-12-28
 
 ### Changed
 - Refreshed the ThystTV logo with a violet-to-magenta gem and a larger play mark, across the launcher, themed, TV, store and notification icons. The remaining Xtra artwork is gone, including the notification icon and the debug build icon. Debug builds are now named ThystTV Debug ([#212](https://github.com/tzii/ThystTV/pull/212)).
