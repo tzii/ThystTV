@@ -15,6 +15,18 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
 
 ## Checklist
 
+### What's new and "New" pills
+
+- [ ] Settings → What's new is the first row, on a phone and in the two-pane layout. Each row
+  opens its screen with that setting visible, and Back returns to What's new. The last row
+  opens the changelog. In two panes the list marks the section you land on.
+- [ ] Chat, Player and UI settings show "New" beside settings added in this or the previous
+  minor version only. The label is readable in Light, Dark, AMOLED and Blue, with Material 3
+  on and off, at the largest font size and in Arabic, and opening such a setting's dialog
+  shows its plain title.
+- [ ] TalkBack reads "New" after the title. On Android TV, D-pad focus moves row by row and
+  never stops on the label.
+
 ### 1.9.1 signed upgrade
 
 - [ ] Record the frozen SHA, workflow run, APK checksum and device. Install the exact

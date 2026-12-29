@@ -12,6 +12,13 @@
         android:id="@+id/action_global_settingsFragment"
         app:destination="@id/settingsFragment" />
     <fragment
+        android:id="@+id/whatsNewSettingsFragment"
+        android:name="com.github.andreyasadchy.xtra.ui.settings.WhatsNewSettingsFragment"
+        android:label="@string/whats_new" />
+    <action
+        android:id="@+id/action_global_whatsNewSettingsFragment"
+        app:destination="@id/whatsNewSettingsFragment" />
+    <fragment
         android:id="@+id/themeSettingsFragment"
         android:name="com.github.andreyasadchy.xtra.ui.settings.SettingsActivity$ThemeSettingsFragment"
         android:label="@string/theme" />

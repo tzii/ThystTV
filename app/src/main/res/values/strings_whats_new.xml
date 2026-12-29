@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- New feature copy intentionally falls back to English until translations are vetted. -->
+    <string name="whats_new" tools:ignore="MissingTranslation">What’s new</string>
+    <string name="settings_whats_new_summary" tools:ignore="MissingTranslation">Recently added settings and where to find them</string>
+    <!-- Small label beside the title of a recently added setting. Keep it to one short word. -->
+    <string name="setting_new" tools:ignore="MissingTranslation">New</string>
+    <string name="whats_new_group_version" tools:ignore="MissingTranslation">New in %1$s</string>
+    <string name="whats_new_group_earlier" tools:ignore="MissingTranslation">Earlier highlights</string>
+    <string name="whats_new_group_changelog" tools:ignore="MissingTranslation">Every change</string>
+    <string name="whats_new_rewind_buffer" tools:ignore="MissingTranslation">Rewind a live stream even when it has no recording. Chat now rewinds with the video.</string>
+    <string name="whats_new_chat_delay" tools:ignore="MissingTranslation">Hold live chat back by up to 30 seconds, so it doesn’t spoil the video.</string>
+    <string name="whats_new_chat_filter_users" tools:ignore="MissingTranslation">Hide messages from the usernames you choose, only on this device.</string>
+    <string name="whats_new_chat_filter_phrases" tools:ignore="MissingTranslation">Hide messages that contain the words or phrases you choose.</string>
+    <string name="whats_new_reverse_portrait" tools:ignore="MissingTranslation">Turn the phone upside down and the app follows, for example while it charges.</string>
+    <string name="whats_new_alternating_backgrounds" tools:ignore="MissingTranslation">Shade every other message to make busy chats easier to read.</string>
+    <string name="whats_new_vod_sync" tools:ignore="MissingTranslation">Pick up VoDs where you left off on Twitch.</string>
+    <string name="whats_new_network_quality" tools:ignore="MissingTranslation">Use a different quality on Wi-Fi, metered Wi-Fi and mobile data.</string>
+    <string name="whats_new_spoiler_shield" tools:ignore="MissingTranslation">Hide titles and previews for the channels and categories you choose.</string>
+</resources>

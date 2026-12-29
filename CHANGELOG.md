@@ -4,6 +4,10 @@ All notable changes to ThystTV should be documented here.
 
 ## [Unreleased]
 
+### Added
+- Settings → What's new lists recently added settings by version. Tapping one opens its screen at that setting, and the last row opens the full changelog.
+- Settings added in the current or previous minor version have a small "New" label beside their title.
+
 ## [1.9.1] - 2026-12-28
 
 ### Changed
