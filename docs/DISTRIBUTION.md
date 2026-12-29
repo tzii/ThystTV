@@ -177,6 +177,10 @@ It needs no `prebuild` or `sudo` steps:
   build.gradle.kts`; foss builds the same without them. Leave `gradle/libs.versions.toml`
   alone: the scanner checks catalog entries only through the dependency lines it scans, and
   deleting the `media3-cast` entry while a line still uses `libs.media3.cast` breaks the build.
+- `settings.gradle.kts` lists Google's Maven Central mirror before `mavenCentral()`. The scanner
+  allows it since December 2, 2026 (fdroidserver `269a5bd1` and `fecc5ae2`). F-Droid's CI uses
+  fdroidserver's `master`; the 2.4.6 release still reports "unknown maven repo", so run local
+  scans from `master`.
 - The build sets `jvmToolchain(21)` and Gradle may not download a JDK on the build server.
   The current server image (Debian trixie) installs JDK 21 by default. If the build reports a
   missing toolchain, add a `sudo` step that installs `openjdk-21-jdk-headless`.

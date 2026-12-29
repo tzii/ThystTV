@@ -26,6 +26,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
@@ -44,7 +45,12 @@ class FollowedChannelsViewModel @Inject constructor(
     val sortText = MutableStateFlow<CharSequence?>(null)
     private val userId = applicationContext.tokenPrefs().getString(C.USER_ID, null)
     private val pinStore = FollowedChannelPins(applicationContext.prefs(), userId)
-    private val pins = MutableStateFlow(pinStore.read())
+    internal val pins = MutableStateFlow(pinStore.read())
+
+    init {
+        // A channel page can change the pins while this list waits behind it.
+        viewModelScope.launch { pinStore.changes().collect { syncPins() } }
+    }
 
     val sort: String
         get() = filter.value?.sort ?: FollowedChannelsSortDialog.SORT_LAST_BROADCAST
@@ -92,12 +98,14 @@ class FollowedChannelsViewModel @Inject constructor(
     }.cachedIn(viewModelScope)
 
     fun setPinned(channel: User, pinned: Boolean) {
-        val id = channel.id?.takeIf { it.isNotBlank() } ?: return
-        val current = pins.value
-        if (pinned == current.any { it.id == id }) return
-        val updated = if (pinned) current + channel else current.filterNot { it.id == id }
-        pinStore.write(updated)
-        pins.value = updated
+        pinStore.setPinned(channel, pinned)
+        syncPins()
+    }
+
+    /** Each new list reloads the channels, so skip stored changes this list already shows. */
+    private fun syncPins() {
+        val stored = pinStore.read()
+        if (stored.map { it.id } != pins.value.map { it.id }) pins.value = stored
     }
 
     suspend fun getSortChannel(id: String): SortChannel? {

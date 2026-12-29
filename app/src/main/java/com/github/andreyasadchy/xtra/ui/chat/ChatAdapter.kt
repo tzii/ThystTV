@@ -1,20 +1,15 @@
 package com.github.andreyasadchy.xtra.ui.chat
 
 import android.graphics.Color
-import android.graphics.drawable.Animatable
-import android.graphics.drawable.LayerDrawable
-import android.text.Spannable
 import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.text.TextUtils
 import android.text.method.LinkMovementMethod
-import android.text.style.ImageSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.appcompat.widget.TooltipCompat
-import androidx.core.text.getSpans
 import androidx.recyclerview.widget.RecyclerView
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.model.chat.ChatMessage
@@ -26,8 +21,8 @@ import com.github.andreyasadchy.xtra.model.chat.StvUser
 import com.github.andreyasadchy.xtra.model.chat.TwitchBadge
 import com.github.andreyasadchy.xtra.model.chat.TwitchEmote
 import com.github.andreyasadchy.xtra.ui.view.ChatMessageTextView
-import com.github.andreyasadchy.xtra.ui.view.NamePaintImageSpan
 import com.github.andreyasadchy.xtra.util.chat.ChatAdapterUtils
+import com.google.android.material.color.MaterialColors
 import java.util.Random
 
 class ChatAdapter(
@@ -83,6 +78,13 @@ class ChatAdapter(
             field = value
             if (!useDarkOverlay && itemCount > 0) notifyItemRangeChanged(0, itemCount)
         }
+    /** Messages to highlight; null when the viewer chose none. */
+    internal var highlights: ChatMessageMatcher? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            if (itemCount > 0) notifyItemRangeChanged(0, itemCount)
+        }
     /** Set while the list floats over video; null on an app surface. */
     var overlayStyle: ChatOverlayStyle? = null
         private set
@@ -124,6 +126,9 @@ class ChatAdapter(
             savedLocalCheerEmotes, savedLocalEmotes
         )
         // prepareChatMessage clears recycled backgrounds or assigns a higher-priority highlight.
+        if (holder.textView.background == null && highlights?.matchesChatLine(chatMessage) == true) {
+            holder.textView.background = ChatHighlightBackground(highlightAccent(holder.textView), holder.textView.resources.displayMetrics.density)
+        }
         if (alternatingBackgrounds && !useDarkOverlay && holder.textView.background == null && isAlternateRow(position)) {
             holder.textView.setBackgroundColor(if (isLightTheme) 0x0D000000 else 0x10FFFFFF)
         }
@@ -132,7 +137,6 @@ class ChatAdapter(
                 holder.textView, { onImageLoaded() }, result.images, result.imagePaint, result.userName, result.userNameStartIndex,
                 result.builder, result.translated, emoteSize, badgeSize, emoteQuality, animateGifs, enableOverlayEmotes,
                 chatMessage, rowSavedColors, useReadableColors, effectiveIsLightTheme(), showLanguageDownloadDialog, true,
-                startAnimations = { !animationsPaused },
             )
         }
     }
@@ -213,22 +217,26 @@ class ChatAdapter(
         messages.size
     }
 
+    /** The theme's accent, or the floating chat's own: a light theme's accent is too dark over video. */
+    private fun highlightAccent(row: View) =
+        if (useDarkOverlay) FLOATING_CHAT_LINK_COLOR else MaterialColors.getColor(row, androidx.appcompat.R.attr.colorPrimary)
+
     private fun effectiveIsLightTheme() = isLightTheme && !useDarkOverlay
 
     override fun onViewAttachedToWindow(holder: ViewHolder) {
         super.onViewAttachedToWindow(holder)
-        if (animateGifs && !animationsPaused) setRowAnimating(holder.textView, true)
+        if (animateGifs && !animationsPaused) holder.textView.setRowAnimating(true)
     }
 
     override fun onViewDetachedFromWindow(holder: ViewHolder) {
         super.onViewDetachedFromWindow(holder)
-        if (animateGifs) setRowAnimating(holder.textView, false)
+        if (animateGifs) holder.textView.setRowAnimating(false)
     }
 
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         if (animateGifs) {
             for (i in 0 until recyclerView.childCount) {
-                (recyclerView.getChildAt(i) as? TextView)?.let { setRowAnimating(it, false) }
+                (recyclerView.getChildAt(i) as? TextView)?.setRowAnimating(false)
             }
         }
         super.onDetachedFromRecyclerView(recyclerView)
@@ -240,25 +248,7 @@ class ChatAdapter(
         animationsPaused = paused
         if (!animateGifs) return
         for (i in 0 until recyclerView.childCount) {
-            (recyclerView.getChildAt(i) as? TextView)?.let { setRowAnimating(it, !paused) }
-        }
-    }
-
-    private fun setRowAnimating(textView: TextView, running: Boolean) {
-        val text = textView.text as? Spannable ?: return
-        fun Animatable.set() = if (running) start() else stop()
-        text.getSpans<ImageSpan>().forEach { span ->
-            val drawable = span.drawable
-            if (drawable is Animatable) {
-                drawable.set()
-            } else if (drawable is LayerDrawable) {
-                for (i in 0 until drawable.numberOfLayers) {
-                    (drawable.getDrawable(i) as? Animatable)?.set()
-                }
-            }
-        }
-        text.getSpans<NamePaintImageSpan>().forEach {
-            (it.drawable as? Animatable)?.set()
+            (recyclerView.getChildAt(i) as? TextView)?.setRowAnimating(!paused)
         }
     }
 
@@ -273,7 +263,7 @@ class ChatAdapter(
         private val density = textView.resources.displayMetrics.density
 
         fun bind(chatMessage: ChatMessage, formattedMessage: SpannableStringBuilder) {
-            textView.text = formattedMessage
+            textView.setRowText(formattedMessage, animate = animateGifs && !animationsPaused)
             applyStyle()
             textView.apply {
                 if (chatMessage.isReply) {

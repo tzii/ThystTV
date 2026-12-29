@@ -72,6 +72,7 @@ import com.github.andreyasadchy.xtra.model.ui.OfflineVideo
 import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.model.ui.UpdateInfo
 import com.github.andreyasadchy.xtra.model.ui.Video
+import com.github.andreyasadchy.xtra.repository.ContinueWatchingRepository
 import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.common.IntegrityDialog
 import com.github.andreyasadchy.xtra.ui.common.FragmentHost
@@ -118,6 +119,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.schedule
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
@@ -139,6 +141,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var navController: NavController
     private var tvNavigation: TvNavigationFocus? = null
     private var tvContinueWatching: TvContinueWatching? = null
+    @Inject lateinit var continueWatching: ContinueWatchingRepository
     private val tvNavigationBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             tvNavigation?.focusNavigation()
@@ -985,7 +988,10 @@ class MainActivity : AppCompatActivity() {
 
     /** Only explicit timestamps bypass saved progress. The player reads local history itself. */
     fun startVideo(video: Video, offset: Long? = null) {
-        startPlayer(createVideoPlayer(video, offset, ignoreSavedPosition = offset != null))
+        val mediaActive = isMediaActive()
+        if (startPlayer(createVideoPlayer(video, offset, ignoreSavedPosition = offset != null))) {
+            continueWatching.onVideoOpened(video, mediaActive)
+        }
     }
 
     private fun startTvResume(video: Video, checkpoint: TvResumeMarker) {
@@ -1021,8 +1027,14 @@ class MainActivity : AppCompatActivity() {
             putLong(LiveRewind.POSITION, prepared.positionMs)
             putBoolean(LiveRewind.LOCAL, prepared.local)
         }
-        return startPlayer(fragment)
+        val mediaActive = isMediaActive()
+        return startPlayer(fragment).also { started ->
+            if (started) continueWatching.onLiveRewindOpened(prepared.video.id, mediaActive)
+        }
     }
+
+    /** Whether a player, possibly one opened by another account, can still save its position. */
+    private fun isMediaActive() = playerFragment != null || PlaybackSessionOwner.hasMedia()
 
     internal fun returnFromLiveRewind(source: PlayerFragment, origin: Stream): Boolean {
         if (!canReplacePlayer(source)) return false

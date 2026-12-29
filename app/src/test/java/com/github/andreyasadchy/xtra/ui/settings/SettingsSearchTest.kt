@@ -30,6 +30,26 @@ class SettingsSearchTest {
         assertEquals(context.getString(R.string.disabled_setting), row.value)
     }
 
+    @Test fun `continue watching is searchable in UI and off by default, except on Android TV`() {
+        val row = search("unfinished").single { it.key == "ui_continue_watching" }
+        assertEquals(R.id.action_global_uiSettingsFragment, row.navDirections.actionId)
+        assertEquals(context.getString(R.string.settings_group_following), row.section.toString())
+        assertEquals(context.getString(R.string.disabled_setting), row.value)
+        RuntimeEnvironment.setQualifiers("+television")
+        assertTrue("ui_continue_watching" in hiddenPreferenceKeys(context))
+        assertFalse(settingsSearchItems(context, settingsSearchScreens(context)).any { it.key == "ui_continue_watching" })
+    }
+
+    @Test fun `chat highlights are searchable in Chat's Messages section and empty by default`() {
+        val rows = search("highlight").filter { it.key?.startsWith("chat_highlight") == true }
+        assertEquals(setOf("chat_highlight_users", "chat_highlight_phrases"), rows.map { it.key }.toSet())
+        for (row in rows) {
+            assertEquals(R.id.action_global_chatSettingsFragment, row.navDirections.actionId)
+            assertEquals(context.getString(R.string.settings_group_messages), row.section.toString())
+            assertTrue(row.value.isNullOrEmpty())
+        }
+    }
+
     @Test fun `spoiler finds every spoiler setting, including rows named only by their section`() {
         val results = search("spoiler")
         val keys = results.map { it.key }

@@ -1,20 +1,28 @@
 package com.github.andreyasadchy.xtra.ui.chat
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.model.chat.ChannelPointReward
 import com.github.andreyasadchy.xtra.model.chat.ChatMessage
 import com.github.andreyasadchy.xtra.ui.UiTestRender
 import com.google.android.material.color.MaterialColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -103,6 +111,107 @@ class ChatRowBackgroundTest {
             store.messages[1] = message
             adapter.onBindViewHolder(holder, 1)
             assertEquals(context.getColor(color), (holder.textView.background as ColorDrawable).color)
+        }
+    }
+
+    @Test fun `highlighted chat stands out and clears again on reuse`() {
+        val adapter = adapter(false).apply { alternatingBackgrounds = true }
+        val holder = adapter.onCreateViewHolder(FrameLayout(context), 0)
+        fun background(message: ChatMessage): Drawable? {
+            store.messages[1] = message
+            adapter.onBindViewHolder(holder, 1)
+            return holder.textView.background
+        }
+        val byUser = ChatMessage(userLogin = "Friend", message = "hi")
+        val byPhrase = ChatMessage(userLogin = "other", message = "GOOD game!")
+        assertTrue("off by default", background(byUser) is ColorDrawable)
+
+        adapter.highlights = ChatMessageMatcher("@friend", "good game")
+        val padding = holder.textView.paddingLeft
+        assertTrue(background(byUser) is ChatHighlightBackground)
+        assertTrue(background(byPhrase) is ChatHighlightBackground)
+        assertEquals("the bar must not move the text", padding, holder.textView.paddingLeft)
+        assertEquals("other rows keep their shading", 0x10FFFFFF, (background(ChatMessage(userLogin = "other", message = "goodness")) as ColorDrawable).color)
+        assertFalse("notices are not chat", background(ChatMessage(userLogin = "friend", systemMsg = "Subscribed")) is ChatHighlightBackground)
+
+        val themeAccent = (background(byUser) as ChatHighlightBackground).accent
+        adapter.setOverlayStyle(ChatOverlayStyle(ChatOverlayStyle.Treatment.HALO, false, 1f, false), true)
+        assertNotEquals(themeAccent, (background(byUser) as ChatHighlightBackground).accent)
+        adapter.setOverlayStyle(null, true)
+        adapter.highlights = null
+        assertTrue(background(byUser) is ColorDrawable)
+    }
+
+    @Test fun `mentions, first messages, rewards and notices win over a highlight`() {
+        val adapter = adapter(false).apply { highlights = ChatMessageMatcher(null, "hello") }
+        val holder = adapter.onCreateViewHolder(FrameLayout(context), 0)
+        for ((message, color) in listOf(
+            ChatMessage(message = "hello", isFirst = true) to R.color.chatMessageFirst,
+            ChatMessage(message = "hello", reward = ChannelPointReward(id = "1")) to R.color.chatMessageReward,
+            ChatMessage(message = "hello", systemMsg = "notice") to R.color.chatMessageNotice,
+            ChatMessage(message = "hello @viewer", userId = "1", userLogin = "other") to R.color.chatMessageMention,
+        )) {
+            store.messages[1] = message
+            adapter.onBindViewHolder(holder, 1)
+            assertEquals(context.getColor(color), (holder.textView.background as ColorDrawable).color)
+        }
+    }
+
+    @Test
+    @Config(sdk = [34])
+    fun `highlights are visible and readable in every theme`() {
+        for ((name, rows) in highlightedChats()) {
+            val surface = (rows.background as ColorDrawable).color
+            val row = rows.getChildAt(1) as TextView
+            val accent = (row.background as ChatHighlightBackground).accent
+            val tinted = ColorUtils.compositeColors(ChatHighlightBackground.tint(accent), surface)
+            val text = ColorUtils.compositeColors(row.currentTextColor, tinted)
+            assertTrue("$name text", ColorUtils.calculateContrast(text, tinted) >= 4.5)
+            assertTrue("$name bar", ColorUtils.calculateContrast(accent, surface) >= 3)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [34], qualifiers = "w360dp-mdpi")
+    fun `the highlight bar is drawn at the start edge in every theme`() {
+        for ((name, rows) in highlightedChats()) {
+            rows.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            rows.layout(0, 0, 360, rows.measuredHeight)
+            UiTestRender.save(rows, "chat-highlight-$name")
+            val row = rows.getChildAt(1)
+            val accent = (row.background as ChatHighlightBackground).accent
+            val bitmap = Bitmap.createBitmap(rows.width, rows.height, Bitmap.Config.ARGB_8888)
+            rows.draw(Canvas(bitmap))
+            val middle = (row.top + row.bottom) / 2
+            assertEquals(name, accent, bitmap.getPixel(1, middle))
+            assertNotEquals(name, accent, bitmap.getPixel(4, middle))
+        }
+    }
+
+    private fun highlightedChats(): Map<String, LinearLayout> {
+        store.clear()
+        store.append(ChatMessage(userName = "Alice", color = "#CC5577", message = "Which map is next?"))
+        store.append(ChatMessage(userName = "Friend", userLogin = "friend", color = "#3366CC", message = "That last round was so close, I had to go back and watch it again."))
+        store.append(ChatMessage(userName = "Lee", color = "#319774", message = "Two seconds left!"))
+        store.drain()
+        return mapOf(
+            "dark" to R.style.BaseDarkTheme, "light" to R.style.BaseLightTheme,
+            "amoled" to R.style.BaseAmoledTheme, "blue" to R.style.BaseBlueTheme,
+            "dark-m2" to R.style.AppCompatDarkTheme, "light-m2" to R.style.AppCompatLightTheme,
+            "amoled-m2" to R.style.AppCompatAmoledTheme, "blue-m2" to R.style.AppCompatBlueTheme,
+        ).mapValues { (name, theme) ->
+            val adapter = adapter(name.startsWith("light")).apply {
+                alternatingBackgrounds = true
+                highlights = ChatMessageMatcher("friend", null)
+            }
+            LinearLayout(ContextThemeWrapper(RuntimeEnvironment.getApplication(), theme)).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(MaterialColors.getColor(this, android.R.attr.colorBackground))
+                repeat(adapter.itemCount) { row ->
+                    adapter.onCreateViewHolder(this, 0).also { addView(it.itemView); adapter.onBindViewHolder(it, row) }
+                }
+            }
         }
     }
 

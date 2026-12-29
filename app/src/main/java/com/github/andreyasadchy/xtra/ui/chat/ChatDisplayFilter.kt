@@ -3,10 +3,7 @@ package com.github.andreyasadchy.xtra.ui.chat
 import com.github.andreyasadchy.xtra.model.chat.ChatMessage
 
 internal class ChatDisplayFilter(usernames: String?, phrases: String?) {
-    private val users = entries(usernames).map { it.removePrefix("@").lowercase() }.filter(String::isNotEmpty).toSet()
-    private val terms = entries(phrases).map { phrase ->
-        Regex("(?<![\\p{L}\\p{N}_])${Regex.escape(phrase)}(?![\\p{L}\\p{N}_])", RegexOption.IGNORE_CASE)
-    }
+    private val matcher = ChatMessageMatcher(usernames, phrases)
 
     fun visibleLine(message: ChatMessage): ChatMessage? {
         if (hides(message)) return null
@@ -28,10 +25,5 @@ internal class ChatDisplayFilter(usernames: String?, phrases: String?) {
         message.systemMsg == null && (message.userId != null || message.userLogin != null) &&
             hidesContent(message.userLogin, message.message)
 
-    fun hidesContent(login: String?, text: String?): Boolean =
-        (users.isNotEmpty() && login?.lowercase() in users) ||
-            (text != null && terms.any { it.containsMatchIn(text) })
-
-    private fun entries(text: String?): List<String> =
-        text.orEmpty().split(',', '\n').map(String::trim).filter(String::isNotEmpty).distinct()
+    fun hidesContent(login: String?, text: String?): Boolean = matcher.matches(login, text)
 }

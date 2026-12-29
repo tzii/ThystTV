@@ -12,6 +12,8 @@ import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.SettingsNavGraphDirections
 import com.github.andreyasadchy.xtra.model.ui.SettingsSearchItem
 import com.github.andreyasadchy.xtra.util.BuildFeatures
+import com.github.andreyasadchy.xtra.util.C
+import com.github.andreyasadchy.xtra.util.isTelevision
 
 /** A settings screen that search looks through, and the title its results show. */
 internal class SettingsSearchScreen(
@@ -39,6 +41,10 @@ internal fun settingsSearchScreens(context: Context): List<SettingsSearchScreen>
         .takeIf { BuildFeatures.selfUpdater },
 ).filterNotNull()
 
+/** Rows this build or device has no use for. Android TV has Resume in its navigation rail instead. */
+internal fun hiddenPreferenceKeys(context: Context): Set<String> =
+    BuildFeatures.hiddenPreferenceKeys() + if (context.isTelevision()) setOf(C.UI_CONTINUE_WATCHING) else emptySet()
+
 /** One result per setting on [screens], each knowing its screen and the section it sits in. */
 // The existing search inflater used this AndroidX internal API under the same suppression
 // in SettingsSearchFragment. Keep it scoped to the extracted inflater.
@@ -46,7 +52,7 @@ internal fun settingsSearchScreens(context: Context): List<SettingsSearchScreen>
 internal fun settingsSearchItems(
     context: Context,
     screens: List<SettingsSearchScreen>,
-    hiddenKeys: Set<String> = BuildFeatures.hiddenPreferenceKeys(),
+    hiddenKeys: Set<String> = hiddenPreferenceKeys(context),
 ): List<SettingsSearchItem> {
     val preferenceManager = PreferenceManager(context)
     return screens.flatMap { screen ->
