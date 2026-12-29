@@ -94,6 +94,13 @@
 
     <SwitchPreferenceCompat
         android:defaultValue="true"
+        android:key="player_menu_danmaku"
+        android:title="@string/danmaku_toggle"
+        app:iconSpaceReserved="false"
+        app:singleLineTitle="false" />
+
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
         android:key="player_menu_reload_emotes"
         android:title="@string/reload_emotes"
         app:iconSpaceReserved="false"

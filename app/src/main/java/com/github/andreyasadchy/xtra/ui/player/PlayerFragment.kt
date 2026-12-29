@@ -107,6 +107,7 @@ import com.github.andreyasadchy.xtra.ui.common.IntegrityDialog
 import com.github.andreyasadchy.xtra.ui.common.RadioButtonDialogFragment
 import com.github.andreyasadchy.xtra.ui.common.SpoilerShield
 import com.github.andreyasadchy.xtra.ui.common.SpoilerSubject
+import com.github.andreyasadchy.xtra.ui.danmaku.DanmakuController
 import com.github.andreyasadchy.xtra.ui.download.DownloadDialog
 import com.github.andreyasadchy.xtra.ui.game.GameMediaFragmentDirections
 import com.github.andreyasadchy.xtra.ui.game.GamePagerFragmentDirections
@@ -330,6 +331,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private var activeFloatingChatPopupBinder: FloatingChatPopupBinder? = null
     /** Last insets, kept for a floating chat created after they arrived. */
     private var floatingChatInsets = FloatingChatInsets()
+    private var danmakuController: DanmakuController? = null
 
     private val backPressedCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
@@ -1372,6 +1374,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             } else {
                 speed.visibility = View.GONE
             }
+            updateDanmakuButton()
         }
     }
 
@@ -1620,6 +1623,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     ime = imeVisible,
                 )
                 floatingChat?.setInsets(floatingChatInsets)
+                danmakuController?.setTopInsetPx(floatingChatInsets.top)
                 // Capture system gesture insets for edge detection
                 gestureInsets = windowInsets.getInsets(WindowInsetsCompat.Type.systemGestures())
                 WindowInsetsCompat.CONSUMED
@@ -2650,6 +2654,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 chatFragment = fragment
             }
             setupFloatingChat()
+            setupDanmaku()
         }
     }
 
@@ -3895,6 +3900,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         boundTitle = visibleTitle
         boundGameId = gameId
         boundGameName = gameName
+        danmakuController?.setSpoilerProtected(isDanmakuSpoilerProtected())
         if (!view.isVisible || visibleTitle.isNullOrBlank() || viewModel.spoilerRevealedTitle == visibleTitle) return
         if (!SpoilerShield.hidesTitle(requireContext().prefs(), playerSpoilerSubject(gameId, gameName))) return
         // The title may be open in full from before it was protected.
@@ -3910,6 +3916,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     /** A rule can change while this player stays open, such as from a list while it is minimized. */
     internal fun refreshPlayerTitleProtection() {
         if (_binding == null) return
+        danmakuController?.setSpoilerProtected(isDanmakuSpoilerProtected())
         val title = boundTitle?.takeIf { it.isNotBlank() } ?: return
         val view = binding.playerControls.title
         viewModel.spoilerRevealedTitle = null
@@ -4130,6 +4137,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             }
         }
         refreshPipPresentation()
+        danmakuController?.setAudioOrChatOnly(isAudioOrChatOnly())
+        danmakuController?.setRemotePlayback(isRemotePlayback())
     }
 
     protected fun showController(force: Boolean = false) {
@@ -4409,6 +4418,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             }
             if (key in FLOATING_CHAT_APPEARANCE_KEYS || key == null) {
                 applyFloatingChatAppearance()
+            }
+            if (key == C.PLAYER_DANMAKU_BUTTON || key == null) {
+                updateDanmakuButton()
             }
         }.also { prefs.registerOnSharedPreferenceChangeListener(it) }
         // Zoom is available from API 24 and must also update on devices without PiP.
@@ -4885,6 +4897,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         updateFoldLayout()
         refreshDisplayZoom()
         refreshPipPresentation()
+        danmakuController?.setInPictureInPicture(isInPictureInPictureMode)
         if (!isInPictureInPictureMode) {
             showClipResult()
             tryShowPendingVodResumePrompt()
@@ -4893,6 +4906,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
     override fun onStart() {
         super.onStart()
+        danmakuController?.setScreenVisible(true)
         if (videoType == STREAM && _binding != null) {
             if (streamEnded || viewModel.streamOffline.value) {
                 updateUptime(null)
@@ -4914,6 +4928,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     override fun onStop() {
+        danmakuController?.setScreenVisible(false)
         cancelOrEndHoldFor2xSpeed(restoreSpeed = true)
         legacyPointsWatcher?.stop()
         if (videoType == STREAM && _binding != null) {
@@ -5217,6 +5232,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             dismissVodResumeTouchBanner(markHandled = false)
             // Hide floating chat at once when minimizing — it only appears in full-screen.
             floatingChat?.hide(animate = false)
+            danmakuController?.setMinimized(true)
             if (videoType == STREAM && chatFragment?.emoteMenuIsVisible() == true) {
                 chatFragment?.toggleBackPressedCallback(false)
             }
@@ -5288,6 +5304,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     fun maximize() {
         with(binding) {
             isMaximized = true
+            danmakuController?.setMinimized(false)
             miniPlayerPositionMoving = false
             if (viewModel.liveRewindFailed && handleLiveRewindFailure()) return
             showDroppedLiveRewindNotice()
@@ -5679,6 +5696,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         isFloatingChatEnabled = false
         floatingChat?.hide(animate = false)
         floatingChat = null
+        danmakuController?.release()
+        danmakuController = null
         floatingChatHoldsControls = false
         chatFragment?.onComposerHeightChanged = null
         // The chat's next view starts as ordinary sidebar chat.
@@ -5863,6 +5882,90 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         controller.setInsets(floatingChatInsets)
         controller.onControlsVisibilityChanged(binding.playerControls.root.isVisible)
         chatFragment?.onComposerHeightChanged = { height -> floatingChat?.setComposerHeight(height) }
+    }
+
+    private fun setupDanmaku() {
+        val binding = binding
+        val controller = DanmakuController(
+            overlayView = binding.danmakuOverlay,
+            prefs = prefs,
+            onStateChanged = { updateDanmakuButton() },
+        )
+        danmakuController = controller
+        val args = arguments
+        val streamKey = listOfNotNull(
+            videoType,
+            args?.getString(KEY_STREAM_ID),
+            args?.getString(KEY_VIDEO_ID),
+            args?.getString(KEY_CLIP_ID),
+            args?.getInt(KEY_OFFLINE_VIDEO_ID, -1)?.takeIf { it >= 0 }?.toString(),
+            args?.getString(KEY_CHANNEL_ID),
+        ).joinToString(":")
+        controller.bindChat(chatFragment?.createDanmakuChatSource(), streamKey.ifBlank { null })
+        controller.setTopInsetPx(floatingChatInsets.top)
+        controller.setMinimized(!isMaximized)
+        controller.setInPictureInPicture(isInPipMode())
+        controller.setAudioOrChatOnly(isAudioOrChatOnly())
+        controller.setRemotePlayback(isRemotePlayback())
+        controller.setSpoilerProtected(isDanmakuSpoilerProtected())
+        controller.setScreenVisible(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        getCurrentSpeed()?.let(controller::setPlaybackSpeed)
+        updateDanmakuButton()
+    }
+
+    private fun isAudioOrChatOnly(): Boolean {
+        val quality = if (viewModel.restoreQuality) viewModel.previousQuality else viewModel.quality
+        return quality?.name == AUDIO_ONLY_QUALITY || quality?.name == CHAT_ONLY_QUALITY
+    }
+
+    private fun isDanmakuSpoilerProtected(): Boolean {
+        val args = arguments ?: return false
+        val subject = playerSpoilerSubject(
+            boundGameId ?: args.getString(KEY_GAME_ID),
+            boundGameName ?: args.getString(KEY_GAME_NAME),
+        )
+        return SpoilerShield.rules(prefs).protects(subject)
+    }
+
+    internal fun isDanmakuEnabled(): Boolean = danmakuController?.isEnabled() == true
+
+    internal fun isDanmakuToggleAvailable(): Boolean = danmakuController?.isToggleAvailable() == true
+
+    internal fun toggleDanmaku() {
+        val controller = danmakuController ?: return
+        val enabled = controller.toggleEnabled()
+        updateDanmakuButton()
+        if (enabled && controller.isSpoilerProtected()) {
+            Toast.makeText(requireContext(), R.string.danmaku_spoiler_protected, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun updateDanmakuButton() {
+        val binding = _binding ?: return
+        val button = binding.playerControls.toggleDanmaku
+        val available = isDanmakuToggleAvailable()
+        val enabled = isDanmakuEnabled()
+        val showButton = available && (prefs.getBoolean(C.PLAYER_DANMAKU_BUTTON, false) || enabled)
+        button.isVisible = showButton
+        if (showButton) {
+            button.setImageResource(if (enabled) R.drawable.ic_danmaku_on_24 else R.drawable.ic_danmaku_off_24)
+            button.contentDescription = getString(if (enabled) R.string.danmaku_hide else R.string.danmaku_show)
+            button.setOnClickListener { toggleDanmaku() }
+        } else {
+            button.setOnClickListener(null)
+        }
+    }
+
+    protected fun onPlaybackPlayingChanged(isPlaying: Boolean) {
+        danmakuController?.setPlaybackPlaying(isPlaying)
+    }
+
+    protected fun onPlaybackSeek() {
+        danmakuController?.onSeek()
+    }
+
+    protected fun onPlaybackSpeedChanged(speed: Float) {
+        danmakuController?.setPlaybackSpeed(speed)
     }
 
     /** Ends a floating chat fade-out at once, so its chat view is back in the sidebar. */

@@ -151,6 +151,7 @@ class MediaPlayerFragment : PlayerFragment() {
                             requireView().keepScreenOn = player.isPlaying
                         }
                         updateProgress()
+                        onPlaybackPlayingChanged(player.isPlaying)
                         if (!player.isPlaying) {
                             binding.playerControls.playPause.setImageResource(R.drawable.baseline_play_arrow_black_48)
                             binding.playerControls.playPause.visibility = View.VISIBLE
@@ -193,6 +194,7 @@ class MediaPlayerFragment : PlayerFragment() {
                 }
             }
             setPipActions(isPlaying)
+            onPlaybackPlayingChanged(isPlaying)
             controllerAutoHide = isPlaying
             if (videoType != STREAM && useController) {
                 showController()
@@ -601,6 +603,7 @@ class MediaPlayerFragment : PlayerFragment() {
             } else {
                 player.seekTo(position.toInt())
             }
+            onPlaybackSeek()
         }
     }
 
@@ -613,6 +616,7 @@ class MediaPlayerFragment : PlayerFragment() {
             } else {
                 player.seekTo(position.toInt())
             }
+            onPlaybackSeek()
         }
     }
 
@@ -622,6 +626,7 @@ class MediaPlayerFragment : PlayerFragment() {
         } else {
             player?.seekTo(position.toInt())
         }
+        onPlaybackSeek()
     }
 
     override fun setPlaybackSpeed(speed: Float) {
@@ -629,6 +634,7 @@ class MediaPlayerFragment : PlayerFragment() {
         params.speed = speed
         player?.playbackParams = params
         chatFragment?.updateSpeed(speed)
+        onPlaybackSpeedChanged(speed)
         updatePlaybackSpeedUi(speed)
     }
 

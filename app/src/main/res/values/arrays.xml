@@ -425,5 +425,41 @@
         <item>m</item>
         <item>l</item>
     </string-array>
+    <string-array name="danmakuSpeedEntries" translatable="false">
+        <item>@string/danmaku_speed_slow</item>
+        <item>@string/danmaku_speed_normal</item>
+        <item>@string/danmaku_speed_fast</item>
+        <item>@string/danmaku_speed_very_fast</item>
+    </string-array>
+    <string-array name="danmakuSpeedValues" translatable="false">
+        <item>0.75</item>
+        <item>1.0</item>
+        <item>1.35</item>
+        <item>1.75</item>
+    </string-array>
+    <string-array name="danmakuAreaEntries" translatable="false">
+        <item>@string/danmaku_area_quarter</item>
+        <item>@string/danmaku_area_half</item>
+        <item>@string/danmaku_area_three_quarters</item>
+        <item>@string/danmaku_area_full</item>
+    </string-array>
+    <string-array name="danmakuAreaValues" translatable="false">
+        <item>25</item>
+        <item>50</item>
+        <item>75</item>
+        <item>100</item>
+    </string-array>
+    <string-array name="danmakuTextSizeEntries" translatable="false">
+        <item>@string/danmaku_text_small</item>
+        <item>@string/danmaku_text_medium</item>
+        <item>@string/danmaku_text_large</item>
+        <item>@string/danmaku_text_extra_large</item>
+    </string-array>
+    <string-array name="danmakuTextSizeValues" translatable="false">
+        <item>s</item>
+        <item>m</item>
+        <item>l</item>
+        <item>xl</item>
+    </string-array>
 
 </resources>

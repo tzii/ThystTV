@@ -134,6 +134,13 @@ internal class PlayerMorePopupBinder(
                     }
                 }
             }
+            if (prefs.getBoolean(C.PLAYER_MENU_DANMAKU, true) && fragment.isDanmakuToggleAvailable()) {
+                menuDanmaku.visibility = View.VISIBLE
+                menuDanmaku.text = context.getString(
+                    if (fragment.isDanmakuEnabled()) R.string.danmaku_hide else R.string.danmaku_show,
+                )
+                menuDanmaku.setOnClickListener { dismissThen(fragment::toggleDanmaku) }
+            }
             if (prefs.getBoolean(C.PLAYER_MENU_VOLUME, false)) {
                 menuVolume.visibility = View.VISIBLE
                 menuVolume.setOnClickListener { fragment.showVolumeOverlay() }
@@ -288,7 +295,7 @@ internal class PlayerMorePopupBinder(
             streamGroupHeader.isVisible =
                 listOf(menuSwitchChannel, menuLiveRewind, menuCreateClip, menuGoLive, menuViewerList, menuVodGames, menuDownload, menuBookmark, menuTimer, menuRestart).any { it.isVisible }
             chatGroupHeader.isVisible =
-                listOf(menuChatBar, menuChatToggle, menuTranslateAll, menuReloadEmotes, menuChatDisconnect).any { it.isVisible }
+                listOf(menuChatBar, menuChatToggle, menuDanmaku, menuTranslateAll, menuReloadEmotes, menuChatDisconnect).any { it.isVisible }
             playbackGroupHeader.isVisible =
                 listOf(menuVolume, menuScreenOff, menuSubtitles, menuDisplayMode, menuMediaPlaylistTags, menuMultivariantPlaylistTags).any { it.isVisible }
             helpGroupHeader.isVisible = menuGestureGuide.isVisible
@@ -345,6 +352,7 @@ internal class PlayerMorePopupBinder(
             menuRestart,
             menuChatBar,
             menuChatToggle,
+            menuDanmaku,
             menuTranslateAll,
             menuReloadEmotes,
             menuChatDisconnect,

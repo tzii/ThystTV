@@ -103,4 +103,14 @@ class SettingsSearchTest {
         val hideTitles = items.single { it.key == "spoiler_shield_hide_titles" }
         assertTrue(hideTitles.value in setOf(context.getString(R.string.enabled_setting), context.getString(R.string.disabled_setting)))
     }
+
+    @Test fun `danmaku settings are searchable in Chat and off by default`() {
+        val results = search("danmaku")
+        val enabled = results.single { it.key == "danmaku_enabled" }
+        assertEquals(R.id.action_global_chatSettingsFragment, enabled.navDirections.actionId)
+        assertEquals(context.getString(R.string.disabled_setting), enabled.value)
+        for (key in listOf("danmaku_opacity", "danmaku_speed", "danmaku_area", "danmaku_max_lanes", "danmaku_text_size", "danmaku_show_emotes", "danmaku_show_usernames")) {
+            assertTrue("$key not found in danmaku search results", results.any { it.key == key })
+        }
+    }
 }

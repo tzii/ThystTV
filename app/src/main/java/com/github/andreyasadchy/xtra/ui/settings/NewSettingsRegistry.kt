@@ -31,6 +31,7 @@ internal object NewSettingsRegistry {
 
     /** Newest first, in the order What's new lists them. */
     val highlights = listOf(
+        SettingHighlight("danmaku_enabled", "1.9.2", R.string.whats_new_danmaku),
         SettingHighlight("player_hold_speed_2x", "1.9.2", R.string.whats_new_hold_speed_2x),
         SettingHighlight("ui_continue_watching", "1.9.2", R.string.whats_new_continue_watching),
         SettingHighlight("chat_highlight_users", "1.9.2", R.string.whats_new_chat_highlight_users),
