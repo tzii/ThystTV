@@ -1,6 +1,6 @@
 # Roadmap
 
-## 1.9.1 / code 26 (release preparation)
+## 1.9.1 / code 26 (published December 28, 2026)
 
 - Emote names load faster on the main thread when a chat opens.
 - A new logo across the launcher, Android TV, notifications and store.
@@ -9,8 +9,9 @@
 
 The upgrade baseline is 1.9.0. Database version 36 stays unchanged. See
 [release notes](release-notes/1.9.1.md) and [signed upgrade checks](MANUAL_QA.md).
-After publication, update the version in `README.md`, `docs/index.html` and
-`docs/site.test.js`, and pin the FOSS companion to the 1.9.1 source.
+[GitHub Release 1.9.1](https://github.com/tzii/ThystTV/releases/tag/v1.9.1)
+uses the signed Full APK from `156a54e0a`. F-Droid tracks the separate FOSS
+companion tag (`foss-v1.9.1`) on the same commit.
 
 ## 1.9.0 / code 25 (published December 23, 2026)
 

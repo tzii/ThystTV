@@ -23,7 +23,7 @@ assert.match(html, /property="og:title"/);
 assert.match(html, /name="twitter:card"/);
 assert.match(html, /class="brand" href="#top"/);
 assert.match(html, /Watch Twitch on Android with floating chat/i);
-assert.match(html, /docs\/release-notes\/1\.9\.0\.md/);
+assert.match(html, /docs\/release-notes\/1\.9\.1\.md/);
 assert.doesNotMatch(html, /docs\/release-notes\/1\.7\.1\.md|IN THYSTTV 1\.7/i);
 assert.match(html, /rewind/i);
 assert.match(html, /Drops/i);
