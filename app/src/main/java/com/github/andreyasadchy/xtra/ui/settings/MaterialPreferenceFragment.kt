@@ -14,7 +14,6 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.github.andreyasadchy.xtra.R
-import com.github.andreyasadchy.xtra.util.BuildFeatures
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.prefs
 import com.google.android.material.appbar.AppBarLayout
@@ -62,9 +61,9 @@ abstract class MaterialPreferenceFragment : PreferenceFragmentCompat() {
         (requireActivity() as? SettingsActivity)?.getSelectedSearchItem()?.let { scrollToPreference(it) }
     }
 
-    /** Hides rows for features this build or device lacks; see [BuildFeatures.hiddenPreferenceKeys]. */
+    /** Hides rows for features this build or device lacks; see [hiddenPreferenceKeys]. */
     protected fun hideUnavailablePreferences() {
-        BuildFeatures.hiddenPreferenceKeys().forEach { findPreference<Preference>(it)?.isVisible = false }
+        hiddenPreferenceKeys(requireContext()).forEach { findPreference<Preference>(it)?.isVisible = false }
     }
 
     override fun onDisplayPreferenceDialog(preference: Preference) {

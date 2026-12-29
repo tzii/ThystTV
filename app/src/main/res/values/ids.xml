@@ -14,4 +14,5 @@
     <item name="pollChoiceTitle" type="id" />
     <item name="pollChoiceShare" type="id" />
     <item name="pollChoiceBar" type="id" />
+    <item name="dismissContinueWatching" type="id" />
 </resources>

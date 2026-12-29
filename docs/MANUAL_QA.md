@@ -27,6 +27,31 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
 - [ ] TalkBack reads "New" after the title. On Android TV, D-pad focus moves row by row and
   never stops on the label.
 
+### Continue watching in Following → Videos
+
+- [ ] The row is off after an update. Turn it on in Settings → UI → Following, watch part of two VoDs
+  and close them: Following → Videos lists them, the last opened first, with progress and time left.
+  A tap resumes at that position. A VoD watched to its end leaves the row.
+- [ ] Swipe the row sideways: it scrolls without switching tabs. Scroll down from a card: the row
+  scrolls away with the list. Check portrait, landscape and rotation between them, a tablet or
+  unfolded foldable, large text, an empty Videos list, and Material 3 off.
+- [ ] Protect a channel with Spoiler Shield: its card hides title, preview, progress and time left,
+  also in TalkBack, until revealed. Spoiler-free VoDs hides progress and time left on every card.
+- [ ] ⋮ → Remove and clear position takes the VoD off the row, and it starts from the beginning when
+  opened again. Settings → Delete video positions empties the row.
+- [ ] Sign in with a second account: the row doesn't list the first account's VoDs. Open one of them
+  there and return to the first account: it is gone from that row.
+- [ ] Live, VoD and live rewind start, switch, minimize, restore and close as before.
+- [ ] Android TV: no row, no setting (also not in search or What's new), and Resume still works.
+
+### Pin from a channel page
+
+- [ ] Pin a live and an offline channel, one of them not followed, from their pages. The icon fills,
+  and Following → Channels shows them on top without a refresh. Unpin on either screen and check the
+  other. Repeat signed out and with a second account.
+- [ ] TalkBack reads "Pin … in Following" or "Unpin … from Following". The toolbar fits on a narrow
+  phone with large text, and D-pad reaches the button on Android TV.
+
 ### 1.9.1 signed upgrade
 
 - [ ] Record the frozen SHA, workflow run, APK checksum and device. Install the exact
