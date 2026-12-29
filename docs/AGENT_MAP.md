@@ -74,6 +74,8 @@ If more code-style rules are needed later, add `docs/CONVENTIONS.md` in a separa
   logging).
 - Settings: `ui/settings/SettingsActivity.kt`, `SettingsSearch.kt` and `SettingsPanes.kt`;
   dedicated Spoilers screen, Player Live category, category-aware search and wide section selection.
+  `NewSettingsRegistry.kt` is the list behind What's new and the "New" pills: add a line there
+  when a release adds a setting people should find.
 - Stats area: `app/src/main/java/com/github/andreyasadchy/xtra/ui/stats/`
 - Drops: `ui/drops/` (opened from the overflow menu, `DropsMenu.kt`) shows progress and claims a
   reward only when its button is pressed, through `repository/DropsRepository.kt`. Twitch counts

@@ -8,6 +8,13 @@
         app:isPreferenceVisible="false"
         app:singleLineTitle="false" />
 
+    <Preference
+        android:icon="@drawable/ic_ms_lightbulb_24"
+        android:key="whats_new_settings"
+        android:summary="@string/settings_whats_new_summary"
+        android:title="@string/whats_new"
+        app:singleLineTitle="false" />
+
     <PreferenceCategory
         android:title="@string/settings_group_appearance">
 

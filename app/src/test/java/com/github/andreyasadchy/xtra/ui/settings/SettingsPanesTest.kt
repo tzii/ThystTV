@@ -19,6 +19,7 @@ import org.robolectric.annotation.ConscryptMode
 @Config(application = Application::class, sdk = [28])
 class SettingsPanesTest {
     private val sections = listOf(
+        R.id.whatsNewSettingsFragment,
         R.id.themeSettingsFragment,
         R.id.uiSettingsFragment,
         R.id.playerSettingsFragment,
@@ -46,7 +47,7 @@ class SettingsPanesTest {
         }
     }
 
-    @Test fun `the opening section is the first row`() {
+    @Test fun `wide windows open on Theme`() {
         assertEquals("theme_settings", SettingsPanes.sectionKey(SettingsPanes.DEFAULT_SECTION))
     }
 

@@ -3,6 +3,8 @@ package com.github.andreyasadchy.xtra.ui.settings
 import android.app.Application
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.util.BuildFeatures
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,5 +26,14 @@ class FossSettingsSearchTest {
             setOf("update_url", "update_check_enabled", "update_check_frequency", "update_use_browser")
         val found = keys intersect missing
         assertTrue("still searchable: $found", found.isEmpty())
+    }
+
+    @Test fun `What's new points only at settings this build has`() {
+        val available = settingsSearchItems(context, settingsSearchScreens(context)).map { it.key }.toSet()
+        assertEquals(emptyList<String>(), NewSettingsRegistry.highlights.map { it.key }.filter { it !in available })
+        for (highlight in NewSettingsRegistry.highlights) {
+            val text = context.getString(highlight.description)
+            assertFalse(text, Regex("cast|translat|updater", RegexOption.IGNORE_CASE).containsMatchIn(text))
+        }
     }
 }
