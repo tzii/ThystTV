@@ -549,6 +549,10 @@
     <string name="stream_headers">Stream request headers</string>
     <string name="stream_headers_desc">Uses JSON format</string>
     <string name="follow">Follow</string>
+    <string name="following_pin" tools:ignore="MissingTranslation">Pin in Following</string>
+    <string name="continue_watching" tools:ignore="MissingTranslation">Continue watching</string>
+    <string name="continue_watching_summary" tools:ignore="MissingTranslation">Show your unfinished VoDs at the top of Following → Videos. Needs saved video positions, and only lists what the signed-in account watched on this device.</string>
+    <string name="continue_watching_remove" tools:ignore="MissingTranslation">Remove and clear position</string>
     <string name="following_pin_channel" tools:ignore="MissingTranslation">Pin %1$s in Following</string>
     <string name="following_unpin_channel" tools:ignore="MissingTranslation">Unpin %1$s from Following</string>
     <string name="unfollow">Unfollow</string>
