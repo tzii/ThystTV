@@ -215,6 +215,9 @@ class ChannelAboutFragment : BaseNetworkFragment(), IntegrityDialog.CallbackList
 
     override fun onDestroyView() {
         super.onDestroyView()
+        // The adapter observes the list, so a kept adapter keeps the closed view too.
+        _binding?.recyclerView?.adapter = null
+        panelAdapter = null
         _binding = null
     }
 }

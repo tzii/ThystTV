@@ -235,6 +235,8 @@ object C {
     const val CHAT_DELAY = "chat_delay"
     const val CHAT_FILTER_USERS = "chat_filter_users"
     const val CHAT_FILTER_PHRASES = "chat_filter_phrases"
+    const val CHAT_HIGHLIGHT_USERS = "chat_highlight_users"
+    const val CHAT_HIGHLIGHT_PHRASES = "chat_highlight_phrases"
     const val CHAT_RECENT_LIMIT = "chat_recent_limit"
     const val CHAT_USE_GQL_RECENT_MESSAGES = "chat_use_gql_recent_messages"
     const val CHAT_TRANSLATE = "chat_translate"

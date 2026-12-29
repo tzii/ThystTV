@@ -187,6 +187,10 @@
     <string name="chat_filter_users_summary" tools:ignore="MissingTranslation">Enter usernames separated by commas. Applies to new and reloaded messages.</string>
     <string name="chat_filter_phrases" tools:ignore="MissingTranslation">Hide chat by word or phrase</string>
     <string name="chat_filter_phrases_summary" tools:ignore="MissingTranslation">Enter words or phrases separated by commas. Applies to new and reloaded messages.</string>
+    <string name="chat_highlight_users" tools:ignore="MissingTranslation">Highlight chat from users</string>
+    <string name="chat_highlight_users_summary" tools:ignore="MissingTranslation">Enter usernames separated by commas. Leave empty to turn off.</string>
+    <string name="chat_highlight_phrases" tools:ignore="MissingTranslation">Highlight chat by word or phrase</string>
+    <string name="chat_highlight_phrases_summary" tools:ignore="MissingTranslation">Enter words or phrases separated by commas. Leave empty to turn off.</string>
     <string name="chat_timeout">%1$s has been timed out for %2$s.</string>
     <string name="chat_timeout_invalid_duration" tools:ignore="MissingTranslation">Invalid timeout duration. Use seconds, or a number followed by s, m, h, d or w, up to 2 weeks.</string>
     <string name="chat_ban">%s has been permanently banned.</string>
@@ -648,6 +652,7 @@
     <string name="settings_updater_summary" tools:ignore="MissingTranslation">Automatic checks and update source</string>
     <string name="settings_changelog_summary" tools:ignore="MissingTranslation">What changed in each version</string>
     <string name="settings_backup_summary" tools:ignore="MissingTranslation">Save settings and app data to a folder</string>
+    <string name="settings_backup_failed" tools:ignore="MissingTranslation">Couldn’t save the backup. Try again or choose another folder.</string>
     <string name="settings_restore_summary" tools:ignore="MissingTranslation">Load settings from a backup</string>
     <string name="settings_debug_summary" tools:ignore="MissingTranslation">Developer and API options</string>
     <string name="check_updates">Check for updates</string>

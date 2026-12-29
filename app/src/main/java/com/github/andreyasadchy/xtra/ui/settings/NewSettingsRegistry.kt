@@ -32,6 +32,8 @@ internal object NewSettingsRegistry {
     /** Newest first, in the order What's new lists them. */
     val highlights = listOf(
         SettingHighlight("ui_continue_watching", "1.9.2", R.string.whats_new_continue_watching),
+        SettingHighlight("chat_highlight_users", "1.9.2", R.string.whats_new_chat_highlight_users),
+        SettingHighlight("chat_highlight_phrases", "1.9.2", R.string.whats_new_chat_highlight_phrases),
         SettingHighlight("player_live_dvr", "1.9.0", R.string.whats_new_rewind_buffer, added = false),
         SettingHighlight("chat_delay", "1.9.0", R.string.whats_new_chat_delay),
         SettingHighlight("chat_filter_users", "1.9.0", R.string.whats_new_chat_filter_users),

@@ -9,6 +9,8 @@
     <string name="whats_new_group_earlier" tools:ignore="MissingTranslation">Earlier highlights</string>
     <string name="whats_new_group_changelog" tools:ignore="MissingTranslation">Every change</string>
     <string name="whats_new_continue_watching" tools:ignore="MissingTranslation">Pick up unfinished VoDs from a row at the top of Following → Videos.</string>
+    <string name="whats_new_chat_highlight_users" tools:ignore="MissingTranslation">Make messages from the usernames you choose stand out in live chat and replays.</string>
+    <string name="whats_new_chat_highlight_phrases" tools:ignore="MissingTranslation">Make messages with the words or phrases you choose stand out in live chat and replays.</string>
     <string name="whats_new_rewind_buffer" tools:ignore="MissingTranslation">Rewind a live stream even when it has no recording. Chat now rewinds with the video.</string>
     <string name="whats_new_chat_delay" tools:ignore="MissingTranslation">Hold live chat back by up to 30 seconds, so it doesn’t spoil the video.</string>
     <string name="whats_new_chat_filter_users" tools:ignore="MissingTranslation">Hide messages from the usernames you choose, only on this device.</string>

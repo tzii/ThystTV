@@ -9,11 +9,15 @@ import com.github.andreyasadchy.xtra.ui.channel.videos.ChannelVideosFragment
 import com.github.andreyasadchy.xtra.ui.chat.ChatFragment
 import kotlin.math.max
 
+/**
+ * Follows the view's lifecycle, not the fragment's: on the back stack the fragment outlives its
+ * view and would keep the old pager.
+ */
 class ChannelPagerAdapter(
     private val fragment: Fragment,
     private val args: ChannelPagerFragmentArgs,
     private val tabs: List<String>,
-) : FragmentStateAdapter(fragment) {
+) : FragmentStateAdapter(fragment.childFragmentManager, fragment.viewLifecycleOwner.lifecycle) {
 
     override fun createFragment(position: Int): Fragment {
         return when (tabs.getOrNull(position)) {

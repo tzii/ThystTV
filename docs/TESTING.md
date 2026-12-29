@@ -405,6 +405,17 @@ the platform's double-tap timing or actual playback.
 - `SocialLinkLabelTest`: parsed destination host, www/subdomains, user-info, and
   absent/relative/opaque URLs. Labels do not establish destination trustworthiness.
 
+### Chat rows, closed views and backup
+
+- `ChatMessageMatcherTest` / `ChatRowBackgroundTest`: highlight matching, priority over
+  alternating shading and under mentions and notices, and contrast in all eight themes.
+- `ChatRowAnimationsTest`: emotes loading after eviction, in-place row reuse, off-screen binds,
+  pausing and stacked emotes, through the real adapter and image pipeline.
+- `ChatAdapterTeardownTest` / `ChannelAdapterTeardownTest`: closed views released, and tabs kept
+  across the back stack. They do not replace the LeakCanary device check.
+- `PreferencesBackupTest`: an unreadable settings file or database leaves the previous backup
+  untouched. A write that fails after the destination is opened can still leave it incomplete.
+
 ### Controls / resume / headings follow-up
 
 - `MediaSeekFallbackTest`: unhandled previous/next dispatch, already-handled events,

@@ -31,10 +31,10 @@ The upgrade baseline is 1.8.2. Database version 36 stays unchanged. See
 uses the signed Full APK from `fed102840`. F-Droid tracks the separate FOSS
 companion tag (`foss-v1.9.0`) on the same commit.
 
-After 1.9.1: resume a VoD by itself after a lost connection stops it, release two chat
-and channel adapters that outlive their views (reported by LeakCanary), and look into a
-VoD playlist that only covers 30 seconds once one can be captured. Swapping the stream
-during ads stays out of scope.
+After 1.9.1: resume a VoD by itself after a lost connection stops it, and look into a VoD
+playlist that only covers 30 seconds once one can be captured. The two chat and channel
+adapter leaks reported by LeakCanary are fixed for 1.9.2. Swapping the stream during ads
+stays out of scope.
 
 ## 1.8.2 / code 24 (published December 20, 2026)
 

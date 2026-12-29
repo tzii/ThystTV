@@ -8,7 +8,10 @@ import android.os.Build
 import android.os.ext.SdkExtensions
 import android.provider.DocumentsContract
 import android.util.JsonReader
+import android.util.Log
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.ViewModel
@@ -21,6 +24,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.github.andreyasadchy.xtra.BuildConfig
+import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.db.AppDatabase
 import com.github.andreyasadchy.xtra.model.ui.OfflineVideo
 import com.github.andreyasadchy.xtra.model.ui.ReleaseInfo
@@ -60,6 +64,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -70,6 +76,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
@@ -413,36 +420,42 @@ class SettingsViewModel @Inject constructor(
 
     fun backupSettings(url: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val documentId = DocumentsContract.getTreeDocumentId(url.toUri())
-            val directoryUri = DocumentsContract.buildDocumentUriUsingTree(url.toUri(), documentId)
-            val preferences = File("${applicationContext.applicationInfo.dataDir}/shared_prefs/${applicationContext.packageName}_preferences.xml")
-            val preferencesUri = directoryUri.toString() + (if (!directoryUri.toString().endsWith("%3A")) "%2F" else "") + preferences.name
             try {
-                applicationContext.contentResolver.openOutputStream(preferencesUri.toUri())!!
-            } catch (e: IllegalArgumentException) {
-                DocumentsContract.createDocument(applicationContext.contentResolver, directoryUri, "", preferences.name)
-                applicationContext.contentResolver.openOutputStream(preferencesUri.toUri())!!
-            }.use { outputStream ->
-                preferences.inputStream().use { inputStream ->
-                    inputStream.copyTo(outputStream)
+                val documentId = DocumentsContract.getTreeDocumentId(url.toUri())
+                val directoryUri = DocumentsContract.buildDocumentUriUsingTree(url.toUri(), documentId)
+                val preferences = File("${applicationContext.applicationInfo.dataDir}/shared_prefs/${applicationContext.packageName}_preferences.xml")
+                val database = applicationContext.getDatabasePath("database")
+                appDatabase.query(SimpleSQLiteQuery("PRAGMA wal_checkpoint(FULL)")).use {
+                    it.moveToPosition(-1)
                 }
-            }
-            appDatabase.query(SimpleSQLiteQuery("PRAGMA wal_checkpoint(FULL)")).use {
-                it.moveToPosition(-1)
-            }
-            val database = applicationContext.getDatabasePath("database")
-            val databaseUri = directoryUri.toString() + (if (!directoryUri.toString().endsWith("%3A")) "%2F" else "") + database.name
-            try {
-                applicationContext.contentResolver.openOutputStream(databaseUri.toUri())!!
-            } catch (e: IllegalArgumentException) {
-                DocumentsContract.createDocument(applicationContext.contentResolver, directoryUri, "", database.name)
-                applicationContext.contentResolver.openOutputStream(databaseUri.toUri())!!
-            }.use { outputStream ->
-                database.inputStream().use { inputStream ->
-                    inputStream.copyTo(outputStream)
+                PreferencesBackup.export(
+                    preferences = preferences,
+                    database = database,
+                    staging = File.createTempFile("backup", null, applicationContext.cacheDir),
+                    openPreferences = { openBackupFile(directoryUri, preferences.name) },
+                    openDatabase = { openBackupFile(directoryUri, database.name) },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("SettingsViewModel", "Settings backup failed", e)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(applicationContext, ContextCompat.getString(applicationContext, R.string.settings_backup_failed), Toast.LENGTH_LONG).show()
                 }
             }
         }
+    }
+
+    /** Empties the file if it exists: "w" alone can leave the end of a longer, older backup in place. */
+    private fun openBackupFile(directoryUri: Uri, name: String): OutputStream {
+        val uri = (directoryUri.toString() + (if (!directoryUri.toString().endsWith("%3A")) "%2F" else "") + name).toUri()
+        val resolver = applicationContext.contentResolver
+        return try {
+            resolver.openOutputStream(uri, "wt")
+        } catch (e: IllegalArgumentException) {
+            DocumentsContract.createDocument(resolver, directoryUri, "", name)
+            resolver.openOutputStream(uri, "wt")
+        } ?: throw IOException("The backup folder can't be written to")
     }
 
     fun restoreSettings(list: List<String>, networkLibrary: String?, gqlHeaders: Map<String, String>, helixHeaders: Map<String, String>) {
