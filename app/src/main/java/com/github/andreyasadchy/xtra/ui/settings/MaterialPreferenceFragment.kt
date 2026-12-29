@@ -23,6 +23,8 @@ abstract class MaterialPreferenceFragment : PreferenceFragmentCompat() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // After onCreatePreferences, and after dialog preferences took their plain title.
+        preferenceScreen?.markNewSettings()
         applySettingsMotion()
     }
 

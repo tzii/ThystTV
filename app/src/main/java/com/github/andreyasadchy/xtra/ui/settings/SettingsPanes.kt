@@ -19,6 +19,7 @@ internal object SettingsPanes {
     val DEFAULT_SECTION = R.id.themeSettingsFragment
 
     fun sectionKey(destinationId: Int): String? = when (destinationId) {
+        R.id.whatsNewSettingsFragment -> "whats_new_settings"
         R.id.themeSettingsFragment -> "theme_settings"
         R.id.uiSettingsFragment -> "ui_settings"
         R.id.playerSettingsFragment -> "player_settings"

@@ -507,6 +507,10 @@ class SettingsActivity : AppCompatActivity() {
                 )
                 true
             }
+            findPreference<Preference>("whats_new_settings")?.setOnPreferenceClickListener {
+                openSection(SettingsNavGraphDirections.actionGlobalWhatsNewSettingsFragment())
+                true
+            }
             findPreference<Preference>("theme_settings")?.setOnPreferenceClickListener {
                 openSection(SettingsNavGraphDirections.actionGlobalThemeSettingsFragment())
                 true
