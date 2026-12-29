@@ -975,6 +975,33 @@ and the local rewind buffer on at 1 GB.
 - [ ] Check exact usernames, whole words, case differences and commas. Clear both filters and reopen chat to restore normal display. Settings and matching behavior remain local to the app.
 - [ ] A deleted message matching a filter shows a generic deletion notice. A subscription notice whose attached chat message matches keeps the announcement and hides the attached body. Check phrase matching on API 23 and locale-aware display in RTL.
 
+### Chat highlights
+
+- [ ] In Settings → Chat → Messages, enter a username and a word under the two highlight
+  settings. Matching messages get a light tint and a bar at the start edge in live chat, a
+  channel's Chat tab and VoD chat replay. Case doesn't matter, and part of a word doesn't match.
+- [ ] Go back to an open chat after changing or clearing either setting: rows on screen update
+  without reopening it. With both empty, chat looks as before.
+- [ ] Check Light, Dark, AMOLED and Blue, alternating backgrounds, and floating chat in Clear,
+  Shade and Solid. Mentions, first messages, rewards and notices keep their own colors, and a
+  hidden user or phrase stays hidden even when it is also highlighted.
+
+### Chat animation and closed views
+
+- [ ] In a busy chat with animated 7TV emotes and name paints, emotes animate on every visible
+  row, also after scrolling up and back, hiding and showing the floating chat, and opening a
+  message's or reply's dialog. Overlay emotes animate too.
+- [ ] Debug build: open a channel, visit Chat (with the emote menu) and About, open another page
+  on top, wait for LeakCanary, then go back. No chat, panel or pager leak is reported, and the
+  same tab, its list and its scroll position are still there.
+
+### Backup over an existing backup
+
+- [ ] Back up twice to the same folder, the second time with fewer settings and less data. The
+  second backup restores. Try local storage and a cloud folder.
+- [ ] Remove access to the folder or fill the storage: a message says the backup wasn't saved
+  and the app stays open.
+
 ### Swipe to show or hide chat
 
 - [ ] Gesture navigation, landscape live stream, controls hidden: swipe right to

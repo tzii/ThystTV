@@ -30,6 +30,16 @@ class SettingsSearchTest {
         assertEquals(context.getString(R.string.disabled_setting), row.value)
     }
 
+    @Test fun `chat highlights are searchable in Chat's Messages section and empty by default`() {
+        val rows = search("highlight").filter { it.key?.startsWith("chat_highlight") == true }
+        assertEquals(setOf("chat_highlight_users", "chat_highlight_phrases"), rows.map { it.key }.toSet())
+        for (row in rows) {
+            assertEquals(R.id.action_global_chatSettingsFragment, row.navDirections.actionId)
+            assertEquals(context.getString(R.string.settings_group_messages), row.section.toString())
+            assertTrue(row.value.isNullOrEmpty())
+        }
+    }
+
     @Test fun `spoiler finds every spoiler setting, including rows named only by their section`() {
         val results = search("spoiler")
         val keys = results.map { it.key }

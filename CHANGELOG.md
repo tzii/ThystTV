@@ -7,6 +7,15 @@ All notable changes to ThystTV should be documented here.
 ### Added
 - Settings → What's new lists recently added settings by version. Tapping one opens its screen at that setting, and the last row opens the full changelog.
 - Settings added in the current or previous minor version have a small "New" label beside their title.
+- Settings → Chat → Messages can highlight chat by username, or by word or phrase, in live chat and chat replay. Both start empty. Mentions, first messages, rewards and notices keep their own colors.
+
+### Changed
+- Emotes no longer animate for chat messages that have left the list or whose row shows another message.
+- Builds look for dependencies on Google's Maven Central mirror before Maven Central, which rejected some CI runs with HTTP 429.
+
+### Fixed
+- Backing up settings and data checks both files before replacing an existing backup, and shows a message instead of closing the app when it can't save.
+- Chat and channel pages no longer keep their closed views in memory while another page is open on top.
 
 ## [1.9.1] - 2026-12-28
 

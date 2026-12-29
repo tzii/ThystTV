@@ -125,6 +125,7 @@ Floating chat keeps chat on screen during full-screen playback, so the video doe
 
 - Floating chat over full-screen video in Clear, Shade or Solid: drag it anywhere and resize it from the corner, with its size and spot remembered per channel; third-party emotes and chat replay remain available.
 - Hide chat by username, word or phrase, or delay live chat by up to 30 seconds. Both start off.
+- Highlight chat by username, word or phrase.
 - Redeem custom Channel Points rewards after an explicit confirmation.
 - Follow your **Twitch Drops** progress and claim earned rewards yourself. Most game rewards need a linked game account.
 - Pin channels in Following, or sort by the ones you watch most in ThystTV.
