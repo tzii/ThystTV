@@ -22,6 +22,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.SystemClock
 import android.text.format.DateFormat
 import android.text.format.DateUtils
@@ -173,6 +174,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         }
     }
     protected val binding get() = _binding!!
+    protected fun setPlayerSurfaceVisible(visible: Boolean) {
+        _binding?.playerSurface?.visibility = if (visible) View.VISIBLE else View.GONE
+    }
     protected val viewModel: PlayerViewModel by viewModels()
     protected var chatFragment: ChatFragment? = null
     protected val prefs get() = requireContext().prefs()
@@ -405,6 +409,243 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     open fun showPlaylistTags(mediaPlaylist: Boolean) {}
     open fun changeQuality(selectedQuality: VideoQuality?) {}
     open fun isRemotePlayback(): Boolean = false
+    open fun isCurrentlyPlaying(): Boolean = false
+    open fun setTvScreenOffVideoDisabled(disabled: Boolean) {}
+    protected open fun onPointsContextUpdated(streamId: String?, chatHandlesMinuteWatched: Boolean) {}
+
+    internal fun enterTvScreenOff() {
+        (activity as? MainActivity)?.enterTvScreenOff()
+    }
+
+    internal fun hideControllerImmediateForScreenOff() {
+        if (_binding != null) {
+            hidePlayerPopup(restoreFocus = false, animate = false)
+            binding.playerControls.root.removeCallbacks(controllerHideAction)
+            hideController(force = true, immediate = true)
+        }
+    }
+
+    private val holdSpeedController = PlayerHoldSpeedController()
+    private var wasHold2xGesture = false
+    private val hold2xRunnable = Runnable { activateHoldFor2xSpeed() }
+    private var isCurrentlyInPip = false
+    private var pipExitedWhilePausedAtMs = 0L
+    private var closedOnPipDismiss = false
+    private var legacyPointsWatcher: ChannelPointsWatcher? = null
+
+    private fun isHold2xEligible(insideInteractiveControl: Boolean = false): Boolean {
+        val ctx = context ?: return false
+        return PlayerHoldSpeedController.canActivate(
+            isTv = ctx.isTelevision(),
+            isMaximized = isMaximized,
+            isRemotePlayback = isRemotePlayback(),
+            isInPipMode = isInPipMode(),
+            prefEnabled = ctx.prefs().getBoolean(C.PLAYER_HOLD_SPEED_2X, true),
+            videoType = videoType,
+            isLiveRewind = liveRewindOrigin() != null,
+            isPlaying = isCurrentlyPlaying(),
+            isEdgeSwipe = isEdgeSwipe,
+            isSideEdgeSwipe = isSideEdgeSwipe,
+            hasOpenPopup = activePlayerPopup != null,
+            insideInteractiveControl = insideInteractiveControl,
+        )
+    }
+
+    private fun isTouchInsideInteractiveControl(x: Float, y: Float): Boolean {
+        val controls = _binding?.playerControls ?: return false
+        if (!controls.root.isVisible) return false
+        val candidates = listOf(
+            controls.playPause,
+            controls.rewind,
+            controls.fastForward,
+            controls.topLeftLayout,
+            controls.topRightLayout,
+            controls.bottomLeftLayout,
+            controls.bottomRightLayout,
+            controls.bottomLayout,
+            controls.position,
+            controls.duration,
+        )
+        val xi = x.toInt()
+        val yi = y.toInt()
+        for (v in candidates) {
+            if (!v.isVisible || v.width <= 0 || v.height <= 0) continue
+            if (xi >= v.left && xi <= v.right && yi >= v.top && yi <= v.bottom) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun activateHoldFor2xSpeed() {
+        val b = _binding ?: return
+        if (holdSpeedController.isActive) return
+        if (!isHold2xEligible() || !gestureArbiter.tryClaimHoldSpeed()) {
+            holdSpeedController.end(restoreSpeed = false)
+            return
+        }
+        val targetSpeed = holdSpeedController.activate(eligible = true, currentSpeed = getCurrentSpeed()) ?: return
+        wasHold2xGesture = true
+        if (b.playerControls.root.isVisible && !b.playerControls.progressBar.isPressed) {
+            val now = SystemClock.uptimeMillis()
+            val cancelEvent = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+            b.playerControls.root.dispatchTouchEvent(cancelEvent)
+            cancelEvent.recycle()
+        }
+        if (context?.prefs()?.getBoolean(C.PLAYER_GESTURES_HAPTIC, false) == true) {
+            PlayerGestureHaptics.perform(b.dragView, PlayerGestureHaptic.START)
+        }
+        setPlaybackSpeed(targetSpeed)
+        b.hold2xBadge.let { badge ->
+            badge.animate().cancel()
+            badge.alpha = 0f
+            badge.visibility = View.VISIBLE
+            badge.animate().alpha(1f).setDuration(120L).start()
+        }
+    }
+
+    protected fun cancelOrEndHoldFor2xSpeed(restoreSpeed: Boolean = true) {
+        _binding?.dragView?.removeCallbacks(hold2xRunnable)
+        val restoredSpeed = holdSpeedController.end(restoreSpeed = restoreSpeed)
+        if (restoredSpeed != null) {
+            setPlaybackSpeed(restoredSpeed)
+        }
+        _binding?.hold2xBadge?.let { badge ->
+            if (badge.visibility == View.VISIBLE) {
+                badge.animate().cancel()
+                badge.animate()
+                    .alpha(0f)
+                    .setDuration(120L)
+                    .withEndAction {
+                        if (_binding?.hold2xBadge === badge && !holdSpeedController.isActive) {
+                            badge.visibility = View.GONE
+                        }
+                    }
+                    .start()
+            }
+        }
+    }
+
+    protected fun resolveIsInPipOnStop(): Boolean {
+        val act = activity ?: return isCurrentlyInPip
+        val systemPip = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> act.isInPictureInPictureMode
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> !useController && isMaximized
+            else -> false
+        }
+        val recentPausedExit = pipExitedWhilePausedAtMs > 0L &&
+            (SystemClock.elapsedRealtime() - pipExitedWhilePausedAtMs) <= PlayerPipPolicy.PIP_EXIT_STOP_WINDOW_MS
+        return systemPip || isCurrentlyInPip || recentPausedExit
+    }
+
+    protected fun dismissPlayerIfPipClosed(isInPipMode: Boolean): Boolean {
+        if (closedOnPipDismiss) return true
+        val act = activity ?: return false
+        val ctx = context ?: return false
+        val powerManager = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val isInteractive = powerManager?.isInteractive ?: true
+        val keepAudioOnPipClosed = ctx.prefs().getBoolean(C.PLAYER_BACKGROUND_AUDIO_PIP_CLOSED, false)
+        if (!PlayerPipPolicy.shouldCloseOnPipDismiss(
+                isTv = ctx.isTelevision(),
+                isInPipMode = isInPipMode,
+                isInteractive = isInteractive,
+                isChangingConfigurations = act.isChangingConfigurations,
+                isRemotePlayback = isRemotePlayback(),
+                keepAudioOnPipClosed = keepAudioOnPipClosed,
+            )
+        ) {
+            return false
+        }
+        closedOnPipDismiss = true
+        isCurrentlyInPip = false
+        pipExitedWhilePausedAtMs = 0L
+        if (_binding != null) {
+            showStatusBar()
+        }
+        (act as? MainActivity)?.closePlayerOnPipDismiss(this)
+        return true
+    }
+
+    protected fun chatHandlesMinuteWatched(): Boolean {
+        val ctx = context ?: return false
+        val prefs = ctx.prefs()
+        val hasWebTokenOrIntegrity = prefs.getBoolean(C.ENABLE_INTEGRITY, false) ||
+            !ctx.tokenPrefs().getString(C.GQL_TOKEN_WEB, null).isNullOrBlank()
+        return ChannelPointsPolicy.chatHandlesMinuteWatched(
+            inBackground = false,
+            keepChatOpenInBackground = prefs.getBoolean(C.PLAYER_KEEP_CHAT_OPEN, false),
+            chatDisabled = prefs.getBoolean(C.CHAT_DISABLE, false),
+            pubSubEnabled = prefs.getBoolean(C.CHAT_PUBSUB_ENABLED, true),
+            chatActive = chatFragment?.isActive() == true,
+            hasWebTokenOrIntegrity = hasWebTokenOrIntegrity,
+        )
+    }
+
+    private fun notifyPointsContext() {
+        if (videoType != STREAM || !isAdded || _binding == null) return
+        val streamId = runCatching { viewModel.stream.value?.id }.getOrNull() ?: arguments?.getString(KEY_STREAM_ID)
+        onPointsContextUpdated(streamId, chatHandlesMinuteWatched())
+        if (this !is Media3Fragment && view != null) {
+            val chId = arguments?.getString(KEY_CHANNEL_ID)
+            val chLogin = arguments?.getString(KEY_CHANNEL_LOGIN)
+            if (!chId.isNullOrBlank() && !chLogin.isNullOrBlank()) {
+                val watcher = legacyPointsWatcher ?: ChannelPointsWatcher(
+                    scope = viewLifecycleOwner.lifecycleScope,
+                    isEnabled = {
+                        val ctx = context ?: return@ChannelPointsWatcher false
+                        ChannelPointsPolicy.shouldCollect(
+                            collectPointsPref = ctx.prefs().getBoolean(C.CHAT_POINTS_COLLECT, true),
+                            hasGqlToken = !TwitchApiHelper.getGQLHeaders(ctx, true)[C.HEADER_TOKEN].isNullOrBlank(),
+                        )
+                    },
+                    isWatching = { login ->
+                        videoType == STREAM && isCurrentlyPlaying() &&
+                            arguments?.getString(KEY_CHANNEL_LOGIN).equals(login, ignoreCase = true)
+                    },
+                    shouldSendMinuteWatched = {
+                        val ctx = context ?: return@ChannelPointsWatcher false
+                        ChannelPointsPolicy.shouldSendMinuteWatched(
+                            collectPointsPref = ctx.prefs().getBoolean(C.CHAT_POINTS_COLLECT, true),
+                            hasGqlToken = !TwitchApiHelper.getGQLHeaders(ctx, true)[C.HEADER_TOKEN].isNullOrBlank(),
+                            userId = ctx.tokenPrefs().getString(C.USER_ID, null),
+                            streamId = viewModel.stream.value?.id ?: arguments?.getString(KEY_STREAM_ID),
+                            chatHandlesMinuteWatched = chatHandlesMinuteWatched(),
+                        )
+                    },
+                    getUserId = { context?.tokenPrefs()?.getString(C.USER_ID, null) },
+                    getStreamId = { viewModel.stream.value?.id ?: arguments?.getString(KEY_STREAM_ID) },
+                    sendMinuteWatched = { userId, sId, channelId, channelLogin ->
+                        val netLib = context?.prefs()?.getString(C.NETWORK_LIBRARY, "OkHttp")
+                        viewModel.sendMinuteWatched(netLib, userId, sId, channelId, channelLogin)
+                    },
+                    fetchAvailableClaimId = { channelLogin ->
+                        val ctx = context ?: return@ChannelPointsWatcher null
+                        viewModel.fetchAvailableChannelPointsClaimId(
+                            ctx.prefs().getString(C.NETWORK_LIBRARY, "OkHttp"),
+                            TwitchApiHelper.getGQLHeaders(ctx, true),
+                            channelLogin,
+                        )
+                    },
+                    claimBonus = { channelId, claimId ->
+                        val ctx = context ?: return@ChannelPointsWatcher false
+                        viewModel.claimChannelPointsBonus(
+                            ctx.prefs().getString(C.NETWORK_LIBRARY, "OkHttp"),
+                            TwitchApiHelper.getGQLHeaders(ctx, true),
+                            channelId,
+                            claimId,
+                        )
+                    },
+                    onBonusClaimed = {
+                        val ctx = context
+                        if (ctx != null && ctx.prefs().getBoolean(C.CHAT_POINTS_NOTIFY, false)) {
+                            Toast.makeText(ctx, R.string.points_claimed, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                ).also { legacyPointsWatcher = it }
+                watcher.start(chId, chLogin)
+            }
+        }
+    }
     /** Returns false while the tap waits in PiP for this screen's start, so the task stays visible. */
     open fun startAudioOnly(): Boolean = true
     open fun downloadVideo() {}
@@ -769,9 +1010,25 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         Toast.makeText(requireContext(), R.string.live_rewind_canceled_minimized, Toast.LENGTH_LONG).show()
     }
 
-    internal fun returnToLiveFromRecording() {
-        val origin = liveRewindOrigin() ?: return
-        (activity as? MainActivity)?.returnFromLiveRewind(this, origin)
+    internal fun returnToLiveFromRecording(): Boolean {
+        val origin = liveRewindOrigin() ?: return false
+        return (activity as? MainActivity)?.returnFromLiveRewind(this, origin) == true
+    }
+
+    internal fun performFastForwardStep() {
+        val stepMs = context?.prefs()?.getString(C.PLAYER_FORWARD, "10000")?.toLongOrNull() ?: 10_000L
+        if (liveRewindOrigin() != null && LiveRewind.shouldReturnToLiveFromForwardStep(
+                hasLiveRewindOrigin = true,
+                currentPosMs = getCurrentPosition(),
+                stepMs = stepMs,
+                durationMs = getDuration(),
+                isLocalReplay = isLocalReplay(),
+            )
+        ) {
+            cancelOrEndHoldFor2xSpeed(restoreSpeed = false)
+            if (returnToLiveFromRecording()) return
+        }
+        fastForward()
     }
 
     /**
@@ -825,11 +1082,15 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         }
     }
 
-    /** True while a live-rewind recording is close enough to live to drop catch-up speed. */
+    /** True while a live-rewind recording is close enough to live to return to live or drop catch-up speed. */
     internal fun checkLiveRewindCatchUp(): Boolean {
         if (liveRewindOrigin() == null) return false
         if (!LiveRewind.shouldResetSpeedAtLiveEdge(true, getCurrentSpeed(), getCurrentPosition(), getDuration())) {
             return false
+        }
+        cancelOrEndHoldFor2xSpeed(restoreSpeed = false)
+        if (isResumed && isMaximized && returnToLiveFromRecording()) {
+            return true
         }
         resetLiveRewindSpeed()
         return true
@@ -1585,6 +1846,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                                 hideVolumeOverlay()
                                 return@setOnTouchListener true
                             }
+                            wasHold2xGesture = false
+                            dragView.removeCallbacks(hold2xRunnable)
+                            holdSpeedController.end(restoreSpeed = false)
                             gestureArbiter.onSequenceStarted()
                             resetPinchTracking()
                             activePointerId = event.getPointerId(0)
@@ -1595,8 +1859,17 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             statusBarSwipe = !isPortrait && y <= 100
                             updateEdgeSwipe(x, y)
                             downAction(event)
+                            if (!statusBarSwipe && !playerControls.progressBar.isPressed &&
+                                holdSpeedController.onTouchDown(x, y, isHold2xEligible(isTouchInsideInteractiveControl(x, y)))
+                            ) {
+                                dragView.postDelayed(hold2xRunnable, PlayerHoldSpeedController.HOLD_DELAY_MS)
+                            }
                         }
                         MotionEvent.ACTION_POINTER_DOWN -> {
+                            dragView.removeCallbacks(hold2xRunnable)
+                            if (holdSpeedController.isPending) {
+                                holdSpeedController.end(restoreSpeed = false)
+                            }
                             singlePointerMiniDrag = false
                             if (!isPortrait && isMaximized && gesturesEnabled && gestureArbiter.onPointerAdded(event.pointerCount)) {
                                 pinchPointerId1 = event.getPointerId(0)
@@ -1619,6 +1892,15 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             }
                         }
                         MotionEvent.ACTION_MOVE -> {
+                            if (holdSpeedController.isActive) {
+                                return@setOnTouchListener true
+                            }
+                            if (holdSpeedController.isPending && activePointerId != -1) {
+                                val pi = event.findPointerIndex(activePointerId)
+                                if (pi != -1 && holdSpeedController.onTouchMove(event.getX(pi), event.getY(pi), touchSlop.toFloat())) {
+                                    dragView.removeCallbacks(hold2xRunnable)
+                                }
+                            }
                             if (gestureArbiter.owner == PlayerGestureArbiter.Owner.PINCH_DISPLAY_MODE) {
                                 updatePinch(event)
                             } else {
@@ -1744,13 +2026,25 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             }
                         }
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                            if (gestureArbiter.owner == PlayerGestureArbiter.Owner.PINCH_DISPLAY_MODE) {
+                            dragView.removeCallbacks(hold2xRunnable)
+                            if (holdSpeedController.isActive || wasHold2xGesture) {
+                                cancelOrEndHoldFor2xSpeed(restoreSpeed = true)
+                                wasHold2xGesture = false
+                                gestureArbiter.onSequenceFinished()
+                                resetPinchTracking()
+                                if (slidingLayout.translationY != 0f) {
+                                    slidingLayout.translationY = 0f
+                                    enableBackground()
+                                }
+                            } else if (gestureArbiter.owner == PlayerGestureArbiter.Owner.PINCH_DISPLAY_MODE) {
+                                holdSpeedController.end(restoreSpeed = false)
                                 if (pinchAnchorSpan > 0f) {
                                     finishPinch(cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL)
                                 }
                                 gestureArbiter.onSequenceFinished()
                                 resetPinchTracking()
                             } else {
+                                holdSpeedController.end(restoreSpeed = false)
                                 gestureArbiter.onSequenceFinished()
                                 resetPinchTracking()
                                 upAction(event)
@@ -1808,10 +2102,11 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 rewind.text = ((requireContext().prefs().getString(C.PLAYER_REWIND, "10000")?.toLongOrNull() ?: 10000) / 1000).toString()
                 rewind.setOnClickListener { rewind() }
                 fastForward.text = ((requireContext().prefs().getString(C.PLAYER_FORWARD, "10000")?.toLongOrNull() ?: 10000) / 1000).toString()
-                fastForward.setOnClickListener { fastForward() }
+                fastForward.setOnClickListener { performFastForwardStep() }
                 progressBar.addListener(
                     object : TimeBar.OnScrubListener {
                         override fun onScrubStart(timeBar: TimeBar, position: Long) {
+                            cancelOrEndHoldFor2xSpeed(restoreSpeed = true)
                             binding.playerControls.position.text = DateUtils.formatElapsedTime(position / 1000)
                             binding.playerControls.root.removeCallbacks(controllerHideAction)
                             if (useController && isMaximized) seekPreview?.show(progressBar, position, getDuration())
@@ -1825,6 +2120,16 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) {
                             seekPreview?.hide()
                             if (!canceled) {
+                                if (liveRewindOrigin() != null && LiveRewind.shouldReturnToLiveFromSeek(
+                                        hasLiveRewindOrigin = true,
+                                        targetPosMs = position,
+                                        durationMs = getDuration(),
+                                        isLocalReplay = isLocalReplay(),
+                                    )
+                                ) {
+                                    cancelOrEndHoldFor2xSpeed(restoreSpeed = false)
+                                    if (returnToLiveFromRecording()) return
+                                }
                                 seek(position)
                             } else {
                                 if (controllerAutoHide && controllerHideOnTouch) {
@@ -1997,6 +2302,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             viewModel.stream.collectLatest { stream ->
                                 if (stream != null) {
                                     stream.id?.let { chatFragment?.updateStreamId(it) }
+                                    notifyPointsContext()
                                     if (requireContext().prefs().getBoolean(C.CHAT_DISABLE, false) ||
                                         !requireContext().prefs().getBoolean(C.CHAT_PUBSUB_ENABLED, true) ||
                                         viewersText.text.isNullOrBlank()
@@ -3292,6 +3598,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             chatLayout.visibility = View.GONE
         }
         updateFoldLayout()
+        notifyPointsContext()
     }
 
     /** The message bar the More menu toggles: the floating chat's Reply bar while it floats. */
@@ -3318,6 +3625,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             chatLayout.visibility = View.VISIBLE
         }
         updateFoldLayout()
+        notifyPointsContext()
     }
 
     /**
@@ -3772,7 +4080,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         !applyingNetworkQuality && profile.qualityPreference(requireContext().prefs())?.substringBefore(" ") == "saved"
 
     internal fun reapplyNetworkDefaultQuality(profile: PlayerQualityNetworkProfile) {
-        if (!isAdded || _binding == null || isRemotePlayback() || viewModel.qualities.isNullOrEmpty()) return
+        if (!isAdded || _binding == null || isRemotePlayback() || viewModel.hidden || viewModel.qualities.isNullOrEmpty()) return
         val autoSwitchEnabled = requireContext().prefs().getBoolean(C.PLAYER_AUTO_SWITCH_NETWORK_QUALITY, true)
         if (!shouldReapplyNetworkQuality(videoType, viewModel.userHasChangedQuality, autoSwitchEnabled, isLocalReplay())) return
         val target = resolveDefaultQuality(profile) ?: return
@@ -4065,9 +4373,15 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
     fun isActive() = chatFragment?.isActive()
 
-    fun disconnect() = chatFragment?.disconnect()
+    fun disconnect() {
+        chatFragment?.disconnect()
+        notifyPointsContext()
+    }
 
-    fun reconnect() = chatFragment?.reconnect()
+    fun reconnect() {
+        chatFragment?.reconnect()
+        notifyPointsContext()
+    }
 
     fun secondViewIsHidden() = !binding.chatLayout.isVisible && isMaximized
 
@@ -4222,12 +4536,18 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             else -> false
         }
         if (isInPIPMode) {
+            isCurrentlyInPip = true
+            pipExitedWhilePausedAtMs = 0L
             applyPictureInPictureChat()
             useController = false
             updateFoldLayout()
         } else {
+            isCurrentlyInPip = false
+            pipExitedWhilePausedAtMs = 0L
+            closedOnPipDismiss = false
             refreshPipPresentation()
         }
+        notifyPointsContext()
     }
 
     override fun initialize() {
@@ -4502,6 +4822,27 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
+        if (isInPictureInPictureMode) {
+            isCurrentlyInPip = true
+            pipExitedWhilePausedAtMs = 0L
+            closedOnPipDismiss = false
+            cancelOrEndHoldFor2xSpeed(restoreSpeed = true)
+        } else {
+            val wasInPip = isCurrentlyInPip
+            isCurrentlyInPip = false
+            if (wasInPip && !closedOnPipDismiss && !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                if (lifecycle.currentState == Lifecycle.State.CREATED) {
+                    if (dismissPlayerIfPipClosed(isInPipMode = true)) {
+                        return
+                    }
+                } else {
+                    pipExitedWhilePausedAtMs = SystemClock.elapsedRealtime()
+                }
+            }
+        }
+        if (closedOnPipDismiss || _binding == null) {
+            return
+        }
         with(binding) {
             if (isInPictureInPictureMode) {
                 seekPreview?.hide()
@@ -4588,6 +4929,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
     override fun onStop() {
         danmakuController?.setScreenVisible(false)
+        cancelOrEndHoldFor2xSpeed(restoreSpeed = true)
+        legacyPointsWatcher?.stop()
         if (videoType == STREAM && _binding != null) {
             stoppedWhileLive = true
             binding.playerControls.uptimeTimer.stop()
@@ -4875,6 +5218,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     fun minimize() {
+        cancelOrEndHoldFor2xSpeed(restoreSpeed = true)
         liveRewindDiscovery?.cancel()
         liveRewindDialog?.dismiss()
         clipDialog?.dismiss()
@@ -5324,6 +5668,13 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     override fun onDestroyView() {
+        cancelOrEndHoldFor2xSpeed(restoreSpeed = false)
+        wasHold2xGesture = false
+        legacyPointsWatcher?.stop()
+        legacyPointsWatcher = null
+        if (context?.isTelevision() == true) {
+            (activity as? MainActivity)?.exitTvScreenOff()
+        }
         presentationPreferenceListener?.let { context?.prefs()?.unregisterOnSharedPreferenceChangeListener(it) }
         presentationPreferenceListener = null
         // The attached-window listener removes itself before Fragment destroys the view.

@@ -126,8 +126,6 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
     /** The composer's theme colors, restored when the chat leaves the video. */
     private var composerColors: ComposerColors? = null
 
-    private var autoCompleteAdapter: AutoCompleteAdapter<Any>? = null
-
     private val backPressedCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
             toggleEmoteMenu(false)
@@ -272,7 +270,10 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                             editText.clearFocus()
                             ImageClickedDialog.newInstance(url, name, format, isAnimated, source, thirdParty, emoteId).show(this@ChatFragment.childFragmentManager, "imageDialog")
                         },
-                    ).apply { alternatingBackgrounds = alternatingBackgroundsEnabled() }
+                    ).apply {
+                        alternatingBackgrounds = alternatingBackgroundsEnabled()
+                        highlights = messageHighlights()
+                    }
                     recyclerView.let {
                         it.adapter = adapter
                         it.itemAnimator = null
@@ -338,7 +339,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                                 }
                             }
                         }
-                        autoCompleteAdapter = AutoCompleteAdapter(
+                        AutoCompleteAdapter<Any>(
                             requireContext(),
                             R.layout.auto_complete_emotes_list_item,
                             R.id.name,
@@ -393,7 +394,8 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                         send.setOnClickListener { sendMessage() }
                         composerAvailable = true
                         updateComposerVisibility()
-                        viewPager.adapter = object : FragmentStateAdapter(this@ChatFragment) {
+                        // The view's lifecycle, so a closed view's pager isn't kept by this fragment.
+                        viewPager.adapter = object : FragmentStateAdapter(childFragmentManager, viewLifecycleOwner.lifecycle) {
                             override fun getItemCount(): Int = 4
 
                             override fun createFragment(position: Int): Fragment {
@@ -828,9 +830,16 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
     private fun alternatingBackgroundsEnabled() =
         requireContext().prefs().getBoolean(C.CHAT_ALTERNATING_BACKGROUNDS, false)
 
+    private fun messageHighlights(): ChatMessageMatcher? {
+        val users = requireContext().prefs().getString(C.CHAT_HIGHLIGHT_USERS, null)
+        val phrases = requireContext().prefs().getString(C.CHAT_HIGHLIGHT_PHRASES, null)
+        return if (users.isNullOrBlank() && phrases.isNullOrBlank()) null else ChatMessageMatcher(users, phrases)
+    }
+
     override fun onResume() {
         super.onResume()
         adapter?.alternatingBackgrounds = alternatingBackgroundsEnabled()
+        adapter?.highlights = messageHighlights()
         val args = requireArguments()
         val channelId = args.getString(KEY_CHANNEL_ID)
         val channelLogin = args.getString(KEY_CHANNEL_LOGIN)
@@ -1413,6 +1422,9 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
         ageFader?.dispose()
         ageFader = null
         composerColors = null
+        // The adapter observes the list, so a kept adapter keeps the closed view too.
+        _binding?.recyclerView?.adapter = null
+        adapter = null
         _binding = null
     }
 

@@ -2,8 +2,10 @@ package com.github.andreyasadchy.xtra.repository
 
 import android.net.http.HttpEngine
 import android.os.Build
+import android.os.SystemClock
 import android.os.ext.SdkExtensions
 import android.util.Base64
+import android.util.Log
 import androidx.core.net.toUri
 import com.apollographql.apollo.api.CustomScalarAdapters
 import com.apollographql.apollo.api.json.buildJsonString
@@ -36,6 +38,7 @@ import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.HttpEngineUtils
 import com.github.andreyasadchy.xtra.util.getByteArrayCronetCallback
 import dagger.Lazy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -44,6 +47,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.Credentials
@@ -62,6 +68,7 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.util.UUID
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
@@ -79,6 +86,8 @@ class PlayerRepository @Inject constructor(
     private val recentEmotes: RecentEmotesDao,
     private val videoPositions: VideoPositionsDao,
 ) {
+    private val minuteWatchedGate = MinuteWatchedGate()
+
 
     suspend fun loadStreamPlaylistUrl(networkLibrary: String?, gqlHeaders: Map<String, String>, channelLogin: String, randomDeviceId: Boolean?, xDeviceId: String?, playerType: String?, supportedCodecs: String?, proxyPlaybackAccessToken: Boolean, proxyHost: String?, proxyPort: Int?, proxyUser: String?, proxyPassword: String?, enableIntegrity: Boolean): String = withContext(Dispatchers.IO) {
         val accessToken = loadStreamPlaybackAccessToken(networkLibrary, gqlHeaders, channelLogin, randomDeviceId, xDeviceId, playerType, proxyPlaybackAccessToken, proxyHost, proxyPort, proxyUser, proxyPassword, enableIntegrity).let { token ->
@@ -232,14 +241,21 @@ class PlayerRepository @Inject constructor(
         }
     }
 
-    suspend fun loadVideoPlaylistUrl(networkLibrary: String?, gqlHeaders: Map<String, String>, videoId: String?, playerType: String?, supportedCodecs: String?, enableIntegrity: Boolean): Pair<String, List<String>> = withContext(Dispatchers.IO) {
-        val accessTokenHeaders = getPlaybackAccessTokenHeaders(gqlHeaders = gqlHeaders, randomDeviceId = true, enableIntegrity = enableIntegrity)
-        val accessToken = try {
+    private suspend fun fetchVodAccessToken(
+        networkLibrary: String?,
+        accessTokenHeaders: Map<String, String>,
+        videoId: String?,
+        platform: String,
+        playerType: String?,
+        enableIntegrity: Boolean,
+    ): Pair<String?, String?> {
+        return try {
             val response = graphQLRepository.loadPlaybackAccessToken(
                 networkLibrary = networkLibrary,
                 headers = accessTokenHeaders,
                 vodId = videoId,
-                playerType = playerType
+                playerType = playerType,
+                platform = platform,
             )
             if (enableIntegrity) {
                 response.errors?.find { it.message == "failed integrity check" }?.let { throw Exception(it.message) }
@@ -247,14 +263,16 @@ class PlayerRepository @Inject constructor(
             response.data!!.videoPlaybackAccessToken!!.let {
                 it.signature to it.value
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (e.message == "failed integrity check") throw e
             val response = graphQLRepository.loadQueryVideoPlaybackAccessToken(
                 networkLibrary = networkLibrary,
                 headers = accessTokenHeaders,
                 videoId = videoId!!,
-                platform = "web",
-                playerType = playerType ?: ""
+                platform = platform,
+                playerType = playerType ?: "",
             )
             if (enableIntegrity) {
                 response.errors?.find { it.message == "failed integrity check" }?.let { throw Exception(it.message) }
@@ -263,38 +281,80 @@ class PlayerRepository @Inject constructor(
                 it.signature to it.value
             }
         }
+    }
+
+    private suspend fun fetchVodUsherCandidate(
+        networkLibrary: String?,
+        accessTokenHeaders: Map<String, String>,
+        videoId: String?,
+        platform: String,
+        playerType: String?,
+        supportedCodecs: String?,
+        enableIntegrity: Boolean,
+    ): Pair<String, List<String>> {
+        val accessToken = fetchVodAccessToken(
+            networkLibrary = networkLibrary,
+            accessTokenHeaders = accessTokenHeaders,
+            videoId = videoId,
+            platform = platform,
+            playerType = playerType,
+            enableIntegrity = enableIntegrity,
+        )
         val signature = accessToken.first
         val token = accessToken.second
-        val backupQualities = mutableListOf<String>()
-        token?.let { value ->
-            val json = try {
-                JSONObject(value)
-            } catch (e: JSONException) {
-                null
-            }
-            val array = json?.optJSONObject("chansub")?.optJSONArray("restricted_bitrates")
-            if (array != null) {
-                for (i in 0 until array.length()) {
-                    val quality = array.optString(i)
-                    if (!quality.isNullOrBlank()) {
-                        backupQualities.add(quality)
-                    }
-                }
-            }
-        }
+        val backupQualities = parseVodRestrictedBitrates(token)
         val url = "https://usher.ttvnw.net/vod/v2/${videoId}.m3u8".toUri().buildUpon().apply {
-            appendQueryParameter("allow_source", "true")
-            appendQueryParameter("allow_audio_only", "true")
-            appendQueryParameter("include_unavailable", "true")
-            appendQueryParameter("p", Random.nextInt(9999999).toString())
-            if (supportedCodecs?.contains("av1", true) == true) {
-                appendQueryParameter("platform", "web")
+            for ((key, value) in buildVodUsherQueryParams(
+                platform = platform,
+                supportedCodecs = supportedCodecs,
+                signature = signature,
+                token = token,
+            )) {
+                appendQueryParameter(key, value)
             }
-            signature?.let { appendQueryParameter("sig", it) }
-            supportedCodecs?.let { appendQueryParameter("supported_codecs", it) }
-            token?.let { appendQueryParameter("token", it) }
         }.build().toString()
-        url to backupQualities
+        return url to backupQualities
+    }
+
+    private suspend fun fetchVodMasterTextForProbe(url: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val probeClient = okHttpClient.newBuilder()
+                .connectTimeout(4, TimeUnit.SECONDS)
+                .readTimeout(4, TimeUnit.SECONDS)
+                .build()
+            probeClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                if (response.isSuccessful) response.body.string() else null
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun loadVideoPlaylistUrl(networkLibrary: String?, gqlHeaders: Map<String, String>, videoId: String?, playerType: String?, supportedCodecs: String?, enableIntegrity: Boolean): Pair<String, List<String>> = withContext(Dispatchers.IO) {
+        // Omit X-Device-Id on VOD tokens when integrity is off: Twitch Usher hashes device_id on
+        // platform=web to A/B-route requests to elastic-weaver (30s progressive IVS manifests).
+        val baseHeaders = resolveVodAccessTokenHeaders(gqlHeaders, enableIntegrity)
+        resolveNonWeaverVodCandidate(
+            baseHeaders = baseHeaders,
+            enableIntegrity = enableIntegrity,
+            fetchCandidate = { platform, headers, integrity ->
+                fetchVodUsherCandidate(
+                    networkLibrary = networkLibrary,
+                    accessTokenHeaders = headers,
+                    videoId = videoId,
+                    platform = platform,
+                    playerType = playerType,
+                    supportedCodecs = supportedCodecs,
+                    enableIntegrity = integrity,
+                )
+            },
+            probeMaster = ::fetchVodMasterTextForProbe,
+            onWeaverDetected = {
+                Log.w("VodPlayback", "Detected elastic-weaver (30s) VOD master on web for $videoId; falling back to android")
+            },
+        )
     }
 
     suspend fun loadVideoPlaylist(networkLibrary: String?, gqlHeaders: Map<String, String>, videoId: String?, playerType: String?, supportedCodecs: String?, enableIntegrity: Boolean): Pair<String?, List<String>> = withContext(Dispatchers.IO) {
@@ -436,6 +496,8 @@ class PlayerRepository @Inject constructor(
     }
 
     suspend fun sendMinuteWatched(networkLibrary: String?, userId: String?, streamId: String?, channelId: String?, channelLogin: String?) = withContext(Dispatchers.IO) {
+        // Chat and the player can both be reporting while chat connects or reconnects.
+        if (!minuteWatchedGate.tryReport(userId, streamId, SystemClock.elapsedRealtime())) return@withContext
         val pageResponse = channelLogin?.let {
             when {
                 networkLibrary == "HttpEngine" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7 && httpEngine != null -> {
@@ -1508,8 +1570,126 @@ class PlayerRepository @Inject constructor(
         videoPositions.insert(position)
     }
 
+    suspend fun deleteVideoPosition(id: Long) = withContext(Dispatchers.IO) {
+        videoPositions.deleteById(id)
+    }
+
     suspend fun deleteVideoPositions() = withContext(Dispatchers.IO) {
         videoPositions.deleteAll()
+    }
+
+    companion object {
+        internal const val ANDROID_MOBILE_CLIENT_ID = "kd1unb4b3q4t58fwlpcbzcbnm76a8fp"
+
+        /**
+         * Resolves GQL headers for `videoPlaybackAccessToken`: omits `X-Device-Id` when integrity
+         * mode is off so Twitch Usher does not hash `device_id` into 30s `elastic-weaver` manifests.
+         */
+        internal fun resolveVodAccessTokenHeaders(
+            gqlHeaders: Map<String, String>,
+            enableIntegrity: Boolean,
+        ): Map<String, String> = if (enableIntegrity) {
+            gqlHeaders
+        } else {
+            gqlHeaders.filterKeys { !it.equals("X-Device-Id", ignoreCase = true) }
+        }
+
+        /** Anonymous Android headers for VOD fallback when authenticated requests still hit Weaver. */
+        internal fun buildAnonymousAndroidVodHeaders(): Map<String, String> =
+            mapOf(C.HEADER_CLIENT_ID to ANDROID_MOBILE_CLIENT_ID)
+
+        /** True when an Usher VOD master playlist routes through Twitch's 30s `elastic-weaver` cluster. */
+        internal fun isWeaverVodMaster(masterText: String?): Boolean {
+            if (masterText.isNullOrBlank()) return false
+            return masterText.contains("weaver_cluster", ignoreCase = true) ||
+                masterText.contains("elastic-weaver", ignoreCase = true)
+        }
+
+        /** Extracts `chansub.restricted_bitrates` from a Twitch VOD access token payload. */
+        internal fun parseVodRestrictedBitrates(token: String?): List<String> {
+            if (token.isNullOrBlank()) return emptyList()
+            return try {
+                val root = Json.parseToJsonElement(token).jsonObject
+                val array = root["chansub"]?.jsonObject?.get("restricted_bitrates")?.jsonArray ?: return emptyList()
+                array.mapNotNull { element ->
+                    runCatching { element.jsonPrimitive.content }.getOrNull()?.takeIf { it.isNotBlank() }
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+        /** Builds `usher.ttvnw.net/vod/v2` query parameters for the requested [platform]. */
+        internal fun buildVodUsherQueryParams(
+            platform: String,
+            supportedCodecs: String?,
+            signature: String?,
+            token: String?,
+            randomP: Int = Random.nextInt(9999999),
+        ): List<Pair<String, String>> = buildList {
+            val cleanPlatform = platform.trim().ifEmpty { "web" }
+            add("allow_source" to "true")
+            add("allow_audio_only" to "true")
+            add("include_unavailable" to "true")
+            add("p" to randomP.toString())
+            add("platform" to cleanPlatform)
+            signature?.let { add("sig" to it) }
+            if (!supportedCodecs.isNullOrBlank()) {
+                add("supported_codecs" to supportedCodecs)
+            }
+            token?.let { add("token" to it) }
+        }
+
+        /**
+         * Probes the primary `web` VOD candidate; if Twitch routes it to `elastic-weaver`, falls
+         * back to authenticated `android` and then anonymous `android` before returning `web`.
+         */
+        internal suspend fun resolveNonWeaverVodCandidate(
+            baseHeaders: Map<String, String>,
+            enableIntegrity: Boolean,
+            fetchCandidate: suspend (platform: String, headers: Map<String, String>, enableIntegrity: Boolean) -> Pair<String, List<String>>,
+            probeMaster: suspend (url: String) -> String?,
+            onWeaverDetected: () -> Unit = {},
+        ): Pair<String, List<String>> {
+            val webCandidate = fetchCandidate("web", baseHeaders, enableIntegrity)
+            val webMaster = probeMaster(webCandidate.first)
+            if (!isWeaverVodMaster(webMaster)) {
+                return webCandidate
+            }
+
+            onWeaverDetected()
+            val androidAuth = try {
+                fetchCandidate("android", baseHeaders, false)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                null
+            }
+            if (androidAuth != null) {
+                val androidMaster = probeMaster(androidAuth.first)
+                if (androidMaster != null && !isWeaverVodMaster(androidMaster)) {
+                    return androidAuth
+                }
+            }
+
+            if (baseHeaders.keys.any { it.equals(C.HEADER_TOKEN, ignoreCase = true) }) {
+                val androidAnon = try {
+                    fetchCandidate("android", buildAnonymousAndroidVodHeaders(), false)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Exception) {
+                    null
+                }
+                if (androidAnon != null) {
+                    val anonMaster = probeMaster(androidAnon.first)
+                    if (anonMaster != null && !isWeaverVodMaster(anonMaster)) {
+                        return androidAnon
+                    }
+                }
+            }
+
+            return webCandidate
+        }
     }
 }
 

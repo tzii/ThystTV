@@ -52,6 +52,7 @@ class MediaPlayerFragment : PlayerFragment() {
         get() = playbackService?.player
     private var surfaceHolderCallback: SurfaceHolder.Callback? = null
     private var surfaceCreated = false
+    private var tvScreenOffVideoDisabled = false
     private val updateProgressAction = Runnable { if (view != null) updateProgress() }
 
     override fun onStart() {
@@ -550,6 +551,21 @@ class MediaPlayerFragment : PlayerFragment() {
         }
     }
 
+    override fun isCurrentlyPlaying(): Boolean = runCatching { player?.isPlaying == true }.getOrDefault(false)
+
+    override fun setTvScreenOffVideoDisabled(disabled: Boolean) {
+        if (tvScreenOffVideoDisabled == disabled) return
+        tvScreenOffVideoDisabled = disabled
+        val suppress = disabled || viewModel.quality?.name == AUDIO_ONLY_QUALITY
+        if (suppress) {
+            player?.setDisplay(null)
+            setPlayerSurfaceVisible(false)
+        } else {
+            if (surfaceCreated && view != null) player?.setDisplay(binding.playerSurface.holder)
+            setPlayerSurfaceVisible(true)
+        }
+    }
+
     override fun getCurrentPosition(): Long? = player?.currentPosition?.toLong()
 
     override fun getDuration() = player?.duration?.toLong() ?: 0L
@@ -558,7 +574,8 @@ class MediaPlayerFragment : PlayerFragment() {
         return if (videoType == STREAM) {
             1f
         } else {
-            requireContext().prefs().getFloat(C.PLAYER_SPEED, 1f)
+            runCatching { player?.playbackParams?.speed?.takeIf { it > 0f } }.getOrNull()
+                ?: requireContext().prefs().getFloat(C.PLAYER_SPEED, 1f)
         }
     }
 
@@ -778,10 +795,13 @@ class MediaPlayerFragment : PlayerFragment() {
     }
 
     override fun close() {
+        playbackService?.markShuttingDown()
         savePosition()
         player?.pause()
         playbackService?.updatePlayingState()
-        updatePlayingState()
+        if (view != null) {
+            updatePlayingState()
+        }
         playbackService?.preparedListener = null
         playbackService?.seekCompleteListener = null
         playbackService?.completionListener = null
@@ -790,9 +810,11 @@ class MediaPlayerFragment : PlayerFragment() {
         playbackService?.errorListener = null
         playbackService?.pauseListener = null
         playbackService?.speedListener = null
-        surfaceHolderCallback?.let { binding.playerSurface.holder.removeCallback(it) }
+        if (view != null) {
+            surfaceHolderCallback?.let { binding.playerSurface.holder.removeCallback(it) }
+        }
         surfaceHolderCallback = null
-        serviceConnection?.let { requireContext().unbindService(it) }
+        serviceConnection?.let { runCatching { requireContext().unbindService(it) } }
         serviceConnection = null
         playbackService?.stopSelf()
         playbackService = null
@@ -800,15 +822,15 @@ class MediaPlayerFragment : PlayerFragment() {
 
     override fun onStop() {
         super.onStop()
+        val isInPIPMode = resolveIsInPipOnStop()
+        if (dismissPlayerIfPipClosed(isInPIPMode)) {
+            binding.playerControls.root.removeCallbacks(updateProgressAction)
+            return
+        }
         player?.let { player ->
             if (playbackService != null) {
                 savePosition()
                 val isInteractive = (requireContext().getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
-                val isInPIPMode = when {
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> requireActivity().isInPictureInPictureMode
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> !useController && isMaximized
-                    else -> false
-                }
                 if ((!isInPIPMode && isInteractive && requireContext().prefs().getBoolean(C.PLAYER_BACKGROUND_AUDIO, true))
                     || (!isInPIPMode && !isInteractive && requireContext().prefs().getBoolean(C.PLAYER_BACKGROUND_AUDIO_LOCKED, true))
                     || (isInPIPMode && isInteractive && requireContext().prefs().getBoolean(C.PLAYER_BACKGROUND_AUDIO_PIP_CLOSED, false))
@@ -857,7 +879,7 @@ class MediaPlayerFragment : PlayerFragment() {
         playbackService?.speedListener = null
         surfaceHolderCallback?.let { binding.playerSurface.holder.removeCallback(it) }
         surfaceHolderCallback = null
-        serviceConnection?.let { requireContext().unbindService(it) }
+        serviceConnection?.let { runCatching { requireContext().unbindService(it) } }
         serviceConnection = null
     }
 
@@ -865,7 +887,7 @@ class MediaPlayerFragment : PlayerFragment() {
         if (isResumed) {
             if (videoType == STREAM) {
                 restartPlayer()
-            } else {
+            } else if (videoType != OFFLINE_VIDEO && !isLocalReplay()) {
                 val position = player?.currentPosition?.toLong()
                 playbackService?.seekPosition = position
                 player?.prepareAsync()
@@ -874,7 +896,7 @@ class MediaPlayerFragment : PlayerFragment() {
     }
 
     override fun onNetworkLost() {
-        if (videoType != STREAM && isResumed) {
+        if (videoType != STREAM && videoType != OFFLINE_VIDEO && isResumed && !isLocalReplay()) {
             player?.stop()
             playbackService?.updatePlayingState()
             updatePlayingState()

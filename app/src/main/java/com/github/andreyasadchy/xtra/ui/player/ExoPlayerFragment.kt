@@ -70,6 +70,7 @@ class ExoPlayerFragment : PlayerFragment() {
     private val player: ExoPlayer?
         get() = playbackService?.player
     private var playerListener: Player.Listener? = null
+    private var tvScreenOffVideoDisabled = false
     private val updateProgressAction = Runnable { if (view != null) updateProgress() }
 
     override fun onStart() {
@@ -80,6 +81,9 @@ class ExoPlayerFragment : PlayerFragment() {
                     val binder = service as ExoPlayerService.ServiceBinder
                     playbackService = binder.getService()
                     player?.setVideoSurfaceView(binding.playerSurface)
+                    if (viewModel.hidden || tvScreenOffVideoDisabled) {
+                        binding.playerSurface.visibility = View.GONE
+                    }
                     val listener = object : Player.Listener {
 
                         override fun onVolumeChanged(volume: Float) {
@@ -196,7 +200,8 @@ class ExoPlayerFragment : PlayerFragment() {
                             if (!tracks.isEmpty) {
                                 if (viewModel.qualities?.find { it.name == AUTO_QUALITY } != null
                                     && viewModel.quality?.name != AUDIO_ONLY_QUALITY
-                                    && !viewModel.hidden) {
+                                    && !viewModel.hidden
+                                    && !tvScreenOffVideoDisabled) {
                                     changeQuality(viewModel.quality)
                                 }
                                 chatFragment?.startReplayChatLoad()
@@ -267,7 +272,7 @@ class ExoPlayerFragment : PlayerFragment() {
                                         if (hideAds && viewModel.hidden) {
                                             viewModel.hidden = false
                                             player?.let { player ->
-                                                if (viewModel.quality?.name != AUDIO_ONLY_QUALITY) {
+                                                if (viewModel.quality?.name != AUDIO_ONLY_QUALITY && !tvScreenOffVideoDisabled) {
                                                     player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
                                                         setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
                                                     }.build()
@@ -459,6 +464,14 @@ class ExoPlayerFragment : PlayerFragment() {
     override fun startStream(url: String?) {
         player?.let { player ->
             resetAdProxyState()
+            val wasHidden = viewModel.hidden
+            viewModel.hidden = false
+            if (wasHidden && !tvScreenOffVideoDisabled && viewModel.quality?.name != AUDIO_ONLY_QUALITY) {
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
+                    setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
+                }.build()
+                setPlayerSurfaceVisible(true)
+            }
             playbackService?.videoId = null
             playbackService?.offlineVideoId = null
             playbackService?.proxyMediaPlaylist = false
@@ -644,6 +657,20 @@ class ExoPlayerFragment : PlayerFragment() {
             player.playWhenReady = true
             player.seekTo(position)
         }
+    }
+
+    override fun isCurrentlyPlaying(): Boolean = player?.isPlaying == true
+
+    override fun setTvScreenOffVideoDisabled(disabled: Boolean) {
+        if (tvScreenOffVideoDisabled == disabled) return
+        tvScreenOffVideoDisabled = disabled
+        val suppress = disabled || viewModel.hidden || viewModel.quality?.name == AUDIO_ONLY_QUALITY
+        player?.let { active ->
+            active.trackSelectionParameters = active.trackSelectionParameters.buildUpon().apply {
+                setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, suppress)
+            }.build()
+        }
+        setPlayerSurfaceVisible(!suppress)
     }
 
     override fun getCurrentPosition() = player?.currentPosition
@@ -954,13 +981,14 @@ class ExoPlayerFragment : PlayerFragment() {
     }
 
     override fun close() {
+        playbackService?.markShuttingDown()
         savePosition()
         playerListener?.let { player?.removeListener(it) }
         playerListener = null
         player?.pause()
         player?.stop()
         player?.clearMediaItems()
-        serviceConnection?.let { requireContext().unbindService(it) }
+        serviceConnection?.let { runCatching { requireContext().unbindService(it) } }
         serviceConnection = null
         playbackService?.stopSelf()
         playbackService = null
@@ -968,6 +996,11 @@ class ExoPlayerFragment : PlayerFragment() {
 
     override fun onStop() {
         super.onStop()
+        val isInPIPMode = resolveIsInPipOnStop()
+        if (dismissPlayerIfPipClosed(isInPIPMode)) {
+            binding.playerControls.root.removeCallbacks(updateProgressAction)
+            return
+        }
         player?.let { player ->
             if (playbackService != null) {
                 savePosition()
@@ -976,11 +1009,6 @@ class ExoPlayerFragment : PlayerFragment() {
                     viewModel.usingProxy = false
                 }
                 val isInteractive = (requireContext().getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
-                val isInPIPMode = when {
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> requireActivity().isInPictureInPictureMode
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> !useController && isMaximized
-                    else -> false
-                }
                 if ((!isInPIPMode && isInteractive && requireContext().prefs().getBoolean(C.PLAYER_BACKGROUND_AUDIO, true))
                     || (!isInPIPMode && !isInteractive && requireContext().prefs().getBoolean(C.PLAYER_BACKGROUND_AUDIO_LOCKED, true))
                     || (isInPIPMode && isInteractive && requireContext().prefs().getBoolean(C.PLAYER_BACKGROUND_AUDIO_PIP_CLOSED, false))
@@ -1021,7 +1049,7 @@ class ExoPlayerFragment : PlayerFragment() {
         binding.playerControls.root.removeCallbacks(updateProgressAction)
         playerListener?.let { player?.removeListener(it) }
         playerListener = null
-        serviceConnection?.let { requireContext().unbindService(it) }
+        serviceConnection?.let { runCatching { requireContext().unbindService(it) } }
         serviceConnection = null
     }
 
@@ -1029,14 +1057,14 @@ class ExoPlayerFragment : PlayerFragment() {
         if (isResumed) {
             if (videoType == STREAM) {
                 restartPlayer()
-            } else {
+            } else if (videoType != OFFLINE_VIDEO && player?.playWhenReady == true && player?.playbackState == Player.STATE_IDLE) {
                 player?.prepare()
             }
         }
     }
 
     override fun onNetworkLost() {
-        if (videoType != STREAM && isResumed) {
+        if (videoType != STREAM && videoType != OFFLINE_VIDEO && isResumed && !isLocalReplay()) {
             player?.stop()
         }
     }

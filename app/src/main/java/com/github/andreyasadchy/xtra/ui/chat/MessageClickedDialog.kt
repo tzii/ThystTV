@@ -484,6 +484,8 @@ class MessageClickedDialog : BottomSheetDialogFragment(), IntegrityDialog.Callba
 
     override fun onDestroyView() {
         super.onDestroyView()
+        _binding?.recyclerView?.adapter = null
+        adapter = null
         _binding = null
     }
 }

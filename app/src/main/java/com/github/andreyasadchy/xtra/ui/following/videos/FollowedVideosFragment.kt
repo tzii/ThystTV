@@ -1,5 +1,6 @@
 package com.github.andreyasadchy.xtra.ui.following.videos
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -15,12 +16,15 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.paging.PagingData
 import androidx.paging.PagingDataAdapter
+import androidx.recyclerview.widget.ConcatAdapter
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.databinding.CommonRecyclerViewLayoutBinding
 import com.github.andreyasadchy.xtra.databinding.SortBarBinding
 import com.github.andreyasadchy.xtra.model.ui.SortChannel
 import com.github.andreyasadchy.xtra.model.ui.Video
+import com.github.andreyasadchy.xtra.repository.ContinueWatchingItem
 import com.github.andreyasadchy.xtra.ui.common.FragmentHost
 import com.github.andreyasadchy.xtra.ui.common.PagedListFragment
 import com.github.andreyasadchy.xtra.ui.common.Scrollable
@@ -28,8 +32,10 @@ import com.github.andreyasadchy.xtra.ui.common.Sortable
 import com.github.andreyasadchy.xtra.ui.common.VideosAdapter
 import com.github.andreyasadchy.xtra.ui.common.VideosSortDialog
 import com.github.andreyasadchy.xtra.ui.download.DownloadDialog
+import com.github.andreyasadchy.xtra.ui.main.MainActivity
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
+import com.github.andreyasadchy.xtra.util.isTelevision
 import com.github.andreyasadchy.xtra.util.prefs
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
@@ -42,6 +48,9 @@ class FollowedVideosFragment : PagedListFragment(), Scrollable, Sortable, Videos
     private val binding get() = _binding!!
     private val viewModel: FollowedVideosViewModel by viewModels()
     private lateinit var pagingAdapter: PagingDataAdapter<Video, out RecyclerView.ViewHolder>
+
+    /** Null on Android TV, which has Resume in its navigation rail. */
+    private var continueWatchingRow: ContinueWatchingRowAdapter? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = CommonRecyclerViewLayoutBinding.inflate(inflater, container, false)
@@ -77,6 +86,7 @@ class FollowedVideosFragment : PagedListFragment(), Scrollable, Sortable, Videos
             )
         })
         setAdapter(binding.recyclerView, pagingAdapter)
+        if (!requireContext().isTelevision()) addContinueWatchingRow()
         ViewCompat.setOnApplyWindowInsetsListener(view) { _, windowInsets ->
             if (activity?.findViewById<LinearLayout>(R.id.navBarContainer)?.isVisible == false) {
                 val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -84,6 +94,37 @@ class FollowedVideosFragment : PagedListFragment(), Scrollable, Sortable, Videos
             }
             WindowInsetsCompat.CONSUMED
         }
+    }
+
+    private fun addContinueWatchingRow() {
+        val row = ContinueWatchingRowAdapter(
+            resume = { (activity as? MainActivity)?.startVideo(it) },
+            dismiss = viewModel::dismissContinueWatching,
+        )
+        continueWatchingRow = row
+        with(binding.recyclerView) {
+            adapter = ConcatAdapter(row, pagingAdapter)
+            (layoutManager as? GridLayoutManager)?.let { grid ->
+                grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                    override fun getSpanSize(position: Int) = if (position < row.itemCount) grid.spanCount else 1
+                }
+            }
+            // "Nothing here" centers in the space the row leaves.
+            addOnLayoutChangeListener { list, _, _, _, _, _, _, _, _ ->
+                val rowHeight = list.findViewById<View>(R.id.continueWatchingRow)?.takeIf { row.itemCount > 0 }?.height ?: 0
+                val hint = _binding?.nothingHere ?: return@addOnLayoutChangeListener
+                if (hint.paddingTop != rowHeight) hint.post { hint.updatePadding(top = rowHeight) }
+            }
+        }
+    }
+
+    private fun showContinueWatching(items: List<ContinueWatchingItem>) {
+        val row = continueWatchingRow ?: return
+        val wasShown = row.itemCount > 0
+        val atTop = !binding.recyclerView.canScrollVertically(-1)
+        row.submit(items)
+        // A row inserted above the first video would otherwise stay out of view.
+        if (!wasShown && row.itemCount > 0 && atTop) binding.recyclerView.scrollToPosition(0)
     }
 
     override fun initialize() {
@@ -113,6 +154,17 @@ class FollowedVideosFragment : PagedListFragment(), Scrollable, Sortable, Videos
             }
         }
         initializeAdapter(binding, pagingAdapter, enableScrollTopButton = false)
+        if (continueWatchingRow != null) {
+            binding.swipeRefresh.setOnRefreshListener {
+                viewModel.refreshContinueWatching()
+                refresh(pagingAdapter)
+            }
+            viewLifecycleOwner.lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    viewModel.continueWatching.collectLatest(::showContinueWatching)
+                }
+            }
+        }
         if (requireContext().prefs().getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)) {
             viewLifecycleOwner.lifecycleScope.launch {
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -181,6 +233,7 @@ class FollowedVideosFragment : PagedListFragment(), Scrollable, Sortable, Videos
     }
 
     override fun onNetworkRestored() {
+        viewModel.refreshContinueWatching()
         pagingAdapter.retry()
     }
 
@@ -190,8 +243,17 @@ class FollowedVideosFragment : PagedListFragment(), Scrollable, Sortable, Videos
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The activity isn't recreated, and cards have another width in landscape.
+        continueWatchingRow?.cards?.let { it.notifyItemRangeChanged(0, it.itemCount) }
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
+        // The list is wrapped here, so PagedListFragment doesn't find its own adapter to release.
+        binding.recyclerView.adapter = null
+        continueWatchingRow = null
         _binding = null
     }
 }

@@ -27,6 +27,49 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
 - [ ] TalkBack reads "New" after the title. On Android TV, D-pad focus moves row by row and
   never stops on the label.
 
+### 1.9.2 player changes (required)
+
+- [ ] Play a long VoD past 30 seconds, on Wi-Fi and mobile data, with each network library. It
+  starts without a noticeable extra wait and seeking works.
+- [ ] Close the PiP window with its × and by dragging it away: playback stops and reopening the
+  app shows no paused player. Repeat with background audio for closed PiP on, with the screen
+  locked, while casting, and when expanding PiP back to full screen.
+- [ ] Swipe the app from Recents while paused and while playing, then reopen it.
+- [ ] Turn the connection off for 20 seconds during a VoD: it resumes at the same position. A
+  paused VoD stays paused.
+- [ ] In a rewound live stream, reach the edge with +10 s, the seek bar and 2× speed. Each returns
+  to live once.
+- [ ] Hold the video for 2×, then release: the earlier speed returns. Check that swipes, double
+  tap, pinch, the player buttons and floating chat still work.
+- [ ] Android TV: More → Screen off keeps the audio, volume keys leave it black, and any other
+  key only wakes it.
+- [ ] Signed in, watch live with chat hidden until a bonus chest appears: it is claimed.
+
+### Continue watching in Following → Videos
+
+- [ ] The row is off after an update. Turn it on in Settings → UI → Following, watch part of two VoDs
+  and close them: Following → Videos lists them, the last opened first, with progress and time left.
+  A tap resumes at that position. A VoD watched to its end leaves the row.
+- [ ] Swipe the row sideways: it scrolls without switching tabs. Scroll down from a card: the row
+  scrolls away with the list. Check portrait, landscape and rotation between them, a tablet or
+  unfolded foldable, large text, an empty Videos list, and Material 3 off.
+- [ ] Protect a channel with Spoiler Shield: its card hides title, preview, progress and time left,
+  also in TalkBack, until revealed. Spoiler-free VoDs hides progress and time left on every card.
+- [ ] ⋮ → Remove and clear position takes the VoD off the row, and it starts from the beginning when
+  opened again. Settings → Delete video positions empties the row.
+- [ ] Sign in with a second account: the row doesn't list the first account's VoDs. Open one of them
+  there and return to the first account: it is gone from that row.
+- [ ] Live, VoD and live rewind start, switch, minimize, restore and close as before.
+- [ ] Android TV: no row, no setting (also not in search or What's new), and Resume still works.
+
+### Pin from a channel page
+
+- [ ] Pin a live and an offline channel, one of them not followed, from their pages. The icon fills,
+  and Following → Channels shows them on top without a refresh. Unpin on either screen and check the
+  other. Repeat signed out and with a second account.
+- [ ] TalkBack reads "Pin … in Following" or "Unpin … from Following". The toolbar fits on a narrow
+  phone with large text, and D-pad reaches the button on Android TV.
+
 ### 1.9.1 signed upgrade
 
 - [ ] Record the frozen SHA, workflow run, APK checksum and device. Install the exact
@@ -974,6 +1017,33 @@ and the local rewind buffer on at 1 GB.
 - [ ] In Settings → Chat → Messages, enter a username and a word or phrase. Open a live channel and a VoD with replay chat. Matching usernames and words are hidden in incoming and loaded messages, including quoted reply headers. Polls, predictions and server notices remain available.
 - [ ] Check exact usernames, whole words, case differences and commas. Clear both filters and reopen chat to restore normal display. Settings and matching behavior remain local to the app.
 - [ ] A deleted message matching a filter shows a generic deletion notice. A subscription notice whose attached chat message matches keeps the announcement and hides the attached body. Check phrase matching on API 23 and locale-aware display in RTL.
+
+### Chat highlights
+
+- [ ] In Settings → Chat → Messages, enter a username and a word under the two highlight
+  settings. Matching messages get a light tint and a bar at the start edge in live chat, a
+  channel's Chat tab and VoD chat replay. Case doesn't matter, and part of a word doesn't match.
+- [ ] Go back to an open chat after changing or clearing either setting: rows on screen update
+  without reopening it. With both empty, chat looks as before.
+- [ ] Check Light, Dark, AMOLED and Blue, alternating backgrounds, and floating chat in Clear,
+  Shade and Solid. Mentions, first messages, rewards and notices keep their own colors, and a
+  hidden user or phrase stays hidden even when it is also highlighted.
+
+### Chat animation and closed views
+
+- [ ] In a busy chat with animated 7TV emotes and name paints, emotes animate on every visible
+  row, also after scrolling up and back, hiding and showing the floating chat, and opening a
+  message's or reply's dialog. Overlay emotes animate too.
+- [ ] Debug build: open a channel, visit Chat (with the emote menu) and About, open another page
+  on top, wait for LeakCanary, then go back. No chat, panel or pager leak is reported, and the
+  same tab, its list and its scroll position are still there.
+
+### Backup over an existing backup
+
+- [ ] Back up twice to the same folder, the second time with fewer settings and less data. The
+  second backup restores. Try local storage and a cloud folder.
+- [ ] Remove access to the folder or fill the storage: a message says the backup wasn't saved
+  and the app stays open.
 
 ### Swipe to show or hide chat
 

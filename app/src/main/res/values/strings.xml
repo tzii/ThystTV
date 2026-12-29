@@ -187,6 +187,10 @@
     <string name="chat_filter_users_summary" tools:ignore="MissingTranslation">Enter usernames separated by commas. Applies to new and reloaded messages.</string>
     <string name="chat_filter_phrases" tools:ignore="MissingTranslation">Hide chat by word or phrase</string>
     <string name="chat_filter_phrases_summary" tools:ignore="MissingTranslation">Enter words or phrases separated by commas. Applies to new and reloaded messages.</string>
+    <string name="chat_highlight_users" tools:ignore="MissingTranslation">Highlight chat from users</string>
+    <string name="chat_highlight_users_summary" tools:ignore="MissingTranslation">Enter usernames separated by commas. Leave empty to turn off.</string>
+    <string name="chat_highlight_phrases" tools:ignore="MissingTranslation">Highlight chat by word or phrase</string>
+    <string name="chat_highlight_phrases_summary" tools:ignore="MissingTranslation">Enter words or phrases separated by commas. Leave empty to turn off.</string>
     <string name="chat_timeout">%1$s has been timed out for %2$s.</string>
     <string name="chat_timeout_invalid_duration" tools:ignore="MissingTranslation">Invalid timeout duration. Use seconds, or a number followed by s, m, h, d or w, up to 2 weeks.</string>
     <string name="chat_ban">%s has been permanently banned.</string>
@@ -478,6 +482,7 @@
     <string name="points_earned">Received %d channel points</string>
     <string name="points_notify">Notify when earning channel points</string>
     <string name="points_collect">Collect channel points automatically</string>
+    <string name="points_claimed" tools:ignore="MissingTranslation">Bonus channel points claimed</string>
     <string name="connect_chat">Connect to chat</string>
     <string name="raid_text">Raiding %1$s with %2$d viewers</string>
     <string name="show_raids">Show raids</string>
@@ -549,6 +554,10 @@
     <string name="stream_headers">Stream request headers</string>
     <string name="stream_headers_desc">Uses JSON format</string>
     <string name="follow">Follow</string>
+    <string name="following_pin" tools:ignore="MissingTranslation">Pin in Following</string>
+    <string name="continue_watching" tools:ignore="MissingTranslation">Continue watching</string>
+    <string name="continue_watching_summary" tools:ignore="MissingTranslation">Show your unfinished VoDs at the top of Following → Videos. Needs saved video positions, and only lists what the signed-in account watched on this device.</string>
+    <string name="continue_watching_remove" tools:ignore="MissingTranslation">Remove and clear position</string>
     <string name="following_pin_channel" tools:ignore="MissingTranslation">Pin %1$s in Following</string>
     <string name="following_unpin_channel" tools:ignore="MissingTranslation">Unpin %1$s from Following</string>
     <string name="unfollow">Unfollow</string>
@@ -644,6 +653,7 @@
     <string name="settings_updater_summary" tools:ignore="MissingTranslation">Automatic checks and update source</string>
     <string name="settings_changelog_summary" tools:ignore="MissingTranslation">What changed in each version</string>
     <string name="settings_backup_summary" tools:ignore="MissingTranslation">Save settings and app data to a folder</string>
+    <string name="settings_backup_failed" tools:ignore="MissingTranslation">Couldn’t save the backup. Try again or choose another folder.</string>
     <string name="settings_restore_summary" tools:ignore="MissingTranslation">Load settings from a backup</string>
     <string name="settings_debug_summary" tools:ignore="MissingTranslation">Developer and API options</string>
     <string name="check_updates">Check for updates</string>
@@ -931,6 +941,10 @@
     <string name="player_gestures_swipe_chat_summary" tools:ignore="MissingTranslation">In full screen, swipe sideways to show or hide chat. On VODs and clips, start at the edge of the video on the chat side</string>
     <string name="player_extended_zoom" tools:ignore="MissingTranslation">Extended zoom</string>
     <string name="player_extended_zoom_summary" tools:ignore="MissingTranslation">Keep pinching past Fill to magnify details such as a minimap, then drag to look around. Pinch back to Fill to recenter</string>
+    <string name="player_hold_speed_2x" tools:ignore="MissingTranslation">Hold for 2× speed</string>
+    <string name="player_hold_speed_2x_summary" tools:ignore="MissingTranslation">Press and hold on the video to play at 2× speed on VODs and behind-live streams</string>
+    <string name="player_hold_speed_2x_pill" tools:ignore="MissingTranslation">2× ▶▶</string>
+    <string name="player_hold_speed_2x_a11y" tools:ignore="MissingTranslation">Playing at 2× speed</string>
     <string name="gesture_feedback_brightness" tools:ignore="MissingTranslation">Brightness</string>
     <string name="gesture_feedback_device_volume" tools:ignore="MissingTranslation">Device volume</string>
     <string name="gesture_feedback_seek" tools:ignore="MissingTranslation">Seek</string>
@@ -1107,6 +1121,8 @@
     <string name="network_profile_mobile_data" tools:ignore="MissingTranslation">Mobile data</string>
     <string name="channel_emotes" tools:ignore="MissingTranslation">Channel</string>
     <string name="tv_switch_channel" tools:ignore="MissingTranslation">Switch channel</string>
+    <string name="tv_screen_off" tools:ignore="MissingTranslation">Screen off</string>
+    <string name="tv_screen_off_summary" tools:ignore="MissingTranslation">Turn the screen completely black while keeping audio playing (press any key to wake)</string>
     <string name="tv_live_channels_title" tools:ignore="MissingTranslation">Followed live channels</string>
     <string name="tv_live_channels_empty" tools:ignore="MissingTranslation">No followed channels are currently live.</string>
     <string name="tv_live_channels_error" tools:ignore="MissingTranslation">Couldn\'t load live channels.</string>

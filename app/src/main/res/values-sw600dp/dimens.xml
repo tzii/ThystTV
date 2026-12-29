@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="continue_watching_card_width">280dp</dimen>
+</resources>

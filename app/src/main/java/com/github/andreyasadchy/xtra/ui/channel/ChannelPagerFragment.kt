@@ -1,6 +1,7 @@
 package com.github.andreyasadchy.xtra.ui.channel
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -8,6 +9,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
@@ -54,6 +56,7 @@ import com.github.andreyasadchy.xtra.ui.common.Sortable
 import com.github.andreyasadchy.xtra.ui.common.SpoilerShield
 import com.github.andreyasadchy.xtra.ui.common.spoilerSubject
 import com.github.andreyasadchy.xtra.ui.download.DownloadDialog
+import com.github.andreyasadchy.xtra.ui.following.channels.FollowedChannelPins
 import com.github.andreyasadchy.xtra.ui.game.GameMediaFragmentDirections
 import com.github.andreyasadchy.xtra.ui.game.GamePagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.login.LoginActivity
@@ -75,11 +78,24 @@ import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 internal fun channelHeaderExtraSpacingPx(fontScale: Float, density: Float): Int =
     (48f * (fontScale - 1f).coerceAtLeast(0f) * density).toInt()
+
+/** The title is also the label TalkBack reads and the tooltip, so it names what a tap does. */
+internal fun MenuItem.bindChannelPin(context: Context, channel: User?, pins: FollowedChannelPins) {
+    isVisible = channel != null
+    if (channel == null) return
+    val pinned = pins.isPinned(channel.id)
+    icon = ContextCompat.getDrawable(context, if (pinned) R.drawable.ic_following_pin else R.drawable.ic_following_pin_outline)
+    title = context.getString(
+        if (pinned) R.string.following_unpin_channel else R.string.following_pin_channel,
+        channel.name ?: channel.login ?: channel.id,
+    )
+}
 
 @AndroidEntryPoint
 class ChannelPagerFragment : BaseNetworkFragment(), Scrollable, FragmentHost, IntegrityDialog.CallbackListener {
@@ -88,6 +104,11 @@ class ChannelPagerFragment : BaseNetworkFragment(), Scrollable, FragmentHost, In
     private val binding get() = _binding!!
     private val args: ChannelPagerFragmentArgs by navArgs()
     private val viewModel: ChannelPagerViewModel by viewModels()
+
+    /** The same per-account list as the pins in Following → Channels. */
+    private val pins by lazy {
+        FollowedChannelPins(requireContext().prefs(), requireContext().tokenPrefs().getString(C.USER_ID, null))
+    }
     private var firstLaunch = true
     private var spoilerStream: Stream? = null
     private var spoilerTitleRevealed = false
@@ -272,6 +293,10 @@ class ChannelPagerFragment : BaseNetworkFragment(), Scrollable, FragmentHost, In
                         }
                         true
                     }
+                    R.id.pinChannel -> {
+                        pinnableChannel()?.let { pins.setPinned(it, !pins.isPinned(it.id)) }
+                        true
+                    }
                     R.id.search -> {
                         findNavController().navigate(SearchPagerFragmentDirections.actionGlobalSearchPagerFragment())
                         true
@@ -359,6 +384,14 @@ class ChannelPagerFragment : BaseNetworkFragment(), Scrollable, FragmentHost, In
                             }
                             viewModel.notifications.value = null
                         }
+                    }
+                }
+            }
+            viewLifecycleOwner.lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    // The user is only needed when the page was opened by login, without an ID.
+                    combine(pins.changes(), viewModel.user) { _, _ -> }.collectLatest {
+                        toolbar.menu.findItem(R.id.pinChannel)?.bindChannelPin(requireContext(), pinnableChannel(), pins)
                     }
                 }
             }
@@ -526,6 +559,17 @@ class ChannelPagerFragment : BaseNetworkFragment(), Scrollable, FragmentHost, In
                 windowInsets
             }
         }
+    }
+
+    /** Pins need a channel ID only, so this works offline and for channels that aren't live. */
+    private fun pinnableChannel(): User? {
+        val user = viewModel.user.value
+        return User(
+            id = user?.id ?: args.channelId?.takeIf { it.isNotBlank() } ?: return null,
+            login = user?.login ?: args.channelLogin,
+            name = user?.name ?: args.channelName,
+            profileImageURL = user?.profileImageURL ?: args.channelImage,
+        )
     }
 
     private fun largeTextHeaderSpacing(): Int {

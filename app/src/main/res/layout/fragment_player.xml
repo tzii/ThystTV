@@ -71,6 +71,25 @@
                 android:layout_height="wrap_content"
                 android:layout_gravity="top|center_horizontal"
                 android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/hold2xBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_gesture_feedback"
+                android:clickable="false"
+                android:contentDescription="@string/player_hold_speed_2x_a11y"
+                android:focusable="false"
+                android:fontFamily="sans-serif-medium"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="6dp"
+                android:text="@string/player_hold_speed_2x_pill"
+                android:textColor="@android:color/white"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
             <!-- Subtle YouTube-style white edge rectangle flashed when free zoom
                 sticks to Fill. Never intercepts touches; alpha is animated. -->
             <View

@@ -17,6 +17,14 @@
         app:showAsAction="always"
         tools:visible="true" />
     <item
+        android:id="@+id/pinChannel"
+        android:icon="@drawable/ic_following_pin_outline"
+        android:title="@string/following_pin"
+        android:visible="false"
+        app:iconTint="?attr/colorControlNormal"
+        app:showAsAction="always"
+        tools:visible="true" />
+    <item
         android:id="@+id/search"
         android:icon="@drawable/baseline_search_black_24"
         android:title="@string/search"

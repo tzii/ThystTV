@@ -3,6 +3,8 @@ package com.github.andreyasadchy.xtra.ui.following.channels
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.github.andreyasadchy.xtra.model.ui.User
+import com.github.andreyasadchy.xtra.util.changes
+import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -30,7 +32,20 @@ internal class FollowedChannelPins(private val preferences: SharedPreferences, a
         }.distinctBy { it.id }
     }
 
-    fun write(channels: List<User>) {
+    /** Emits right away, then whenever a screen changes this account's pins. */
+    fun changes(): Flow<Unit> = preferences.changes(key)
+
+    fun isPinned(channelId: String?): Boolean = channelId != null && read().any { it.id == channelId }
+
+    /** Adds to or removes from the latest stored pins, as other screens edit them too. */
+    fun setPinned(channel: User, pinned: Boolean): List<User> {
+        val current = read()
+        val id = channel.id?.takeIf { it.isNotBlank() } ?: return current
+        if (pinned == current.any { it.id == id }) return current
+        return (if (pinned) current + channel else current.filterNot { it.id == id }).also(::write)
+    }
+
+    private fun write(channels: List<User>) {
         val entries = JSONArray()
         for (channel in channels) {
             entries.put(JSONObject().apply {

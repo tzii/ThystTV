@@ -19,7 +19,6 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.github.andreyasadchy.xtra.BuildConfig
 import com.github.andreyasadchy.xtra.R
-import com.github.andreyasadchy.xtra.graphql.VideoQuery
 import com.github.andreyasadchy.xtra.model.ui.Clip
 import com.github.andreyasadchy.xtra.model.ui.Game
 import com.github.andreyasadchy.xtra.model.ui.OfflineVideo
@@ -31,6 +30,7 @@ import com.github.andreyasadchy.xtra.repository.AuthRepository
 import com.github.andreyasadchy.xtra.repository.GraphQLRepository
 import com.github.andreyasadchy.xtra.repository.HelixRepository
 import com.github.andreyasadchy.xtra.repository.OfflineRepository
+import com.github.andreyasadchy.xtra.repository.toVideo
 import com.github.andreyasadchy.xtra.ui.download.StreamDownloadWorker
 import com.github.andreyasadchy.xtra.ui.download.VideoDownloadWorker
 import com.github.andreyasadchy.xtra.ui.login.LoginActivity
@@ -129,25 +129,6 @@ class MainViewModel @Inject constructor(
         )
         return response.data?.toVideo()
     }
-
-    private fun VideoQuery.Data.toVideo(): Video? =
-        video?.let {
-            Video(
-                id = it.id,
-                channelId = it.owner?.id,
-                channelLogin = it.owner?.login,
-                channelName = it.owner?.displayName,
-                channelImageURL = it.owner?.profileImageURL,
-                gameId = it.game?.id,
-                gameName = it.game?.displayName,
-                title = it.title,
-                thumbnailURL = it.previewThumbnailURL,
-                createdAt = it.createdAt?.toString(),
-                durationSeconds = it.lengthSeconds,
-                type = it.broadcastType?.toString(),
-                animatedPreviewURL = it.animatedPreviewURL,
-            )
-        }
 
     fun loadVideo(videoId: String?, offset: Long?, networkLibrary: String?, gqlHeaders: Map<String, String>, helixHeaders: Map<String, String>, enableIntegrity: Boolean) {
         if (video.value == null) {
