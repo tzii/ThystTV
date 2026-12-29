@@ -89,6 +89,9 @@ internal object LiveRewind {
     /** Recording positions within this distance of the reported edge count as caught up. */
     const val LIVE_EDGE_SLACK_MS = 5_000L
 
+    /** Forward step / seekbar scrub within this distance of a growing recording's edge returns to live. */
+    const val LIVE_STEP_RETURN_EDGE_MS = 10_000L
+
     /** How often the edge is checked while a recording plays, controls shown or not. */
     const val LIVE_CATCH_UP_POLL_MS = 500L
 
@@ -108,6 +111,38 @@ internal object LiveRewind {
         if (currentSpeed == null || currentSpeed <= LIVE_CATCH_UP_SPEED) return false
         if (positionMs == null || durationMs == null || durationMs <= 0L) return false
         return durationMs - positionMs <= edgeSlackMs(currentSpeed)
+    }
+
+    /**
+     * Returns true when stepping forward by [stepMs] from [currentPosMs] inside a live-rewind
+     * recording or local DVR replay reaches the live edge and should return seamlessly to live.
+     */
+    fun shouldReturnToLiveFromForwardStep(
+        hasLiveRewindOrigin: Boolean,
+        currentPosMs: Long?,
+        stepMs: Long,
+        durationMs: Long?,
+        isLocalReplay: Boolean = false,
+    ): Boolean {
+        if (!hasLiveRewindOrigin || currentPosMs == null || durationMs == null) return false
+        if (durationMs <= 0L || stepMs <= 0L || currentPosMs < 0L) return false
+        val edgeMs = if (isLocalReplay) LIVE_EDGE_SLACK_MS else LIVE_STEP_RETURN_EDGE_MS
+        return currentPosMs + stepMs >= durationMs - edgeMs
+    }
+
+    /**
+     * Returns true when scrubbing to [targetPosMs] inside a live-rewind recording or local DVR
+     * replay lands on the live edge and should return seamlessly to live.
+     */
+    fun shouldReturnToLiveFromSeek(
+        hasLiveRewindOrigin: Boolean,
+        targetPosMs: Long,
+        durationMs: Long?,
+        isLocalReplay: Boolean = false,
+    ): Boolean {
+        if (!hasLiveRewindOrigin || durationMs == null || durationMs <= 0L || targetPosMs < 0L) return false
+        val edgeMs = if (isLocalReplay) LIVE_EDGE_SLACK_MS else LIVE_STEP_RETURN_EDGE_MS
+        return targetPosMs >= durationMs - edgeMs
     }
 
     /**

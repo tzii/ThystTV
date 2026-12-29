@@ -1199,6 +1199,44 @@ with Twitch's private GraphQL endpoints (`queryUserViewedVideo` / `updateUserVie
 - On touch screens the banner host sits above the player gesture layer.
   Its buttons handle their own taps. The empty area passes touches to the player.
 
+## 1.9.2 Player Reliability, Gestures, TV Screen-Off & Channel Points
+
+- **30-second Weaver VOD cutoff (`PlayerRepository`)**: `loadVideoPlaylistUrl` omits
+  `X-Device-Id` when integrity mode is off and probes the `web` Usher master playlist;
+  if Twitch routes the VOD to `weaver_cluster` / `elastic-weaver`, it falls back to
+  authenticated `android` and then anonymous `android` before returning `web`.
+- **PiP dismiss & stale-restore guards (`PlayerPipPolicy`, `PlayerLifecyclePolicy`)**:
+  Dismissing PiP on mobile closes the player cleanly unless *"Background audio when PiP
+  is closed"* is enabled, the screen is locked, Cast is active, or a configuration change
+  is in progress. Swiping from Recents (`onTaskRemoved`) or OS process death no longer
+  resurrects a stale paused `PlayerFragment` on relaunch, while background audio, PiP,
+  Cast, configuration changes, live-service Don't-keep-activities, and notification taps
+  remain intact.
+- **VoD reconnect recovery (`VodPlaybackRecovery`)**: Bounded reconnect recovery in
+  `PlaybackService` resumes online VoDs and clips after transient network failures or
+  brief connection losses that stopped playback, preserving exact playback position.
+  Paused playback, permanent errors (403/404/decoding), Cast, offline downloads, and
+  local DVR replays are untouched.
+- **Live-edge auto-return (`LiveRewind`)**: Stepping forward (`+10s`), scrubbing onto
+  the edge, or catching up at `> 1.05×` speed (including Hold-for-2×) during live rewind
+  automatically returns to live playback when maximized and resumed, falling back to a
+  1× speed reset if minimized or backgrounded.
+- **Hold for 2× speed (`PlayerHoldSpeedController`, `player_hold_speed_2x`)**: Mobile
+  press-and-hold on maximized local seekable playback (VODs, clips, downloads, and
+  behind-live rewind) claims `PlayerGestureArbiter.Owner.HOLD_SPEED_2X` after 320 ms,
+  applies temporary `2×` speed with optional haptic feedback (`player_gestures_haptic`)
+  and a top `2× ▶▶` pill, and restores the prior speed on release without overwriting
+  `C.PLAYER_SPEED`. Moving past touch slop or adding a second finger cancels the hold
+  before activation.
+- **Android TV Screen-Off mode (`TvScreenOffPolicy`)**: **More → Screen off** on TV
+  blacks out the display and suppresses video decoding while audio keeps playing.
+  Volume keys pass through silently; any other remote key wakes the screen cleanly
+  while consuming its DOWN/UP pair.
+- **Chat-hidden Channel Points (`ChannelPointsWatcher`)**: `PlaybackService` (with a
+  fragment fallback for legacy backends) collects Channel Points bonus chests and
+  reports watch time when chat's Hermes socket is unavailable, collapsed/disabled,
+  disconnected, backgrounded, or signed in without a web token (such as TV login).
+
 ## Human QA Handoff
 
 Agents should not claim physical-device QA unless it was actually performed. Instead, list the required human QA from `docs/MANUAL_QA.md`.

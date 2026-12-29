@@ -5,6 +5,9 @@ All notable changes to ThystTV should be documented here.
 ## [Unreleased]
 
 ### Added
+- Press and hold on a VoD, clip, download or rewound live stream to play at 2× speed until you let go (Settings → Player, on by default).
+- Android TV has More → Screen off, which blacks out the picture while the audio keeps playing. Volume keys leave it off; any other key wakes it.
+- Channel Points bonus chests are also collected while chat is hidden, disabled or disconnected.
 - An optional "Continue watching" row at the top of Following → Videos (Settings → UI → Following, off by default) lists the VoDs the signed-in account left unfinished on this device, with progress, time left and a way to remove one. It follows Spoiler Shield and Spoiler-free VoDs. Android TV keeps its Resume shortcut instead.
 - Channel pages have a pin button that adds the channel to, or removes it from, the pins in Following → Channels, whether it is live or offline.
 - Settings → What's new lists recently added settings by version. Tapping one opens its screen at that setting, and the last row opens the full changelog.
@@ -16,6 +19,10 @@ All notable changes to ThystTV should be documented here.
 - Builds look for dependencies on Google's Maven Central mirror before Maven Central, which rejected some CI runs with HTTP 429.
 
 ### Fixed
+- VoDs that Twitch served as a 30-second playlist play in full.
+- Closing the picture-in-picture window closes the player, unless background audio for it is on, and swiping the app from Recents no longer brings back a paused stream.
+- VoDs and clips resume by themselves after a short connection loss.
+- Skipping, scrubbing or speeding up to the live edge of a rewound stream returns to live.
 - Backing up settings and data checks both files before replacing an existing backup, and shows a message instead of closing the app when it can't save.
 - Chat and channel pages no longer keep their closed views in memory while another page is open on top.
 

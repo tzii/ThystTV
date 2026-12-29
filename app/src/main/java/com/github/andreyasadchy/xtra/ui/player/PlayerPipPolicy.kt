@@ -22,6 +22,28 @@ internal object PlayerPipPolicy {
 
     data class Presentation(val aspectRatio: Rational, val source: Rect, val chat: Boolean)
 
+    /** Window in which a PiP exit while paused/stopping still counts as a PiP dismissal in onStop(). */
+    const val PIP_EXIT_STOP_WINDOW_MS = 1_500L
+
+    /**
+     * Mobile: close the player completely when the user dismisses Picture-in-Picture (screen on,
+     * not casting, not rotating, and "Background audio when PiP is closed" disabled) so reopening
+     * the app never leaves a stale paused stream behind.
+     */
+    fun shouldCloseOnPipDismiss(
+        isTv: Boolean,
+        isInPipMode: Boolean,
+        isInteractive: Boolean,
+        isChangingConfigurations: Boolean,
+        isRemotePlayback: Boolean,
+        keepAudioOnPipClosed: Boolean,
+    ): Boolean = !isTv &&
+        isInPipMode &&
+        isInteractive &&
+        !isChangingConfigurations &&
+        !isRemotePlayback &&
+        !keepAudioOnPipClosed
+
     fun presentation(video: Rect, content: Rect, chat: Boolean): Presentation? {
         val source = Rect(if (chat) content else video)
         if (source.width() <= 0 || source.height() <= 0) return null

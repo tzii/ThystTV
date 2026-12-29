@@ -86,6 +86,7 @@ class Media3Fragment : PlayerFragment() {
     private var pendingSourceStart: (() -> Unit)? = null
     /** A PiP Audio only tap waiting for this screen's start to be accepted and its qualities loaded. */
     private var audioOnlyPending = false
+    private var tvScreenOffVideoDisabled = false
     private var castUi: CastButton? = null
     private var castUiRequest = 0
     private val updateProgressAction = Runnable { if (view != null) updateProgress() }
@@ -134,6 +135,9 @@ class Media3Fragment : PlayerFragment() {
             controller?.let(::refreshSourceOwnership)
             if (controller?.isCommandAvailable(Player.COMMAND_SET_VIDEO_SURFACE) == true) {
                 controller.setVideoSurfaceView(binding.playerSurface)
+                if (viewModel.hidden || tvScreenOffVideoDisabled) {
+                    binding.playerSurface.visibility = View.GONE
+                }
             }
             val listener = object : Player.Listener {
 
@@ -269,7 +273,8 @@ class Media3Fragment : PlayerFragment() {
                     if (!tracks.isEmpty) {
                         if (viewModel.qualities?.find { it.name == AUTO_QUALITY } != null
                             && viewModel.quality?.name != AUDIO_ONLY_QUALITY
-                            && !viewModel.hidden) {
+                            && !viewModel.hidden
+                            && !tvScreenOffVideoDisabled) {
                             changeQuality(viewModel.quality)
                         }
                         chatFragment?.startReplayChatLoad()
@@ -363,7 +368,7 @@ class Media3Fragment : PlayerFragment() {
                                             if (hideAds && viewModel.hidden) {
                                                 viewModel.hidden = false
                                                 player?.let { player ->
-                                                    if (viewModel.quality?.name != AUDIO_ONLY_QUALITY) {
+                                                    if (viewModel.quality?.name != AUDIO_ONLY_QUALITY && !tvScreenOffVideoDisabled) {
                                                         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
                                                             setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
                                                         }.build()
@@ -395,8 +400,11 @@ class Media3Fragment : PlayerFragment() {
                                 Bundle.EMPTY
                             )?.let { result ->
                                 result.addListener({
-                                    if (result.get().resultCode == SessionResult.RESULT_SUCCESS) {
-                                        val responseCode = result.get().extras.getInt(PlaybackService.RESULT)
+                                    val response = runCatching { result.get() }.getOrNull() ?: return@addListener
+                                    if (!isAdded || view == null) return@addListener
+                                    if (response.resultCode == SessionResult.RESULT_SUCCESS &&
+                                        !response.extras.getBoolean(PlaybackService.RECOVERING)) {
+                                        val responseCode = response.extras.getInt(PlaybackService.RESULT)
                                         val connectivityManager = requireContext().getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
                                         val networkCapabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
                                         val isNetworkAvailable = networkCapabilities != null
@@ -553,22 +561,50 @@ class Media3Fragment : PlayerFragment() {
         if (player == null) return deferSourceStart { startStream(url) }
         if (viewModel.usingProxy) player?.let { setAdProxy(it, false) }
         resetAdProxyState()
+        val wasHidden = viewModel.hidden
+        viewModel.hidden = false
         currentAdPlaylistUrl = null
+        if (wasHidden) {
+            player?.let { active ->
+                if (!isRemotePlayback() && !tvScreenOffVideoDisabled && viewModel.quality?.name != AUDIO_ONLY_QUALITY) {
+                    active.trackSelectionParameters = active.trackSelectionParameters.buildUpon().apply {
+                        setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
+                    }.build()
+                    setPlayerSurfaceVisible(true)
+                }
+            }
+        }
         sendSourceCommand(
             SessionCommand(
-                    PlaybackService.START_STREAM, bundleOf(
-                        PlaybackService.CUSTOM_PROXY to viewModel.useCustomProxy,
-                        PlaybackService.URI to url,
-                        PlaybackService.TITLE to playbackTitle(),
-                        PlaybackService.CHANNEL_ID to requireArguments().getString(KEY_CHANNEL_ID),
-                        PlaybackService.CHANNEL_NAME to requireArguments().getString(KEY_CHANNEL_NAME),
+                PlaybackService.START_STREAM, bundleOf(
+                    PlaybackService.CUSTOM_PROXY to viewModel.useCustomProxy,
+                    PlaybackService.URI to url,
+                    PlaybackService.TITLE to playbackTitle(),
+                    PlaybackService.CHANNEL_ID to requireArguments().getString(KEY_CHANNEL_ID),
+                    PlaybackService.CHANNEL_NAME to requireArguments().getString(KEY_CHANNEL_NAME),
                     PlaybackService.CHANNEL_LOGIN to requireArguments().getString(KEY_CHANNEL_LOGIN),
                     PlaybackService.CHANNEL_LOGO to requireArguments().getString(KEY_CHANNEL_IMAGE),
+                    PlaybackService.STREAM_ID to (runCatching { viewModel.stream.value?.id }.getOrNull() ?: requireArguments().getString(KEY_STREAM_ID)),
+                    PlaybackService.CHAT_HANDLES_MINUTES to chatHandlesMinuteWatched(),
                     PlaybackService.GAME_ID to requireArguments().getString(KEY_GAME_ID),
                     PlaybackService.GAME_NAME to requireArguments().getString(KEY_GAME_NAME),
-                    )
                 )
             )
+        )
+    }
+
+    override fun onPointsContextUpdated(streamId: String?, chatHandlesMinuteWatched: Boolean) {
+        if (videoType != STREAM) return
+        player?.takeIf { it.isConnected }?.sendCustomCommand(
+            SessionCommand(
+                PlaybackService.UPDATE_POINTS_CONTEXT,
+                bundleOf(
+                    PlaybackService.STREAM_ID to streamId,
+                    PlaybackService.CHAT_HANDLES_MINUTES to chatHandlesMinuteWatched,
+                ),
+            ),
+            Bundle.EMPTY,
+        )
     }
 
     override fun startVideo(url: String?, playbackPosition: Long?, multivariantPlaylist: Boolean) {
@@ -891,6 +927,21 @@ class Media3Fragment : PlayerFragment() {
         view?.keepScreenOn = !isRemotePlayback() &&
             (requireContext().prefs().getBoolean(C.PLAYER_KEEP_SCREEN_ON_WHEN_PAUSED, false) ||
                 (canEnterPictureInPicture() && player?.isPlaying == true))
+    }
+
+    override fun isCurrentlyPlaying(): Boolean = player?.isPlaying == true
+
+    override fun setTvScreenOffVideoDisabled(disabled: Boolean) {
+        if (tvScreenOffVideoDisabled == disabled) return
+        tvScreenOffVideoDisabled = disabled
+        if (isRemotePlayback()) return
+        val suppress = disabled || viewModel.hidden || viewModel.quality?.name == AUDIO_ONLY_QUALITY
+        player?.let { active ->
+            active.trackSelectionParameters = active.trackSelectionParameters.buildUpon().apply {
+                setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, suppress)
+            }.build()
+        }
+        setPlayerSurfaceVisible(!suppress)
     }
 
     override fun getCurrentPosition() = player?.currentPosition
@@ -1302,6 +1353,11 @@ class Media3Fragment : PlayerFragment() {
         localOnlyDialog?.let { localOnlyDialog = null; it.dismiss() }
         super.onStop()
         castUi?.dismissDialog()
+        val isInPIPMode = resolveIsInPipOnStop()
+        if (dismissPlayerIfPipClosed(isInPIPMode)) {
+            binding.playerControls.root.removeCallbacks(updateProgressAction)
+            return
+        }
         player?.takeIf { acceptedStart }?.let { player ->
             if (player.isConnected) {
                 savePosition()
@@ -1317,11 +1373,6 @@ class Media3Fragment : PlayerFragment() {
                 }
                 if (!isRemotePlayback()) {
                     val isInteractive = (requireContext().getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
-                    val isInPIPMode = when {
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> requireActivity().isInPictureInPictureMode
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> !useController && isMaximized
-                        else -> false
-                    }
                     if ((!isInPIPMode && isInteractive && requireContext().prefs().getBoolean(C.PLAYER_BACKGROUND_AUDIO, true))
                         || (!isInPIPMode && !isInteractive && requireContext().prefs().getBoolean(C.PLAYER_BACKGROUND_AUDIO_LOCKED, true))
                         || (isInPIPMode && isInteractive && requireContext().prefs().getBoolean(C.PLAYER_BACKGROUND_AUDIO_PIP_CLOSED, false))
@@ -1401,15 +1452,17 @@ class Media3Fragment : PlayerFragment() {
     override fun onNetworkRestored() {
         if (isRemotePlayback()) return
         // Live recovery belongs to the service, including background playback.
-        if (isResumed && videoType != STREAM && player?.playWhenReady == true) {
+        if (isResumed && videoType != STREAM && videoType != OFFLINE_VIDEO &&
+            player?.playWhenReady == true && player?.playbackState == Player.STATE_IDLE
+        ) {
             player?.prepare()
         }
     }
 
     override fun onNetworkLost() {
         if (isRemotePlayback()) return
-        // A local replay reads its video from disk, so it can carry on.
-        if (videoType != STREAM && isResumed && !isLocalReplay()) {
+        // A local replay or downloaded video reads from disk, so it can carry on.
+        if (videoType != STREAM && videoType != OFFLINE_VIDEO && isResumed && !isLocalReplay()) {
             player?.stop()
         }
     }

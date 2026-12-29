@@ -8,6 +8,7 @@
     <string name="whats_new_group_version" tools:ignore="MissingTranslation">New in %1$s</string>
     <string name="whats_new_group_earlier" tools:ignore="MissingTranslation">Earlier highlights</string>
     <string name="whats_new_group_changelog" tools:ignore="MissingTranslation">Every change</string>
+    <string name="whats_new_hold_speed_2x" tools:ignore="MissingTranslation">Press and hold on a VoD or behind-live stream to play at 2× speed until you let go.</string>
     <string name="whats_new_continue_watching" tools:ignore="MissingTranslation">Pick up unfinished VoDs from a row at the top of Following → Videos.</string>
     <string name="whats_new_chat_highlight_users" tools:ignore="MissingTranslation">Make messages from the usernames you choose stand out in live chat and replays.</string>
     <string name="whats_new_chat_highlight_phrases" tools:ignore="MissingTranslation">Make messages with the words or phrases you choose stand out in live chat and replays.</string>
