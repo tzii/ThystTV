@@ -13,6 +13,7 @@ ThystTV is viewer-first. Protect stable playback, fast VoD controls, floating ch
 Read:
 
 - `docs/ROADMAP.md`
+- `docs/release-notes/1.9.2.md`
 - `docs/release-notes/1.9.1.md`
 - `docs/release-notes/1.9.0.md`
 - `docs/release-notes/1.8.2.md`
@@ -27,11 +28,13 @@ Read:
 - `docs/release-notes/1.5.0.md`
 - `CHANGELOG.md`
 
-This source targets 1.9.1/code 26, a patch release with faster emote loading when a chat
-opens, a new logo and unused code removed.
+This source targets 1.9.2/code 27, adding the 30-second Weaver VoD fix, PiP/Recents/reconnect/
+live-edge/ad-hide player fixes, Hold for 2× speed, Android TV Screen off, chat-hidden Channel
+Points claiming, optional scrolling Danmaku overlay, custom chat highlights, emote/leak/backup
+fixes, mobile Continue watching, channel-page pinning, and Settings → What's new.
 Stable releases ship `full`. The separate `foss-v*`
 prerelease provides F-Droid with a signed reference APK for its source build.
-Database version remains 36. Version 1.9.0 is the upgrade baseline for the exact
+Database version remains 36. Version 1.9.1 is the upgrade baseline for the exact
 signed-candidate QA; debug acceptance does not certify a signed release APK.
 Cast stays experimental and off by default, and only in `full`. Authenticated TV
 sign-in and physical Cast/TV coverage retain their documented limitations. Keep player
