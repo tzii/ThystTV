@@ -16,6 +16,7 @@ import com.github.andreyasadchy.xtra.model.ui.SortChannel
 import com.github.andreyasadchy.xtra.model.ui.User
 import com.github.andreyasadchy.xtra.model.ui.Video
 import com.github.andreyasadchy.xtra.repository.BookmarksRepository
+import com.github.andreyasadchy.xtra.repository.ContinueWatchingRepository
 import com.github.andreyasadchy.xtra.repository.GraphQLRepository
 import com.github.andreyasadchy.xtra.repository.HelixRepository
 import com.github.andreyasadchy.xtra.repository.PlayerRepository
@@ -51,6 +52,7 @@ class FollowedVideosViewModel @Inject constructor(
     @param:ApplicationContext private val applicationContext: Context,
     private val sortChannelRepository: SortChannelRepository,
     playerRepository: PlayerRepository,
+    private val continueWatchingRepository: ContinueWatchingRepository,
     private val bookmarksRepository: BookmarksRepository,
     private val graphQLRepository: GraphQLRepository,
     private val helixRepository: HelixRepository,
@@ -64,6 +66,7 @@ class FollowedVideosViewModel @Inject constructor(
     val sortText = MutableStateFlow<CharSequence?>(null)
     val positions = playerRepository.loadVideoPositions()
     val bookmarks = bookmarksRepository.loadBookmarksFlow()
+    internal val continueWatching = continueWatchingRepository.items
 
     val sort: String
         get() = filter.value?.sort ?: VideosSortDialog.SORT_TIME
@@ -103,6 +106,10 @@ class FollowedVideosViewModel @Inject constructor(
             )
         }.flow
     }.cachedIn(viewModelScope)
+
+    fun dismissContinueWatching(videoId: Long) = continueWatchingRepository.dismiss(videoId)
+
+    fun refreshContinueWatching() = continueWatchingRepository.refresh()
 
     suspend fun getSortChannel(id: String): SortChannel? {
         return sortChannelRepository.getById(id)

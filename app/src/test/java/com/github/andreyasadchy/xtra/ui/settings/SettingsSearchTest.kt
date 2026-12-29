@@ -30,6 +30,16 @@ class SettingsSearchTest {
         assertEquals(context.getString(R.string.disabled_setting), row.value)
     }
 
+    @Test fun `continue watching is searchable in UI and off by default, except on Android TV`() {
+        val row = search("unfinished").single { it.key == "ui_continue_watching" }
+        assertEquals(R.id.action_global_uiSettingsFragment, row.navDirections.actionId)
+        assertEquals(context.getString(R.string.settings_group_following), row.section.toString())
+        assertEquals(context.getString(R.string.disabled_setting), row.value)
+        RuntimeEnvironment.setQualifiers("+television")
+        assertTrue("ui_continue_watching" in hiddenPreferenceKeys(context))
+        assertFalse(settingsSearchItems(context, settingsSearchScreens(context)).any { it.key == "ui_continue_watching" })
+    }
+
     @Test fun `spoiler finds every spoiler setting, including rows named only by their section`() {
         val results = search("spoiler")
         val keys = results.map { it.key }

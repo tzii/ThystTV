@@ -19,6 +19,9 @@ interface VideoPositionsDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(position: VideoPosition)
 
+    @Query("DELETE FROM video_positions WHERE id = :id")
+    fun deleteById(id: Long)
+
     @Query("DELETE FROM video_positions")
     fun deleteAll()
 }

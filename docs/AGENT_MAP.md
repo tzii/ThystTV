@@ -76,6 +76,13 @@ If more code-style rules are needed later, add `docs/CONVENTIONS.md` in a separa
   dedicated Spoilers screen, Player Live category, category-aware search and wide section selection.
   `NewSettingsRegistry.kt` is the list behind What's new and the "New" pills: add a line there
   when a release adds a setting people should find.
+- Continue watching (phones and tablets): `repository/ContinueWatchingRepository.kt` and
+  `ContinueWatchingStore.kt`, shown by `ui/following/videos/ContinueWatchingAdapter.kt`. The
+  `video_positions` table has no owner, so the store records which account last opened each VoD;
+  anything new that plays VoDs must go through `MainActivity.startVideo` or tell the repository.
+  Android TV uses `ui/main/TvContinueWatching.kt`.
+- Channel pins: `ui/following/channels/FollowedChannelPins.kt`, used by Following → Channels and the
+  channel page toolbar.
 - Stats area: `app/src/main/java/com/github/andreyasadchy/xtra/ui/stats/`
 - Drops: `ui/drops/` (opened from the overflow menu, `DropsMenu.kt`) shows progress and claims a
   reward only when its button is pressed, through `repository/DropsRepository.kt`. Twitch counts

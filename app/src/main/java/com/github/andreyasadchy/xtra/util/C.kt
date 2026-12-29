@@ -85,6 +85,7 @@ object C {
     const val SPOILER_SHIELD_HIDE_THUMBNAILS = "spoiler_shield_hide_thumbnails"
     const val SPOILER_SHIELD_MANAGE = "spoiler_shield_manage"
     const val UI_SCROLLTOP = "ui_scrolltop"
+    const val UI_CONTINUE_WATCHING = "ui_continue_watching"
     const val UI_BOOKMARK_TIME_LEFT = "ui_bookmark_time_left"
     const val UI_DEFAULT_PAGE = "ui_default_page"
     const val UI_NAVIGATION_TABS = "ui_navigation_tabs"

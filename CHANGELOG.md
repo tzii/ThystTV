@@ -5,6 +5,8 @@ All notable changes to ThystTV should be documented here.
 ## [Unreleased]
 
 ### Added
+- An optional "Continue watching" row at the top of Following → Videos (Settings → UI → Following, off by default) lists the VoDs the signed-in account left unfinished on this device, with progress, time left and a way to remove one. It follows Spoiler Shield and Spoiler-free VoDs. Android TV keeps its Resume shortcut instead.
+- Channel pages have a pin button that adds the channel to, or removes it from, the pins in Following → Channels, whether it is live or offline.
 - Settings → What's new lists recently added settings by version. Tapping one opens its screen at that setting, and the last row opens the full changelog.
 - Settings added in the current or previous minor version have a small "New" label beside their title.
 

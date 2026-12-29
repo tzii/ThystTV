@@ -25,6 +25,7 @@ import com.github.andreyasadchy.xtra.db.AppDatabase
 import com.github.andreyasadchy.xtra.model.ui.OfflineVideo
 import com.github.andreyasadchy.xtra.model.ui.ReleaseInfo
 import com.github.andreyasadchy.xtra.model.ui.UpdateInfo
+import com.github.andreyasadchy.xtra.repository.ContinueWatchingStore
 import com.github.andreyasadchy.xtra.repository.GraphQLRepository
 import com.github.andreyasadchy.xtra.repository.HelixRepository
 import com.github.andreyasadchy.xtra.repository.NotificationUsersRepository
@@ -146,6 +147,7 @@ class SettingsViewModel @Inject constructor(
 
     fun deletePositions() {
         TvResumeStore(applicationContext.tokenPrefs()).clear()
+        ContinueWatchingStore(applicationContext.tokenPrefs()).clear()
         viewModelScope.launch {
             playerRepository.deleteVideoPositions()
             offlineRepository.deletePositions()
@@ -465,6 +467,8 @@ class SettingsViewModel @Inject constructor(
                             inputStream.copyTo(outputStream)
                         }
                     }
+                    // The restored positions can come from any account.
+                    ContinueWatchingStore(applicationContext.tokenPrefs()).clear(now = true)
                     applicationContext.startActivity(
                         Intent(applicationContext, MainActivity::class.java).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
