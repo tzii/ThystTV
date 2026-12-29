@@ -4,16 +4,53 @@ import android.content.SharedPreferences
 import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
+import java.io.File
+import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 
 /**
- * Restores a settings backup (a copy of the app's SharedPreferences XML file).
+ * Saves and restores a settings backup (a copy of the app's SharedPreferences XML file, beside
+ * a copy of the database).
  *
- * Copying the file over the live one is not enough: the process keeps the preferences in
+ * Opening an existing backup for writing empties it, so [export] reads and checks everything
+ * first. A failure up to that point leaves the previous backup as it was.
+ *
+ * To restore, copying the file over the live one is not enough: the process keeps the preferences in
  * memory, and its next write saves those old values back over the restored file. The values
  * are read here and written through the [SharedPreferences] editor instead.
  */
 internal object PreferencesBackup {
+    private val SQLITE_HEADER = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
+
+    /**
+     * Copies [preferences] and [database] to the two outputs. [staging] holds the checked copy of
+     * the database, which can be large, and is deleted afterwards.
+     */
+    fun export(preferences: File, database: File, staging: File, openPreferences: () -> OutputStream, openDatabase: () -> OutputStream) {
+        try {
+            val settings = prepareSettings(preferences)
+            prepareDatabase(database, staging)
+            openPreferences().use { it.write(settings) }
+            openDatabase().use { output -> staging.inputStream().use { it.copyTo(output) } }
+        } finally {
+            staging.delete()
+        }
+    }
+
+    private fun prepareSettings(source: File): ByteArray {
+        val settings = source.readBytes()
+        if (read(settings.inputStream()) == null) throw IOException("The settings file can't be restored")
+        return settings
+    }
+
+    private fun prepareDatabase(source: File, staging: File) {
+        source.copyTo(staging, overwrite = true)
+        val header = staging.inputStream().use { input ->
+            ByteArray(SQLITE_HEADER.size).also { input.read(it) }
+        }
+        if (!header.contentEquals(SQLITE_HEADER)) throw IOException("The database file can't be restored")
+    }
 
     /** Reads the backup, or returns null when it is not a SharedPreferences file. */
     fun read(input: InputStream): Map<String, Any>? = try {

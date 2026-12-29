@@ -260,6 +260,8 @@ class ReplyClickedDialog : BottomSheetDialogFragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        _binding?.recyclerView?.adapter = null
+        adapter = null
         _binding = null
     }
 }
