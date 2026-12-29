@@ -27,6 +27,24 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
 - [ ] TalkBack reads "New" after the title. On Android TV, D-pad focus moves row by row and
   never stops on the label.
 
+### 1.9.2 player changes (required)
+
+- [ ] Play a long VoD past 30 seconds, on Wi-Fi and mobile data, with each network library. It
+  starts without a noticeable extra wait and seeking works.
+- [ ] Close the PiP window with its × and by dragging it away: playback stops and reopening the
+  app shows no paused player. Repeat with background audio for closed PiP on, with the screen
+  locked, while casting, and when expanding PiP back to full screen.
+- [ ] Swipe the app from Recents while paused and while playing, then reopen it.
+- [ ] Turn the connection off for 20 seconds during a VoD: it resumes at the same position. A
+  paused VoD stays paused.
+- [ ] In a rewound live stream, reach the edge with +10 s, the seek bar and 2× speed. Each returns
+  to live once.
+- [ ] Hold the video for 2×, then release: the earlier speed returns. Check that swipes, double
+  tap, pinch, the player buttons and floating chat still work.
+- [ ] Android TV: More → Screen off keeps the audio, volume keys leave it black, and any other
+  key only wakes it.
+- [ ] Signed in, watch live with chat hidden until a bonus chest appears: it is claimed.
+
 ### Continue watching in Following → Videos
 
 - [ ] The row is off after an update. Turn it on in Settings → UI → Following, watch part of two VoDs

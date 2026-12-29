@@ -2,6 +2,7 @@ package com.github.andreyasadchy.xtra.repository
 
 import android.net.http.HttpEngine
 import android.os.Build
+import android.os.SystemClock
 import android.os.ext.SdkExtensions
 import android.util.Base64
 import android.util.Log
@@ -85,6 +86,8 @@ class PlayerRepository @Inject constructor(
     private val recentEmotes: RecentEmotesDao,
     private val videoPositions: VideoPositionsDao,
 ) {
+    private val minuteWatchedGate = MinuteWatchedGate()
+
 
     suspend fun loadStreamPlaylistUrl(networkLibrary: String?, gqlHeaders: Map<String, String>, channelLogin: String, randomDeviceId: Boolean?, xDeviceId: String?, playerType: String?, supportedCodecs: String?, proxyPlaybackAccessToken: Boolean, proxyHost: String?, proxyPort: Int?, proxyUser: String?, proxyPassword: String?, enableIntegrity: Boolean): String = withContext(Dispatchers.IO) {
         val accessToken = loadStreamPlaybackAccessToken(networkLibrary, gqlHeaders, channelLogin, randomDeviceId, xDeviceId, playerType, proxyPlaybackAccessToken, proxyHost, proxyPort, proxyUser, proxyPassword, enableIntegrity).let { token ->
@@ -493,6 +496,8 @@ class PlayerRepository @Inject constructor(
     }
 
     suspend fun sendMinuteWatched(networkLibrary: String?, userId: String?, streamId: String?, channelId: String?, channelLogin: String?) = withContext(Dispatchers.IO) {
+        // Chat and the player can both be reporting while chat connects or reconnects.
+        if (!minuteWatchedGate.tryReport(userId, streamId, SystemClock.elapsedRealtime())) return@withContext
         val pageResponse = channelLogin?.let {
             when {
                 networkLibrary == "HttpEngine" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7 && httpEngine != null -> {
