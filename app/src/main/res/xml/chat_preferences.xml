@@ -155,6 +155,88 @@
     </PreferenceCategory>
 
     <PreferenceCategory
+        android:title="@string/settings_group_danmaku"
+        app:iconSpaceReserved="false">
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="danmaku_enabled"
+            android:summary="@string/danmaku_enabled_summary"
+            android:title="@string/danmaku_enabled"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SeekBarPreference
+            android:defaultValue="85"
+            android:key="danmaku_opacity"
+            android:max="100"
+            android:summary="@string/danmaku_opacity_summary"
+            android:title="@string/danmaku_opacity"
+            app:iconSpaceReserved="false"
+            app:min="20"
+            app:showSeekBarValue="true"
+            app:singleLineTitle="false" />
+
+        <ListPreference
+            android:defaultValue="1.0"
+            android:entries="@array/danmakuSpeedEntries"
+            android:entryValues="@array/danmakuSpeedValues"
+            android:key="danmaku_speed"
+            android:title="@string/danmaku_speed"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            android:defaultValue="50"
+            android:entries="@array/danmakuAreaEntries"
+            android:entryValues="@array/danmakuAreaValues"
+            android:key="danmaku_area"
+            android:title="@string/danmaku_area"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false"
+            app:useSimpleSummaryProvider="true" />
+
+        <SeekBarPreference
+            android:defaultValue="8"
+            android:key="danmaku_max_lanes"
+            android:max="16"
+            android:summary="@string/danmaku_max_lanes_summary"
+            android:title="@string/danmaku_max_lanes"
+            app:iconSpaceReserved="false"
+            app:min="2"
+            app:showSeekBarValue="true"
+            app:singleLineTitle="false" />
+
+        <ListPreference
+            android:defaultValue="m"
+            android:entries="@array/danmakuTextSizeEntries"
+            android:entryValues="@array/danmakuTextSizeValues"
+            android:key="danmaku_text_size"
+            android:title="@string/danmaku_text_size"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="danmaku_show_emotes"
+            android:summary="@string/danmaku_show_emotes_summary"
+            android:title="@string/danmaku_show_emotes"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="danmaku_show_usernames"
+            android:summary="@string/danmaku_show_usernames_summary"
+            android:title="@string/danmaku_show_usernames"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
         android:title="@string/settings_group_messages"
         app:iconSpaceReserved="false">
 

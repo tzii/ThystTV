@@ -1199,6 +1199,15 @@ with Twitch's private GraphQL endpoints (`queryUserViewedVideo` / `updateUserVie
 - On touch screens the banner host sits above the player gesture layer.
   Its buttons handle their own taps. The empty area passes touches to the player.
 
+## Scrolling Danmaku overlay
+
+Optional right-to-left scrolling chat overlay isolated in `ui/danmaku/` and off by default (`C.DANMAKU_ENABLED`).
+
+- **Zero overhead when off:** `DanmakuOverlayView` stays `View.GONE` inside `playerLayout` (above `subtitleView`, below controls/gestures/floating chat/popups) with lazy cache/scheduler creation and no `ChatFragment.danmakuMessageListener` subscription until enabled and eligible.
+- **Sources & filtering:** Consumes `ChatMessageStore.Change` batches from `ChatFragment`, covering live chat, VOD chat replay, offline downloaded chat, and live rewind buffer chat. Ignores `Prepended` history, clears on `Cleared` (suppressing same-batch seek history backfills from `LiveChatReplay`), applies `ChatDisplayFilter` (blocked users and words), and suppresses rendering automatically when `SpoilerShield` protects the active channel or category.
+- **Scheduling & pacing:** `DanmakuLaneScheduler` runs a virtual clock driven by `Choreographer` that pauses cleanly when video pauses, scales with playback speed, stops automatically when empty/paused/hidden, and prevents both entry overlap and fast-comment catch-up overlap across configurable display area (`25%`/`50%`/`75%`/`100%`) and max lanes (`2..16`).
+- **Bounded memory & teardown:** Active comments are bounded (max 64 active, 32 pending), pre-rendered comment bitmaps obey an 8 MB budget (`DanmakuCommentBitmapBudget`, with direct Canvas fallback), and decoded static emotes share Coil 3's image loader with a 4 MB LRU (`DanmakuEmoteCache`). Minimize, PiP, audio/chat-only, remote Cast playback, `onStop`, seek, and stream switch clear active items; `onDestroyView` calls `DanmakuController.release()`.
+
 ## Human QA Handoff
 
 Agents should not claim physical-device QA unless it was actually performed. Instead, list the required human QA from `docs/MANUAL_QA.md`.

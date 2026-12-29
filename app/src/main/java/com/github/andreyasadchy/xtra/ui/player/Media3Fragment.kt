@@ -227,6 +227,7 @@ class Media3Fragment : PlayerFragment() {
                     binding.playerControls.progressBar.setDuration(duration)
                     binding.playerControls.duration.text = DateUtils.formatElapsedTime(duration / 1000)
                     updateProgress()
+                    onPlaybackPlayingChanged(player?.isPlaying == true)
                 }
 
                 override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -247,16 +248,19 @@ class Media3Fragment : PlayerFragment() {
                     updateProgress()
                     if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                         chatFragment?.updatePosition(newPosition.positionMs)
+                        onPlaybackSeek()
                     }
                 }
 
                 override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
                     chatFragment?.updateSpeed(playbackParameters.speed)
+                    onPlaybackSpeedChanged(playbackParameters.speed)
                 }
 
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     updateProgress()
                     updateKeepScreenOn()
+                    onPlaybackPlayingChanged(isPlaying)
                 }
 
                 override fun onTracksChanged(tracks: Tracks) {

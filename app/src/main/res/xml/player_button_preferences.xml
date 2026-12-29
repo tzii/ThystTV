@@ -161,6 +161,13 @@
         app:singleLineTitle="false" />
 
     <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:key="player_danmaku_button"
+        android:title="@string/danmaku_button"
+        android:icon="@drawable/ic_danmaku_on_24"
+        app:singleLineTitle="false" />
+
+    <SwitchPreferenceCompat
         android:defaultValue="true"
         android:key="player_fullscreen"
         android:title="@string/fullscreen"

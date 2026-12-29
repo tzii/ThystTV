@@ -840,6 +840,37 @@
     <string name="floating_chat_fade_old_summary" translatable="false">Messages fade 10 seconds after they arrive and come back with the player controls</string>
     <string name="floating_chat_reply_bar" translatable="false">Reply bar</string>
     <string name="floating_chat_reply_bar_summary" translatable="false">Keep a message box at the bottom of floating chat</string>
+    <string name="settings_group_danmaku" translatable="false">Danmaku overlay</string>
+    <string name="danmaku_enabled" translatable="false">Scrolling Danmaku overlay</string>
+    <string name="danmaku_enabled_summary" translatable="false">Scroll live and VOD chat messages across the video</string>
+    <string name="danmaku_opacity" translatable="false">Text opacity</string>
+    <string name="danmaku_opacity_summary" translatable="false">Transparency of scrolling messages over video</string>
+    <string name="danmaku_speed" translatable="false">Scroll speed</string>
+    <string name="danmaku_speed_slow" translatable="false">Slow</string>
+    <string name="danmaku_speed_normal" translatable="false">Normal</string>
+    <string name="danmaku_speed_fast" translatable="false">Fast</string>
+    <string name="danmaku_speed_very_fast" translatable="false">Very fast</string>
+    <string name="danmaku_area" translatable="false">Display area</string>
+    <string name="danmaku_area_quarter" translatable="false">Top 25%</string>
+    <string name="danmaku_area_half" translatable="false">Top 50%</string>
+    <string name="danmaku_area_three_quarters" translatable="false">Top 75%</string>
+    <string name="danmaku_area_full" translatable="false">Full screen</string>
+    <string name="danmaku_max_lanes" translatable="false">Maximum lanes</string>
+    <string name="danmaku_max_lanes_summary" translatable="false">Limit how many rows of scrolling chat can appear at once</string>
+    <string name="danmaku_text_size" translatable="false">Text size</string>
+    <string name="danmaku_text_small" translatable="false">Small</string>
+    <string name="danmaku_text_medium" translatable="false">Medium</string>
+    <string name="danmaku_text_large" translatable="false">Large</string>
+    <string name="danmaku_text_extra_large" translatable="false">Extra large</string>
+    <string name="danmaku_show_emotes" translatable="false">Show emotes</string>
+    <string name="danmaku_show_emotes_summary" translatable="false">Render Twitch, 7TV, BTTV, and FFZ emotes inline</string>
+    <string name="danmaku_show_usernames" translatable="false">Show usernames</string>
+    <string name="danmaku_show_usernames_summary" translatable="false">Prefix each scrolling message with the sender\'s name</string>
+    <string name="danmaku_show" translatable="false">Show Danmaku</string>
+    <string name="danmaku_hide" translatable="false">Hide Danmaku</string>
+    <string name="danmaku_toggle" translatable="false">Toggle Danmaku</string>
+    <string name="danmaku_button" translatable="false">Danmaku toggle button</string>
+    <string name="danmaku_spoiler_protected" translatable="false">Danmaku paused while Spoiler Shield protects this stream</string>
     <string name="store_recent_searches">Store recent searches</string>
     <string name="delete_recent_searches">Delete recent searches</string>
     <string name="delete_recent_searches_message">Are you sure you want to delete all recent searches?</string>

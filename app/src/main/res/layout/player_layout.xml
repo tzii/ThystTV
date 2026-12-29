@@ -395,6 +395,17 @@
             tools:visibility="visible" />
 
         <ImageButton
+            android:id="@+id/toggleDanmaku"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/danmaku_show"
+            android:src="@drawable/ic_danmaku_off_24"
+            android:visibility="gone"
+            app:tint="@android:color/white"
+            tools:visibility="gone" />
+
+        <ImageButton
             android:id="@+id/toggleChat"
             android:layout_width="40dp"
             android:layout_height="40dp"

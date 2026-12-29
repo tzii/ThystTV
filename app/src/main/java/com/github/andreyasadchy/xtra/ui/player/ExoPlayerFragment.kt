@@ -170,15 +170,18 @@ class ExoPlayerFragment : PlayerFragment() {
                             updateProgress()
                             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                                 chatFragment?.updatePosition(newPosition.positionMs)
+                                onPlaybackSeek()
                             }
                         }
 
                         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
                             chatFragment?.updateSpeed(playbackParameters.speed)
+                            onPlaybackSpeedChanged(playbackParameters.speed)
                         }
 
                         override fun onIsPlayingChanged(isPlaying: Boolean) {
                             updateProgress()
+                            onPlaybackPlayingChanged(isPlaying)
                             if (!requireContext().prefs().getBoolean(C.PLAYER_KEEP_SCREEN_ON_WHEN_PAUSED, false) && canEnterPictureInPicture()) {
                                 requireView().keepScreenOn = isPlaying
                             }
@@ -398,6 +401,7 @@ class ExoPlayerFragment : PlayerFragment() {
                             requireView().keepScreenOn = player.isPlaying
                         }
                         updateProgress()
+                        onPlaybackPlayingChanged(player.isPlaying)
                         if (Util.shouldShowPlayButton(player)) {
                             binding.playerControls.playPause.setImageResource(R.drawable.baseline_play_arrow_black_48)
                             binding.playerControls.playPause.visibility = View.VISIBLE

@@ -65,6 +65,7 @@ If more code-style rules are needed later, add `docs/CONVENTIONS.md` in a separa
   `LoginThemeRefresh.kt` re-colors the open sign-in screen on a system dark mode switch.
 - Player area: `app/src/main/java/com/github/andreyasadchy/xtra/ui/player/`
 - Chat/floating chat area: `app/src/main/java/com/github/andreyasadchy/xtra/ui/chat/`
+- Optional scrolling Danmaku overlay: `app/src/main/java/com/github/andreyasadchy/xtra/ui/danmaku/` (off by default; zero chat overhead when disabled)
 - Voting from chat (#129): the poll and prediction cards' buttons are drawn by
   `ui/chat/ChatVoteCards.kt`; `ChatVotingViewModel.kt` sends votes and predictions through
   `repository/ChatVotingRepository.kt`, and `PredictionSheet.kt` (`sheet_prediction.xml`)

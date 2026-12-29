@@ -51,6 +51,7 @@ import com.github.andreyasadchy.xtra.model.chat.Emote
 import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.common.BaseNetworkFragment
+import com.github.andreyasadchy.xtra.ui.danmaku.DanmakuChatSource
 import com.github.andreyasadchy.xtra.ui.common.IntegrityDialog
 import com.github.andreyasadchy.xtra.ui.login.LoginActivity
 import com.github.andreyasadchy.xtra.ui.main.MainActivity
@@ -110,6 +111,8 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
     private var rowsPaused = false
     private var followGlide: ChatFollowGlide? = null
     private var ageFader: ChatAgeFader? = null
+    /** Optional observer for the scrolling Danmaku overlay. Null when Danmaku is off (zero overhead). */
+    var danmakuMessageListener: ((List<ChatMessageStore.Change>) -> Unit)? = null
     /**
      * While the chat floats: how far the open message box, with its reply
      * line, reaches up from the bottom of the chat, or 0 when it is closed.
@@ -771,6 +774,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
     }
 
     private fun onChatMessagesChanged(changes: List<ChatMessageStore.Change>) {
+        danmakuMessageListener?.invoke(changes)
         val adapter = adapter ?: return
         val messageDialog = messageDialog
         val replyDialog = replyDialog
@@ -917,6 +921,44 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
 
     fun updateStreamId(id: String?) {
         viewModel.streamId = id
+    }
+
+    internal fun createDanmakuChatSource(): DanmakuChatSource = object : DanmakuChatSource {
+        override val chatUrl: String?
+            get() = arguments?.getString(KEY_CHAT_URL)
+
+        override fun setMessageListener(listener: ((List<ChatMessageStore.Change>) -> Unit)?) {
+            danmakuMessageListener = listener
+        }
+
+        override fun lookupLocalTwitchEmotes(): Map<String, com.github.andreyasadchy.xtra.model.chat.TwitchEmote> =
+            synchronized(viewModel.localTwitchEmotes) {
+                if (viewModel.localTwitchEmotes.isEmpty()) {
+                    emptyMap()
+                } else {
+                    HashMap<String, com.github.andreyasadchy.xtra.model.chat.TwitchEmote>(viewModel.localTwitchEmotes.size * 2).apply {
+                        for (emote in viewModel.localTwitchEmotes) {
+                            val id = emote.id ?: continue
+                            if (!containsKey(id)) put(id, emote)
+                        }
+                    }
+                }
+            }
+
+        override fun lookupThirdPartyEmote(word: String): Emote? =
+            viewModel.thirdPartyEmoteIndex[word]
+
+        override fun lookupPersonalEmote(userId: String, word: String): Emote? {
+            val emoteSetId = synchronized(viewModel.stvUsers) {
+                viewModel.stvUsers[userId]?.emoteSetId
+            } ?: return null
+            return synchronized(viewModel.personalEmoteSets) {
+                viewModel.personalEmoteSets[emoteSetId]?.firstOrNull { it.name == word }
+            }
+        }
+
+        override fun getLocalEmoteBytes(chatUrl: String, localData: Pair<Long, Int>): ByteArray? =
+            viewModel.getEmoteBytes(chatUrl, localData)
     }
 
     fun getTranslateAllMessages(): Boolean {
@@ -1363,6 +1405,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
 
     override fun onDestroyView() {
         super.onDestroyView()
+        danmakuMessageListener = null
         viewModel.messageListener = null
         viewModel.rewindClock = null
         followGlide?.cancel()
