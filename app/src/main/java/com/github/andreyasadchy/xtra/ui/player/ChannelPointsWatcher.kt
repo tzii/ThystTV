@@ -47,6 +47,74 @@ internal object ChannelPointsPolicy {
 }
 
 /**
+ * Shared in-flight and completed Channel Points bonus claim deduplication tracker so the player
+ * [ChannelPointsWatcher] and chat's Hermes `onClaimAvailable` handler never submit duplicate
+ * claim mutations for the same bonus ID concurrently or sequentially.
+ */
+internal class ChannelPointsClaimTracker(
+    private val maxCompleted: Int = MAX_COMPLETED_IDS,
+) {
+    private val lock = Any()
+    private val inFlight = HashSet<String>()
+    private val completed = LinkedHashSet<String>()
+
+    /**
+     * Atomically reserves [claimId] if it is neither in-flight nor already claimed.
+     * Returns true iff this caller owns the mutation attempt and must call [finish].
+     */
+    fun tryStart(claimId: String?): Boolean {
+        val id = claimId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        synchronized(lock) {
+            if (id in inFlight || id in completed) return false
+            inFlight.add(id)
+            return true
+        }
+    }
+
+    /**
+     * Marks an in-flight [claimId] finished. On success, remembers it in a bounded LRU set so
+     * neither player nor chat submits it again; on failure, releases it so a later retry works.
+     */
+    fun finish(claimId: String, succeeded: Boolean) {
+        val id = claimId.trim()
+        synchronized(lock) {
+            inFlight.remove(id)
+            if (succeeded) {
+                completed.remove(id)
+                completed.add(id)
+                while (completed.size > maxCompleted) {
+                    val oldest = completed.iterator().next()
+                    completed.remove(oldest)
+                }
+            }
+        }
+    }
+
+    /** Runs [block] at most once for [claimId] across concurrent/subsequent callers. */
+    suspend inline fun claimOnce(claimId: String?, block: (String) -> Boolean): Boolean {
+        val id = claimId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        if (!tryStart(id)) return false
+        var succeeded = false
+        try {
+            succeeded = block(id)
+            return succeeded
+        } finally {
+            finish(id, succeeded)
+        }
+    }
+
+    internal fun clear() = synchronized(lock) {
+        inFlight.clear()
+        completed.clear()
+    }
+
+    companion object {
+        const val MAX_COMPLETED_IDS = 128
+        val shared = ChannelPointsClaimTracker()
+    }
+}
+
+/**
  * Collects Channel Points bonus chests (and watch-time minutes when chat isn't collecting them)
  * while a live stream is playing — including when chat is hidden/collapsed in fullscreen,
  * disabled, disconnected, in PiP/background audio, or on Android TV without a web token.
@@ -63,6 +131,7 @@ internal class ChannelPointsWatcher(
     private val fetchAvailableClaimId: suspend (channelLogin: String) -> String?,
     private val claimBonus: suspend (channelId: String, claimId: String) -> Boolean,
     private val onBonusClaimed: () -> Unit,
+    private val claimTracker: ChannelPointsClaimTracker = ChannelPointsClaimTracker.shared,
 ) {
     private var job: Job? = null
     private var watchedChannelId: String? = null
@@ -107,7 +176,9 @@ internal class ChannelPointsWatcher(
         }
         if (!claimId.isNullOrBlank() && claimId != lastClaimedId) {
             val claimed = try {
-                claimBonus(channelId, claimId)
+                claimTracker.claimOnce(claimId) { id ->
+                    claimBonus(channelId, id)
+                }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Exception) {

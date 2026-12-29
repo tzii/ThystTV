@@ -7,10 +7,10 @@ All notable changes to ThystTV should be documented here.
 ## [1.9.2] - 2026-12-29
 
 ### Added
-- Optional scrolling Danmaku chat overlay for live, VoD, downloaded VoD and live-rewind playback with inline Twitch, 7TV, BTTV and FFZ emotes, lane collision avoidance, and configurable speed, opacity, area, lanes, text size and usernames (Settings → Chat → Danmaku overlay, off by default; quick toggles in Player → More and the player bar; zero overhead when off) ([#220](https://github.com/tzii/ThystTV/pull/220)).
+- Optional scrolling Danmaku chat overlay for live, VoD, downloaded VoD and live-rewind playback with inline Twitch, 7TV, BTTV and FFZ emotes, lane collision avoidance, and configurable speed, opacity, area, lanes, text size and usernames (Settings → Chat → Danmaku overlay, off by default; quick toggles in Player → More and the player bar; no chat listeners, frame loop or emote/bitmap caches allocated while off, and caches released when toggled off) ([#220](https://github.com/tzii/ThystTV/pull/220)).
 - Press and hold on a VoD, clip, download or rewound live stream to play at 2× speed until you let go (Settings → Player → Gestures, on by default) ([#218](https://github.com/tzii/ThystTV/pull/218)).
 - Android TV has More → Screen off, which blacks out the picture and disables video decoding while the audio keeps playing. Volume keys leave it off; any other key wakes it ([#218](https://github.com/tzii/ThystTV/pull/218)).
-- Channel Points bonus chests are also collected while chat is hidden, disabled or disconnected, with deduplicated watched-minute reporting between chat and player ([#218](https://github.com/tzii/ThystTV/pull/218)).
+- Channel Points bonus chests are also collected while chat is hidden, disabled or disconnected, with deduplicated bonus claims and watched-minute reporting between chat and player ([#218](https://github.com/tzii/ThystTV/pull/218)).
 - An optional "Continue watching" row at the top of Following → Videos (Settings → UI → Following, off by default) lists the VoDs the signed-in account left unfinished on this device, with progress, time left and a way to remove one. It follows Spoiler Shield and Spoiler-free VoDs. Android TV keeps its Resume shortcut instead ([#217](https://github.com/tzii/ThystTV/pull/217)).
 - Channel pages have a pin button that adds the channel to, or removes it from, the pins in Following → Channels, whether it is live or offline ([#217](https://github.com/tzii/ThystTV/pull/217)).
 - Settings → What's new lists recently added settings by version. Tapping one opens its screen at that setting, and the last row opens the full changelog ([#216](https://github.com/tzii/ThystTV/pull/216)).
@@ -22,12 +22,12 @@ All notable changes to ThystTV should be documented here.
 - Builds look for dependencies on Google's Maven Central mirror before Maven Central, which rejected some CI runs with HTTP 429 ([#219](https://github.com/tzii/ThystTV/pull/219)).
 
 ### Fixed
-- VoDs that Twitch served as a 30-second `elastic-weaver` playlist fall back and play in full ([#218](https://github.com/tzii/ThystTV/pull/218)).
-- Closing the picture-in-picture window closes the player, unless background audio for it is on, and swiping the app from Recents no longer brings back a paused stream ([#218](https://github.com/tzii/ThystTV/pull/218)).
-- VoDs and clips resume by themselves after a short connection loss ([#218](https://github.com/tzii/ThystTV/pull/218)).
+- Mitigated 30-second `elastic-weaver` VoD cutoffs by probing alternate candidates and falling back when an alternative succeeds (returning the original candidate if probes are inconclusive) ([#218](https://github.com/tzii/ThystTV/pull/218)).
+- Closing the picture-in-picture window closes the player unless background audio for it is on or **Audio only** was chosen from PiP, and swiping the app from Recents or resuming after an OS background process kill no longer restores a stale paused player when no playback session is active ([#218](https://github.com/tzii/ThystTV/pull/218)).
+- Online VoDs and clips use bounded automatic reconnect recovery at the same position after transient connection losses, without unpausing paused VoDs or looping on permanent errors or exhausted retries ([#218](https://github.com/tzii/ThystTV/pull/218)).
 - Skipping, scrubbing or speeding up to the live edge of a rewound stream returns to live ([#218](https://github.com/tzii/ThystTV/pull/218)).
 - Hardened hiding the player during ads across stream starts, resumes and network quality changes, including upstream Xtra `3ebc23a0` ([#218](https://github.com/tzii/ThystTV/pull/218)).
-- Backing up settings and data checks both files before replacing an existing backup, truncates overwritten files cleanly, and shows a message instead of closing the app when it can't save ([#219](https://github.com/tzii/ThystTV/pull/219)).
+- Backing up and restoring settings and data validates both files first, snapshots/rolls back on mid-write or swap failures, supports opaque document-provider IDs, truncates overwritten files cleanly, and shows an error message instead of crashing on failure ([#219](https://github.com/tzii/ThystTV/pull/219)).
 - Chat and channel pages no longer keep their closed views in memory while another page is open on top ([#219](https://github.com/tzii/ThystTV/pull/219)).
 
 ### Release metadata

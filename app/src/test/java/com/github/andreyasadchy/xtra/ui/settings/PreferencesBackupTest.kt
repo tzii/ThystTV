@@ -1,18 +1,34 @@
 package com.github.andreyasadchy.xtra.ui.settings
 
 import android.app.Application
+import android.content.ContentResolver
 import android.content.Context
+import android.database.MatrixCursor
+import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
+import android.provider.DocumentsContract
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.nio.file.Files
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -41,6 +57,76 @@ class PreferencesBackupTest {
     """.trimIndent()
 
     private fun read(xml: String) = PreferencesBackup.read(xml.byteInputStream())
+
+    private fun createValidSqliteDb(file: File, markerValue: String) {
+        file.delete()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.execSQL("CREATE TABLE IF NOT EXISTS meta (id INTEGER PRIMARY KEY, val TEXT)")
+            db.execSQL("DELETE FROM meta")
+            db.execSQL("INSERT INTO meta (id, val) VALUES (1, ?)", arrayOf(markerValue))
+        }
+    }
+
+    private fun readSqliteMarker(file: File): String =
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery("SELECT val FROM meta WHERE id = 1", null).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                cursor.getString(0)
+            }
+        }
+
+    private class FileSlot(
+        private val file: File,
+        private val failOnOpen: (() -> IOException?)? = null,
+        private val failMidWriteAfterBytes: Int? = null,
+    ) : BackupFileSlot {
+        var openCount = 0
+        var deleted = false
+
+        override fun openInput(): InputStream? = file.takeIf { it.exists() }?.inputStream()
+
+        override fun openOutput(): OutputStream {
+            openCount++
+            failOnOpen?.invoke()?.let { throw it }
+            val failAfter = failMidWriteAfterBytes
+            if (failAfter != null && openCount == 1) {
+                // Truncates target and throws mid-write to simulate storage failure during overwrite.
+                val raw = file.outputStream()
+                return object : OutputStream() {
+                    private var written = 0
+                    override fun write(b: Int) {
+                        if (written >= failAfter) {
+                            raw.close()
+                            throw IOException("Injected mid-write failure")
+                        }
+                        raw.write(b)
+                        written++
+                    }
+
+                    override fun write(b: ByteArray, off: Int, len: Int) {
+                        val allowed = (failAfter - written).coerceAtLeast(0)
+                        if (allowed > 0) {
+                            val toWrite = minOf(len, allowed)
+                            raw.write(b, off, toWrite)
+                            written += toWrite
+                        }
+                        if (len > allowed) {
+                            raw.close()
+                            throw IOException("Injected mid-write failure")
+                        }
+                    }
+
+                    override fun close() = raw.close()
+                }
+            }
+            return file.outputStream()
+        }
+
+        override fun deleteIfPossible() {
+            deleted = true
+            file.delete()
+        }
+    }
 
     @Test
     fun `reads every SharedPreferences value type`() {
@@ -79,27 +165,40 @@ class PreferencesBackupTest {
         assertNull(read(""))
     }
 
-    // Export
+    // Export & Restore fixtures
 
-    private val folder = Files.createTempDirectory("backup-test").toFile()
-    private val settingsFile = File(folder, "settings.xml").apply { writeText(backup) }
-    private val databaseFile = File(folder, "database").apply { writeText("SQLite format 3\u0000 new pages") }
-    private val staging = File(folder, "staging")
-    private val savedSettings = File(folder, "saved.xml").apply { writeText("previous settings") }
-    private val savedDatabase = File(folder, "saved.db").apply { writeText("previous database") }
+    private lateinit var folder: File
+    private lateinit var stagingDir: File
+    private lateinit var settingsFile: File
+    private lateinit var databaseFile: File
+    private lateinit var savedSettings: File
+    private lateinit var savedDatabase: File
+
+    @Before
+    fun createFixtures() {
+        folder = Files.createTempDirectory("backup-test").toFile()
+        stagingDir = File(folder, "staging").apply { mkdirs() }
+        settingsFile = File(folder, "settings.xml").apply { writeText(backup) }
+        databaseFile = File(folder, "database").also { createValidSqliteDb(it, "new-db") }
+        savedSettings = File(folder, "saved.xml").apply { writeText("previous settings") }
+        savedDatabase = File(folder, "saved.db").also { createValidSqliteDb(it, "previous-db") }
+    }
 
     @After
     fun deleteFolder() {
         folder.deleteRecursively()
     }
 
-    private fun export() = PreferencesBackup.export(settingsFile, databaseFile, staging, savedSettings::outputStream, savedDatabase::outputStream)
+    private fun export(
+        prefsSlot: BackupFileSlot = FileSlot(savedSettings),
+        dbSlot: BackupFileSlot = FileSlot(savedDatabase),
+    ) = PreferencesBackup.export(settingsFile, databaseFile, stagingDir, prefsSlot, dbSlot)
 
     private fun assertPreviousBackupKept() {
         assertThrows(IOException::class.java) { export() }
         assertEquals("previous settings", savedSettings.readText())
-        assertEquals("previous database", savedDatabase.readText())
-        assertFalse(staging.exists())
+        assertEquals("previous-db", readSqliteMarker(savedDatabase))
+        assertTrue("staging dir should have no leftover files", stagingDir.listFiles().orEmpty().isEmpty())
     }
 
     @Test
@@ -107,8 +206,8 @@ class PreferencesBackupTest {
         export()
 
         assertEquals(read(backup), savedSettings.inputStream().use(PreferencesBackup::read))
-        assertEquals(databaseFile.readText(), savedDatabase.readText())
-        assertFalse(staging.exists())
+        assertEquals("new-db", readSqliteMarker(savedDatabase))
+        assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
     }
 
     @Test
@@ -122,19 +221,176 @@ class PreferencesBackupTest {
     }
 
     @Test
-    fun `a database that cannot be read leaves both previous files alone`() {
+    fun `a database that cannot be read or is truncated leaves both previous files alone`() {
         databaseFile.writeText("SQLite")
+        assertPreviousBackupKept()
+        // Valid 16-byte SQLite header but truncated/corrupt body must also be rejected!
+        databaseFile.writeBytes("SQLite format 3\u0000".toByteArray(Charsets.US_ASCII) + ByteArray(128))
         assertPreviousBackupKept()
         databaseFile.delete()
         assertPreviousBackupKept()
     }
 
     @Test
-    fun `a destination that cannot be opened removes the staged copy`() {
+    fun `mid-write database failure rolls back both overwritten backup files cleanly`() {
+        val prefsSlot = FileSlot(savedSettings)
+        val failingDbSlot = FileSlot(savedDatabase, failMidWriteAfterBytes = 32)
+
         assertThrows(IOException::class.java) {
-            PreferencesBackup.export(settingsFile, databaseFile, staging, { throw IOException("read-only") }, savedDatabase::outputStream)
+            export(prefsSlot = prefsSlot, dbSlot = failingDbSlot)
         }
-        assertEquals("previous database", savedDatabase.readText())
-        assertFalse(staging.exists())
+
+        // Previous valid backup pair must remain completely intact (not mismatched or truncated).
+        assertEquals("previous settings", savedSettings.readText())
+        assertEquals("previous-db", readSqliteMarker(savedDatabase))
+        assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `failure after creating new preferences file deletes partial file when no prior backup existed`() {
+        savedSettings.delete()
+        savedDatabase.delete()
+        val prefsSlot = FileSlot(savedSettings)
+        val failingDbSlot = FileSlot(savedDatabase, failOnOpen = { IOException("disk full") })
+
+        assertThrows(IOException::class.java) {
+            export(prefsSlot = prefsSlot, dbSlot = failingDbSlot)
+        }
+
+        assertTrue(prefsSlot.deleted)
+        assertFalse(savedSettings.exists())
+        assertFalse(savedDatabase.exists())
+        assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `SAF resolver finds existing backup files with opaque document-provider IDs`() {
+        val treeUri = Uri.parse("content://com.example.opaque.provider/tree/root-opaque-id")
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, "root-opaque-id")
+        val cursor = MatrixCursor(
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            ),
+        ).apply {
+            addRow(arrayOf("opaque-doc-111", "com.tzii.thysttv_preferences.xml"))
+            addRow(arrayOf("opaque-doc-222", "database"))
+        }
+        val resolver = mock<ContentResolver>()
+        whenever(resolver.query(eq(childrenUri), any(), anyOrNull(), anyOrNull(), anyOrNull())).thenReturn(cursor)
+
+        val resolved = SafBackupResolver.findChildDocumentUri(resolver, treeUri, "database")
+        assertNotNull(resolved)
+        assertEquals(
+            DocumentsContract.buildDocumentUriUsingTree(treeUri, "opaque-doc-222"),
+            resolved,
+        )
+    }
+
+    @Test
+    fun `stageRestore classifies opaque provider streams by content and rejects corrupted files before touching live data`() {
+        val livePrefs = RuntimeEnvironment.getApplication().getSharedPreferences("live_restore_guard", Context.MODE_PRIVATE)
+        livePrefs.edit().putString("ui_language", "en").commit()
+        val liveDb = File(folder, "live_db").also { createValidSqliteDb(it, "live-original") }
+
+        // Opaque URIs (no .xml extension!) containing valid XML and valid SQLite DB in arbitrary order
+        val staged = PreferencesBackup.stageRestore(
+            inputs = listOf(
+                { databaseFile.inputStream() },
+                { settingsFile.inputStream() },
+            ),
+            stagingDir = stagingDir,
+        )
+        try {
+            assertEquals("de", staged.preferences?.get("ui_language"))
+            assertNotNull(staged.databaseFile)
+            assertEquals("new-db", readSqliteMarker(staged.databaseFile!!))
+        } finally {
+            staged.cleanup()
+        }
+
+        // Corrupted database (valid 16-byte header, corrupt body) paired with valid XML must fail completely
+        val corruptDb = File(folder, "corrupt.db").apply {
+            writeBytes("SQLite format 3\u0000".toByteArray(Charsets.US_ASCII) + ByteArray(256) { 0x55 })
+        }
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.stageRestore(
+                inputs = listOf({ settingsFile.inputStream() }, { corruptDb.inputStream() }),
+                stagingDir = stagingDir,
+            )
+        }
+
+        // Injected read failure on second stream must fail cleanly with zero staged leftovers
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.stageRestore(
+                inputs = listOf(
+                    { settingsFile.inputStream() },
+                    {
+                        object : InputStream() {
+                            override fun read(): Int = throw IOException("injected read failure")
+                        }
+                    },
+                ),
+                stagingDir = stagingDir,
+            )
+        }
+
+        // Live state was never mutated.
+        assertEquals("en", livePrefs.getString("ui_language", null))
+        assertEquals("live-original", readSqliteMarker(liveDb))
+        assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `replaceDatabaseAtomically swaps cleanly and restores prior live database on swap or post-swap failure`() {
+        val liveDir = File(folder, "live_db_dir").apply { mkdirs() }
+        val liveDb = File(liveDir, "database").also { createValidSqliteDb(it, "live-v1") }
+        val liveWal = File(liveDir, "database-wal").apply { writeText("wal-v1") }
+        val liveShm = File(liveDir, "database-shm").apply { writeText("shm-v1") }
+        val replacementDb = File(folder, "replacement.db").also { createValidSqliteDb(it, "restored-v2") }
+
+        // 1. Injected mid-swap failure after truncating liveDb must roll back liveDb + wal + shm!
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.replaceDatabaseAtomically(
+                stagedDatabase = replacementDb,
+                liveDatabase = liveDb,
+                swapFile = { _, target ->
+                    target.writeBytes(byteArrayOf(1, 2, 3)) // corrupts target before throwing
+                    throw IOException("injected swap failure")
+                },
+            )
+        }
+        assertEquals("wal-v1", liveWal.readText())
+        assertEquals("shm-v1", liveShm.readText())
+        assertEquals("live-v1", readSqliteMarker(liveDb))
+
+        // 2. Post-swap failure (e.g. SharedPreferences commit fails) must also roll back liveDb!
+        liveWal.writeText("wal-v1")
+        liveShm.writeText("shm-v1")
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.replaceDatabaseAtomically(
+                stagedDatabase = replacementDb,
+                liveDatabase = liveDb,
+                afterSwap = { throw IOException("prefs commit failed") },
+            )
+        }
+        assertEquals("wal-v1", liveWal.readText())
+        assertEquals("shm-v1", liveShm.readText())
+        assertEquals("live-v1", readSqliteMarker(liveDb))
+
+        // 3. Successful swap replaces liveDb cleanly and deletes stale WAL/SHM + temp files.
+        liveWal.writeText("wal-v1")
+        liveShm.writeText("shm-v1")
+        val beforeSwapCalled = ByteArrayOutputStream()
+        PreferencesBackup.replaceDatabaseAtomically(
+            stagedDatabase = replacementDb,
+            liveDatabase = liveDb,
+            beforeSwap = { beforeSwapCalled.write(1) },
+        )
+        assertEquals(1, beforeSwapCalled.size())
+        assertFalse(liveWal.exists())
+        assertFalse(liveShm.exists())
+        assertArrayEquals(arrayOf("database"), liveDir.list())
+        assertEquals("restored-v2", readSqliteMarker(liveDb))
     }
 }

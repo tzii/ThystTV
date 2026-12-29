@@ -30,6 +30,7 @@ internal open class PlaybackSessionCallback : MediaSession.Callback {
             add(SessionCommand(PlaybackService.GET_CAST_AVAILABLE, Bundle.EMPTY))
             add(SessionCommand(PlaybackService.TOGGLE_DYNAMICS_PROCESSING, Bundle.EMPTY))
             add(SessionCommand(PlaybackService.TOGGLE_PROXY, Bundle.EMPTY))
+            add(SessionCommand(PlaybackService.UPDATE_POINTS_CONTEXT, Bundle.EMPTY))
             add(SessionCommand(PlaybackService.SET_SLEEP_TIMER, Bundle.EMPTY))
             add(SessionCommand(PlaybackService.CHECK_ADS, Bundle.EMPTY))
             add(SessionCommand(PlaybackService.GET_QUALITIES, Bundle.EMPTY))

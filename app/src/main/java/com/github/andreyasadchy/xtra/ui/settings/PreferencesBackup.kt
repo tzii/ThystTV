@@ -1,41 +1,420 @@
 package com.github.andreyasadchy.xtra.ui.settings
 
+import android.content.ContentResolver
 import android.content.SharedPreferences
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
+import android.net.Uri
+import android.provider.DocumentsContract
 import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
 /**
+ * A readable/writable destination slot for one backup artifact (preferences XML or SQLite DB).
+ *
+ * Separating slot lookup from [PreferencesBackup.export] lets SAF providers with opaque document
+ * IDs resolve and create children via [DocumentsContract] without string-building URIs, and lets
+ * export snapshot existing contents before overwriting so mid-write failures can roll back.
+ */
+internal interface BackupFileSlot {
+    /** Opens the existing destination file for reading, or returns null if it does not exist yet. */
+    fun openInput(): InputStream?
+
+    /** Opens the destination file for writing, truncating any existing contents. */
+    fun openOutput(): OutputStream
+
+    /** Deletes a newly created destination file when rolling back an aborted export. */
+    fun deleteIfPossible() {}
+}
+
+/**
+ * Resolves and creates child documents inside a SAF tree URI without assuming path-based IDs
+ * (works for both ExternalStorageProvider and opaque document-provider IDs).
+ */
+internal object SafBackupResolver {
+    fun findChildDocumentUri(resolver: ContentResolver, treeUri: Uri, name: String): Uri? {
+        val parentId = DocumentsContract.getTreeDocumentId(treeUri)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        )
+        resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            if (idCol >= 0 && nameCol >= 0) {
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(nameCol) == name) {
+                        val docId = cursor.getString(idCol)
+                        if (!docId.isNullOrBlank()) {
+                            return DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                        }
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    fun createChildDocumentUri(
+        resolver: ContentResolver,
+        treeUri: Uri,
+        name: String,
+        fallbackMimeType: String,
+    ): Uri {
+        val parentId = DocumentsContract.getTreeDocumentId(treeUri)
+        val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId)
+        val created = try {
+            DocumentsContract.createDocument(resolver, parentUri, "", name)
+        } catch (_: IllegalArgumentException) {
+            null
+        } ?: try {
+            DocumentsContract.createDocument(resolver, parentUri, fallbackMimeType, name)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        return created ?: throw IOException("The backup folder can't be written to")
+    }
+}
+
+/**
+ * SAF-backed [BackupFileSlot] that looks up existing files by display name and tracks newly
+ * created documents so an aborted export can roll back or remove partial files.
+ */
+internal class SafBackupSlot(
+    private val resolver: ContentResolver,
+    private val treeUri: Uri,
+    private val displayName: String,
+    private val fallbackMimeType: String,
+) : BackupFileSlot {
+    private var resolvedUri: Uri? = null
+    private var createdByUs = false
+
+    private fun existingUri(): Uri? {
+        resolvedUri?.let { return it }
+        return SafBackupResolver.findChildDocumentUri(resolver, treeUri, displayName)?.also {
+            resolvedUri = it
+        }
+    }
+
+    override fun openInput(): InputStream? {
+        val uri = existingUri() ?: return null
+        return try {
+            resolver.openInputStream(uri)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Empties the file if it exists: "w" alone can leave the end of a longer, older backup in place. */
+    override fun openOutput(): OutputStream {
+        val uri = existingUri() ?: SafBackupResolver.createChildDocumentUri(
+            resolver = resolver,
+            treeUri = treeUri,
+            name = displayName,
+            fallbackMimeType = fallbackMimeType,
+        ).also {
+            resolvedUri = it
+            createdByUs = true
+        }
+        return resolver.openOutputStream(uri, "wt")
+            ?: throw IOException("The backup folder can't be written to")
+    }
+
+    override fun deleteIfPossible() {
+        val uri = resolvedUri ?: return
+        if (!createdByUs) return
+        runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+        resolvedUri = null
+        createdByUs = false
+    }
+}
+
+/**
+ * Validated backup files staged in cache before mutating live preferences or the live database.
+ */
+internal class StagedRestore(
+    val preferences: Map<String, Any>?,
+    val databaseFile: File?,
+) {
+    fun cleanup() {
+        databaseFile?.let(PreferencesBackup::deleteDatabaseFiles)
+    }
+}
+
+/**
  * Saves and restores a settings backup (a copy of the app's SharedPreferences XML file, beside
  * a copy of the database).
  *
- * Opening an existing backup for writing empties it, so [export] reads and checks everything
- * first. A failure up to that point leaves the previous backup as it was.
+ * Opening an existing backup for writing empties it, so [export] validates both sources into
+ * staging AND snapshots any existing destination pair to cache before opening either destination
+ * for writing. If writing either artifact fails mid-stream, any modified destination is restored
+ * from its snapshot (or deleted if newly created) so a previous valid backup pair is not left
+ * destroyed or mismatched.
  *
- * To restore, copying the file over the live one is not enough: the process keeps the preferences in
- * memory, and its next write saves those old values back over the restored file. The values
- * are read here and written through the [SharedPreferences] editor instead.
+ * [stageRestore] copies and validates every selected restore URI in cache by content (never by
+ * URI filename suffix, supporting opaque document-provider IDs) before live state is touched.
+ * [replaceDatabaseAtomically] snapshots the prior live database files and swaps in a same-directory
+ * temp copy, rolling back to the prior live database if the swap or post-swap checks fail.
+ *
+ * To restore preferences, copying the file over the live one is not enough: the process keeps the
+ * preferences in memory, and its next write saves those old values back over the restored file.
+ * The values are read here and written through the [SharedPreferences] editor instead.
  */
 internal object PreferencesBackup {
     private val SQLITE_HEADER = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
+    private const val SQLITE_HEADER_MIN_BYTES = 100L
 
     /**
-     * Copies [preferences] and [database] to the two outputs. [staging] holds the checked copy of
-     * the database, which can be large, and is deleted afterwards.
+     * Validates and exports [preferences] and [database] to [preferencesSlot] and [databaseSlot].
+     * All temporary staging and rollback snapshots are stored in [stagingDir] and deleted afterwards.
      */
-    fun export(preferences: File, database: File, staging: File, openPreferences: () -> OutputStream, openDatabase: () -> OutputStream) {
+    fun export(
+        preferences: File,
+        database: File,
+        stagingDir: File,
+        preferencesSlot: BackupFileSlot,
+        databaseSlot: BackupFileSlot,
+    ) {
+        val stagedDb = File.createTempFile("backup-db-", ".tmp", stagingDir)
+        var prevPrefsSnapshot: File? = null
+        var prevDbSnapshot: File? = null
+        var prefsTouched = false
+        var dbTouched = false
         try {
             val settings = prepareSettings(preferences)
-            prepareDatabase(database, staging)
-            openPreferences().use { it.write(settings) }
-            openDatabase().use { output -> staging.inputStream().use { it.copyTo(output) } }
+            prepareDatabase(database, stagedDb)
+
+            prevPrefsSnapshot = snapshotSlot(preferencesSlot, stagingDir, "backup-prev-prefs-")
+            prevDbSnapshot = snapshotSlot(databaseSlot, stagingDir, "backup-prev-db-")
+
+            prefsTouched = true
+            preferencesSlot.openOutput().use { out ->
+                out.write(settings)
+                out.flush()
+            }
+
+            dbTouched = true
+            databaseSlot.openOutput().use { out ->
+                stagedDb.inputStream().use { input -> input.copyTo(out) }
+                out.flush()
+            }
+        } catch (error: Throwable) {
+            if (prefsTouched) {
+                rollbackSlot(preferencesSlot, prevPrefsSnapshot, error)
+            }
+            if (dbTouched) {
+                rollbackSlot(databaseSlot, prevDbSnapshot, error)
+            }
+            throw error
         } finally {
-            staging.delete()
+            deleteDatabaseFiles(stagedDb)
+            prevPrefsSnapshot?.delete()
+            prevDbSnapshot?.delete()
         }
+    }
+
+    /**
+     * Stages and validates up to two backup input streams completely in [stagingDir] before any
+     * live preferences or database files are modified. Files are classified strictly by content
+     * (SQLite header + integrity check vs SharedPreferences XML `<map>`), never by URI suffix.
+     */
+    fun stageRestore(
+        inputs: List<() -> InputStream?>,
+        stagingDir: File,
+    ): StagedRestore {
+        var parsedPreferences: Map<String, Any>? = null
+        var stagedDatabase: File? = null
+        val selected = inputs.take(2)
+        if (selected.isEmpty()) throw IOException("No backup files selected")
+        try {
+            for (openInput in selected) {
+                val temp = File.createTempFile("restore-stage-", ".tmp", stagingDir)
+                var keepTemp = false
+                try {
+                    val stream = openInput() ?: throw IOException("Couldn't open backup file")
+                    stream.use { input ->
+                        FileOutputStream(temp).use { out ->
+                            input.copyTo(out)
+                            out.flush()
+                            runCatching { out.fd.sync() }
+                        }
+                    }
+                    when {
+                        startsWithSqliteHeader(temp) -> {
+                            validateDatabase(temp)
+                            if (stagedDatabase != null) throw IOException("Multiple database files selected")
+                            stagedDatabase = temp
+                            keepTemp = true
+                        }
+                        else -> {
+                            val values = temp.inputStream().use(::read)
+                                ?: throw IOException("Selected file is not a valid ThystTV backup")
+                            if (parsedPreferences != null) throw IOException("Multiple preferences files selected")
+                            parsedPreferences = values
+                        }
+                    }
+                } finally {
+                    if (!keepTemp) deleteDatabaseFiles(temp)
+                }
+            }
+            if (parsedPreferences == null && stagedDatabase == null) {
+                throw IOException("No valid backup files found")
+            }
+            return StagedRestore(parsedPreferences, stagedDatabase)
+        } catch (error: Throwable) {
+            stagedDatabase?.let(::deleteDatabaseFiles)
+            throw error
+        }
+    }
+
+    /**
+     * Atomically replaces [liveDatabase] with the already-validated [stagedDatabase], snapshotting
+     * any existing live DB + WAL/SHM files first and restoring them if the swap, post-swap
+     * verification, or [afterSwap] fails.
+     */
+    fun replaceDatabaseAtomically(
+        stagedDatabase: File,
+        liveDatabase: File,
+        beforeSwap: () -> Unit = {},
+        afterSwap: () -> Unit = {},
+        swapFile: ((tempReplacement: File, target: File) -> Unit)? = null,
+    ) {
+        validateDatabase(stagedDatabase)
+        val parent = liveDatabase.parentFile ?: throw IOException("Invalid database directory")
+        if (!parent.exists()) parent.mkdirs()
+
+        val tempReplacement = File(parent, "${liveDatabase.name}.restore.tmp")
+        val liveWal = File(parent, "${liveDatabase.name}-wal")
+        val liveShm = File(parent, "${liveDatabase.name}-shm")
+        val prevDbBackup = File(parent, "${liveDatabase.name}.rollback.bak")
+        val prevWalBackup = File(parent, "${liveDatabase.name}-wal.rollback.bak")
+        val prevShmBackup = File(parent, "${liveDatabase.name}-shm.rollback.bak")
+
+        var hadLiveDb = false
+        var hadLiveWal = false
+        var hadLiveShm = false
+        var liveMutated = false
+
+        try {
+            copyFileSynced(stagedDatabase, tempReplacement)
+            validateDatabase(tempReplacement)
+            val expectedLength = tempReplacement.length()
+
+            beforeSwap()
+
+            if (liveDatabase.exists()) {
+                copyFileSynced(liveDatabase, prevDbBackup)
+                hadLiveDb = true
+            }
+            if (liveWal.exists()) {
+                copyFileSynced(liveWal, prevWalBackup)
+                hadLiveWal = true
+            }
+            if (liveShm.exists()) {
+                copyFileSynced(liveShm, prevShmBackup)
+                hadLiveShm = true
+            }
+
+            liveMutated = true
+            liveShm.delete()
+            liveWal.delete()
+
+            if (swapFile != null) {
+                swapFile(tempReplacement, liveDatabase)
+            } else {
+                replaceFile(tempReplacement, liveDatabase)
+            }
+
+            if (!liveDatabase.exists() ||
+                liveDatabase.length() != expectedLength ||
+                !startsWithSqliteHeader(liveDatabase)
+            ) {
+                throw IOException("Replaced database verification failed")
+            }
+            afterSwap()
+        } catch (error: Throwable) {
+            if (liveMutated) {
+                runCatching {
+                    liveShm.delete()
+                    liveWal.delete()
+                    liveDatabase.delete()
+                    if (hadLiveDb && prevDbBackup.exists()) {
+                        replaceFile(prevDbBackup, liveDatabase)
+                    }
+                    if (hadLiveWal && prevWalBackup.exists()) {
+                        replaceFile(prevWalBackup, liveWal)
+                    }
+                    if (hadLiveShm && prevShmBackup.exists()) {
+                        replaceFile(prevShmBackup, liveShm)
+                    }
+                }.onFailure { rollbackError ->
+                    error.addSuppressed(rollbackError)
+                }
+            }
+            throw error
+        } finally {
+            deleteDatabaseFiles(tempReplacement)
+            prevDbBackup.delete()
+            prevWalBackup.delete()
+            prevShmBackup.delete()
+        }
+    }
+
+    private fun snapshotSlot(slot: BackupFileSlot, stagingDir: File, prefix: String): File? {
+        val input = slot.openInput() ?: return null
+        val snapshot = File.createTempFile(prefix, ".bak", stagingDir)
+        return try {
+            input.use { stream ->
+                FileOutputStream(snapshot).use { out ->
+                    stream.copyTo(out)
+                    out.flush()
+                }
+            }
+            snapshot
+        } catch (e: Exception) {
+            snapshot.delete()
+            throw IOException("Couldn't snapshot existing backup before overwriting", e)
+        }
+    }
+
+    private fun rollbackSlot(slot: BackupFileSlot, snapshot: File?, cause: Throwable) {
+        runCatching {
+            if (snapshot != null && snapshot.exists()) {
+                slot.openOutput().use { out ->
+                    snapshot.inputStream().use { input -> input.copyTo(out) }
+                    out.flush()
+                }
+            } else {
+                slot.deleteIfPossible()
+            }
+        }.onFailure { rollbackError ->
+            cause.addSuppressed(rollbackError)
+        }
+    }
+
+    private fun copyFileSynced(source: File, destination: File) {
+        source.inputStream().use { input ->
+            FileOutputStream(destination).use { out ->
+                input.copyTo(out)
+                out.flush()
+                runCatching { out.fd.sync() }
+            }
+        }
+    }
+
+    private fun replaceFile(source: File, target: File) {
+        if (source.renameTo(target)) return
+        // On platforms where renameTo cannot overwrite an existing target (e.g. Windows JVM tests),
+        // fall back to synced copy + delete; on failure the caller restores from the rollback copy.
+        copyFileSynced(source, target)
+        source.delete()
     }
 
     private fun prepareSettings(source: File): ByteArray {
@@ -45,11 +424,47 @@ internal object PreferencesBackup {
     }
 
     private fun prepareDatabase(source: File, staging: File) {
-        source.copyTo(staging, overwrite = true)
-        val header = staging.inputStream().use { input ->
-            ByteArray(SQLITE_HEADER.size).also { input.read(it) }
+        copyFileSynced(source, staging)
+        validateDatabase(staging)
+    }
+
+    internal fun startsWithSqliteHeader(file: File): Boolean {
+        if (!file.exists() || file.length() < SQLITE_HEADER.size) return false
+        val header = ByteArray(SQLITE_HEADER.size)
+        val read = file.inputStream().use { it.read(header) }
+        return read == SQLITE_HEADER.size && header.contentEquals(SQLITE_HEADER)
+    }
+
+    internal fun deleteDatabaseFiles(file: File) {
+        file.delete()
+        File("${file.path}-wal").delete()
+        File("${file.path}-shm").delete()
+        File("${file.path}-journal").delete()
+    }
+
+    internal fun validateDatabase(file: File) {
+        if (!file.exists() || file.length() < SQLITE_HEADER_MIN_BYTES || !startsWithSqliteHeader(file)) {
+            throw IOException("The database file can't be restored")
         }
-        if (!header.contentEquals(SQLITE_HEADER)) throw IOException("The database file can't be restored")
+        try {
+            SQLiteDatabase.openDatabase(
+                file.path,
+                null,
+                SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+            ).use { db ->
+                db.rawQuery("PRAGMA quick_check", null).use { cursor ->
+                    if (!cursor.moveToFirst() || !cursor.getString(0).equals("ok", ignoreCase = true)) {
+                        throw IOException("The database file failed integrity check")
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            throw e
+        } catch (e: SQLiteException) {
+            throw IOException("The database file can't be restored", e)
+        } catch (e: RuntimeException) {
+            throw IOException("The database file can't be restored", e)
+        }
     }
 
     /** Reads the backup, or returns null when it is not a SharedPreferences file. */

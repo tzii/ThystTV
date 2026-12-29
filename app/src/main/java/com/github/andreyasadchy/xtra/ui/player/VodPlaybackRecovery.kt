@@ -38,6 +38,7 @@ internal class VodPlaybackRecovery(
 
     val isActiveSource get() = active
     val isRecovering get() = retry != null
+    val isExhausted get() = active && attempts >= DELAYS.size && retry == null
 
     init {
         player.addListener(this)
@@ -99,6 +100,7 @@ internal class VodPlaybackRecovery(
     override fun onPlayerError(error: PlaybackException) {
         cancelHealthy()
         if (eligible() && LivePlaybackRecovery.isTransient(error)) {
+            if (!networkAvailable()) offlineObserved = true
             schedule()
         } else {
             cancelRetry()
@@ -123,6 +125,7 @@ internal class VodPlaybackRecovery(
         if (player.playbackState == Player.STATE_IDLE && player.playerError == null) {
             // Stopped cleanly (for example by onNetworkLost() when offline): cancel any pending error
             // retry, keep ownership so onConnectivityChanged(true) can resume if offline was observed.
+            if (!networkAvailable()) offlineObserved = true
             cancelRetry()
             cancelHealthy()
             return
@@ -221,5 +224,31 @@ internal class VodPlaybackRecovery(
         private const val HEALTHY_MS = 30_000L
         private const val NETWORK_WAIT_MS = 60_000L
         private const val NETWORK_POLL_MS = 1_000L
+    }
+}
+
+/**
+ * Foreground VoD error action once [VodPlaybackRecovery] is not actively recovering the error
+ * (either because the error is permanent or bounded retries were exhausted).
+ *
+ * Preserves the one-time access-token fallback and never schedules unbounded `prepare()` loops.
+ */
+internal object VodForegroundErrorPolicy {
+    enum class Action {
+        RETRY_WITH_TOKEN,
+        RETRY_WITHOUT_TOKEN,
+        SHOW_SUBSCRIBERS_ONLY,
+        SHOW_ERROR_STOPPED,
+    }
+
+    fun decide(
+        responseCode: Int,
+        skipAccessToken: Int,
+        shouldRetryTokenFallback: Boolean,
+    ): Action = when {
+        skipAccessToken == 1 && shouldRetryTokenFallback && responseCode != 0 -> Action.RETRY_WITH_TOKEN
+        skipAccessToken == 2 && shouldRetryTokenFallback && responseCode != 0 -> Action.RETRY_WITHOUT_TOKEN
+        responseCode == 403 -> Action.SHOW_SUBSCRIBERS_ONLY
+        else -> Action.SHOW_ERROR_STOPPED
     }
 }

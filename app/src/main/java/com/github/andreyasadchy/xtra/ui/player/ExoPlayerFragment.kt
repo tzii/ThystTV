@@ -909,6 +909,7 @@ class ExoPlayerFragment : PlayerFragment() {
     }
 
     override fun startAudioOnly(): Boolean {
+        markExplicitAudioOnlyFromPip()
         player?.let { player ->
             if (playbackService != null) {
                 savePosition()

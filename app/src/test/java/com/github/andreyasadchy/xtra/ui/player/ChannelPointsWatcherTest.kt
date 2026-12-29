@@ -1,6 +1,8 @@
 package com.github.andreyasadchy.xtra.ui.player
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -58,6 +60,7 @@ class ChannelPointsWatcherTest {
             fetchAvailableClaimId = { availableClaim },
             claimBonus = { _, id -> claimedIds.add(id); true },
             onBonusClaimed = { notifications++ },
+            claimTracker = ChannelPointsClaimTracker(),
         )
 
         watcher.start("ch-1", "streamer")
@@ -107,6 +110,7 @@ class ChannelPointsWatcherTest {
             fetchAvailableClaimId = { "bonus-99" },
             claimBonus = { _, id -> claimedIds.add(id); true },
             onBonusClaimed = { notifications++ },
+            claimTracker = ChannelPointsClaimTracker(),
         )
 
         watcher.start("ch-1", "streamer")
@@ -137,6 +141,7 @@ class ChannelPointsWatcherTest {
             fetchAvailableClaimId = { "claim-fail" },
             claimBonus = { _, _ -> claimResult },
             onBonusClaimed = { notifications++ },
+            claimTracker = ChannelPointsClaimTracker(),
         )
 
         watcher.start("ch-1", "streamer")
@@ -154,5 +159,60 @@ class ChannelPointsWatcherTest {
         watcher.runTick("ch-1", "streamer")
         assertEquals(1, notifications)
         watcher.stop()
+    }
+
+    @Test
+    fun sharedClaimTracker_deduplicatesConcurrentAndSequentialBonusClaimsBetweenPlayerAndChat() = runTest {
+        val tracker = ChannelPointsClaimTracker(maxCompleted = 4)
+        val mutationSubmitted = CompletableDeferred<Unit>()
+        val allowMutationFinish = CompletableDeferred<Unit>()
+        var totalMutations = 0
+        var watcherNotifications = 0
+
+        val watcher = ChannelPointsWatcher(
+            scope = this,
+            intervalMs = 60_000L,
+            isEnabled = { true },
+            isWatching = { true },
+            shouldSendMinuteWatched = { false },
+            getUserId = { "user-1" },
+            getStreamId = { "stream-1" },
+            sendMinuteWatched = { _, _, _, _ -> },
+            fetchAvailableClaimId = { "bonus-race-1" },
+            claimBonus = { _, _ ->
+                totalMutations++
+                true
+            },
+            onBonusClaimed = { watcherNotifications++ },
+            claimTracker = tracker,
+        )
+
+        // Simulate chat starting a bonus claim that is still in-flight when watcher ticks concurrently.
+        val chatJob = launch {
+            tracker.claimOnce("bonus-race-1") {
+                totalMutations++
+                mutationSubmitted.complete(Unit)
+                allowMutationFinish.await()
+                true
+            }
+        }
+        mutationSubmitted.await()
+
+        // Watcher ticks while chat claim is in-flight -> must NOT submit a second mutation.
+        watcher.runTick("ch-1", "streamer")
+        assertEquals(1, totalMutations)
+        assertEquals(0, watcherNotifications)
+
+        // Chat claim finishes -> subsequent watcher tick must STILL skip the completed claim ID.
+        allowMutationFinish.complete(Unit)
+        chatJob.join()
+        watcher.runTick("ch-1", "streamer")
+        assertEquals(1, totalMutations)
+        assertEquals(0, watcherNotifications)
+
+        // A failed claim releases the ID so a retry can claim it once.
+        assertFalse(tracker.claimOnce("bonus-retry") { false })
+        assertTrue(tracker.claimOnce("bonus-retry") { true })
+        assertFalse(tracker.claimOnce("bonus-retry") { error("must not re-claim completed ID") })
     }
 }

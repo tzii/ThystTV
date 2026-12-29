@@ -9,6 +9,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -171,6 +172,81 @@ class VodPlaybackRecoveryTest {
         h.fail()
         h.advance(1_000)
         verify(h.player, times(7)).prepare()
+    }
+
+    @Test
+    fun exhaustedAndPermanentErrorsTerminateWithoutResettingRetryBudget() {
+        val h = Harness()
+        for (delay in listOf(1_000L, 2_500L, 5_000L, 10_000L, 20_000L)) {
+            h.fail()
+            h.advance(delay)
+        }
+        assertTrue(h.recovery.isExhausted)
+        assertFalse(h.recovery.isRecovering)
+        verify(h.player, times(5)).prepare()
+
+        // Once retries are exhausted, foreground must not schedule unbounded prepare() calls;
+        // only show error (after one-time token fallback if eligible).
+        assertEquals(
+            VodForegroundErrorPolicy.Action.SHOW_ERROR_STOPPED,
+            VodForegroundErrorPolicy.decide(responseCode = 500, skipAccessToken = 2, shouldRetryTokenFallback = false),
+        )
+        assertEquals(
+            VodForegroundErrorPolicy.Action.SHOW_ERROR_STOPPED,
+            VodForegroundErrorPolicy.decide(responseCode = 404, skipAccessToken = 2, shouldRetryTokenFallback = false),
+        )
+        assertEquals(
+            VodForegroundErrorPolicy.Action.SHOW_SUBSCRIBERS_ONLY,
+            VodForegroundErrorPolicy.decide(responseCode = 403, skipAccessToken = 2, shouldRetryTokenFallback = false),
+        )
+        // Decoder / non-HTTP permanent errors (responseCode == 0) never trigger token fallback or retries.
+        assertEquals(
+            VodForegroundErrorPolicy.Action.SHOW_ERROR_STOPPED,
+            VodForegroundErrorPolicy.decide(responseCode = 0, skipAccessToken = 1, shouldRetryTokenFallback = true),
+        )
+        assertEquals(
+            VodForegroundErrorPolicy.Action.SHOW_ERROR_STOPPED,
+            VodForegroundErrorPolicy.decide(responseCode = 0, skipAccessToken = 2, shouldRetryTokenFallback = true),
+        )
+
+        // One-time access token fallback is preserved for HTTP errors when shouldRetryTokenFallback is true.
+        assertEquals(
+            VodForegroundErrorPolicy.Action.RETRY_WITH_TOKEN,
+            VodForegroundErrorPolicy.decide(responseCode = 403, skipAccessToken = 1, shouldRetryTokenFallback = true),
+        )
+        assertEquals(
+            VodForegroundErrorPolicy.Action.RETRY_WITHOUT_TOKEN,
+            VodForegroundErrorPolicy.decide(responseCode = 403, skipAccessToken = 2, shouldRetryTokenFallback = true),
+        )
+
+        // Permanent 404 never schedules retries even if connectivity flaps afterwards.
+        val notFound = HttpDataSource.InvalidResponseCodeException(
+            404, "Not Found", null, emptyMap(), DataSpec(android.net.Uri.parse("https://example.com/vod.m3u8")), ByteArray(0),
+        )
+        h.state = Player.STATE_IDLE
+        h.error = PlaybackException("not found", notFound, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS)
+        h.recovery.onPlayerError(h.error!!)
+        h.online = false
+        h.recovery.onConnectivityChanged(false)
+        h.online = true
+        h.recovery.onConnectivityChanged(true)
+        h.advance(60_000)
+        verify(h.player, times(5)).prepare()
+    }
+
+    @Test
+    fun cleanStopWhileOfflineMarksOutageEvenIfServiceConnectivityCallbackLags() {
+        val h = Harness()
+        // Foreground onNetworkLost() stops player cleanly while networkAvailable() is already false,
+        // before PlaybackService's ConnectivityManager callback delivers onConnectivityChanged(false).
+        h.online = false
+        h.state = Player.STATE_IDLE
+        h.error = null
+        h.recovery.onEvents(h.player, mock())
+
+        h.online = true
+        h.recovery.onConnectivityChanged(true)
+        verify(h.player, times(1)).prepare()
     }
 
     private class Harness(active: Boolean = true) {

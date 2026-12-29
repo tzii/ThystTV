@@ -4,21 +4,32 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Looper
 import android.view.View
 import android.widget.FrameLayout
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
+import coil3.request.Disposable
+import coil3.request.ImageResult
 import com.github.andreyasadchy.xtra.model.chat.ChatMessage
 import com.github.andreyasadchy.xtra.model.chat.Emote
 import com.github.andreyasadchy.xtra.model.chat.TwitchEmote
 import com.github.andreyasadchy.xtra.ui.UiTestRender
 import com.github.andreyasadchy.xtra.ui.chat.ChatMessageStore
 import com.github.andreyasadchy.xtra.util.C
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -279,5 +290,192 @@ class DanmakuControllerAndCacheTest {
         assertTrue(budget.tryAcquire(10_000))
         budget.reset()
         assertEquals(0, budget.usedBytes)
+    }
+
+    @Test
+    fun `emote loader decodes offline local bytes off UI thread behind deduplication and bounds waiter map to 48`() {
+        val context = RuntimeEnvironment.getApplication()
+        val cache = DanmakuEmoteCache()
+        val localReadCount = AtomicInteger(0)
+        val localReadThread = AtomicReference<Thread?>(null)
+        val localReadDone = CompletableDeferred<Unit>()
+        val enqueuedCount = AtomicInteger(0)
+
+        val neverCompletingDisposable = object : Disposable {
+            override var isDisposed: Boolean = false
+            override val job: Deferred<ImageResult>
+                get() = CompletableDeferred()
+            override fun dispose() {
+                isDisposed = true
+            }
+        }
+
+        val loader = DanmakuEmoteLoader(
+            context = context,
+            cache = cache,
+            getLocalEmoteBytes = { _, _ ->
+                localReadThread.set(Thread.currentThread())
+                localReadCount.incrementAndGet()
+                localReadDone.complete(Unit)
+                byteArrayOf(1, 2, 3, 4)
+            },
+            ioDispatcher = Dispatchers.IO,
+            mainDispatcher = Dispatchers.Default,
+            enqueueRequest = {
+                enqueuedCount.incrementAndGet()
+                neverCompletingDisposable
+            },
+        )
+
+        val localRef = DanmakuEmoteRef(
+            key = "local-1",
+            url = null,
+            localData = 10L to 20,
+            localChatUrl = "/tmp/offline-chat.json",
+            isThirdParty = false,
+        )
+        // Duplicate calls for the same local emote must deduplicate before reading the file again.
+        assertNull(loader.getOrLoad(localRef, 32) {})
+        assertNull(loader.getOrLoad(localRef, 32) {})
+        runBlocking { withTimeout(5_000) { localReadDone.await() } }
+        assertNotNull(localReadThread.get())
+        assertTrue(
+            "Local emote file I/O must run off the main thread",
+            localReadThread.get() !== Looper.getMainLooper().thread,
+        )
+        assertEquals(1, localReadCount.get())
+
+        // Fill up past the 48-request cap with unique remote and local keys.
+        for (i in 1..80) {
+            val remoteRef = DanmakuEmoteRef(
+                key = "remote-$i",
+                url = "https://example.test/emote-$i.png",
+                isThirdParty = false,
+            )
+            loader.getOrLoad(remoteRef, 32) {}
+        }
+        assertEquals(DanmakuEmoteLoader.MAX_CONCURRENT_LOADS, loader.inFlightCount)
+        assertEquals(
+            "Waiter map keys must be strictly bounded to MAX_CONCURRENT_LOADS",
+            DanmakuEmoteLoader.MAX_CONCURRENT_LOADS,
+            loader.waiterKeyCount,
+        )
+
+        // Additional local emote past the 48 cap must NOT trigger file I/O or grow waiter map.
+        val cappedLocalRef = DanmakuEmoteRef(
+            key = "local-capped",
+            url = null,
+            localData = 30L to 40,
+            localChatUrl = "/tmp/offline-chat.json",
+            isThirdParty = false,
+        )
+        loader.getOrLoad(cappedLocalRef, 32) {}
+        Thread.sleep(50)
+        assertEquals(1, localReadCount.get())
+        assertEquals(DanmakuEmoteLoader.MAX_CONCURRENT_LOADS, loader.waiterKeyCount)
+
+        loader.release()
+        assertEquals(0, loader.inFlightCount)
+        assertEquals(0, loader.waiterKeyCount)
+    }
+
+    @Test
+    fun `queued pending comments re-rasterize with loaded emotes instead of staying raw text`() {
+        val overlay = measuredOverlay(width = 800, height = 450)
+        overlay.visibility = View.VISIBLE
+        overlay.configure(DanmakuSettings(enabled = true, maxLanes = 1))
+
+        // First comment occupies the only lane.
+        overlay.enqueueMessage(
+            DanmakuMessage(
+                id = "m1",
+                authorPrefix = "u1: ",
+                authorColorHex = null,
+                segments = listOf(DanmakuSegment.Text("blocking lane zero right now")),
+            ),
+        )
+        assertEquals(1, overlay.activeCommentCount)
+
+        // Second comment contains an uncached emote and is queued in pending while lane 0 is busy.
+        val emoteRef = DanmakuEmoteRef(key = "twitch:25", url = null, isThirdParty = false)
+        overlay.enqueueMessage(
+            DanmakuMessage(
+                id = "m2",
+                authorPrefix = null,
+                authorColorHex = null,
+                segments = listOf(DanmakuSegment.Emote(ref = emoteRef, fallbackText = "Kappa")),
+            ),
+        )
+        assertEquals(1, overlay.pendingCommentCount)
+        val beforeBitmap = overlay.pendingBitmapsForTest().single()
+        assertNotNull(beforeBitmap)
+
+        // Emote finishes loading while comment is still pending -> pending comment must be re-rasterized!
+        val emoteBitmap = createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) }
+        assertTrue(overlay.putCachedEmoteForTest(emoteRef.key, emoteBitmap))
+        overlay.notifyEmoteLoadedForTest(emoteRef.key)
+
+        val afterBitmap = overlay.pendingBitmapsForTest().single()
+        assertNotNull(afterBitmap)
+        assertNotSame("Pending comment bitmap must be regenerated when emote finishes loading", beforeBitmap, afterBitmap)
+
+        // Verify the regenerated pending bitmap actually drew the green emote pixels.
+        var greenPixels = 0
+        for (y in 0 until afterBitmap!!.height) {
+            for (x in 0 until afterBitmap.width) {
+                val px = afterBitmap.getPixel(x, y)
+                if (Color.green(px) > 200 && Color.red(px) < 50) greenPixels++
+            }
+        }
+        assertTrue("Expected loaded emote pixels in re-rasterized queued comment, got $greenPixels", greenPixels > 50)
+        overlay.release()
+    }
+
+    @Test
+    fun `toggling danmaku off releases emote cache and active comment bitmaps cleanly`() {
+        val prefs = newPrefs("danmaku_toggle_off_release_test")
+        val overlay = measuredOverlay()
+        val source = FakeChatSource()
+        val controller = DanmakuController(overlay, prefs)
+
+        controller.bindChat(source, "stream:1")
+        controller.setScreenVisible(true)
+        assertTrue(controller.toggleEnabled())
+
+        source.emit(
+            ChatMessageStore.Change.Appended(
+                listOf(ChatMessage(userLogin = "viewer", message = "Hello cache test")),
+                removedFromHead = 0,
+                insertedAt = 0,
+            ),
+        )
+        val cachedEmote = createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        assertTrue(overlay.putCachedEmoteForTest("emote-cached", cachedEmote))
+        assertEquals(1, overlay.activeCommentCount)
+        assertTrue(overlay.commentBitmapUsedBytes > 0)
+        assertTrue(overlay.emoteCacheBytes > 0)
+        assertTrue(overlay.isOverlayInitialized)
+
+        // Toggle Danmaku OFF -> must clear active comments AND release emote cache completely.
+        assertFalse(controller.toggleEnabled())
+        assertEquals(View.GONE, overlay.visibility)
+        assertNull(source.listener)
+        assertEquals(0, overlay.activeCommentCount)
+        assertEquals(0, overlay.commentBitmapUsedBytes)
+        assertEquals(0, overlay.emoteCacheBytes)
+        assertFalse(overlay.isOverlayInitialized)
+
+        // Toggling back ON re-initializes cleanly and renders new comments.
+        assertTrue(controller.toggleEnabled())
+        assertEquals(View.VISIBLE, overlay.visibility)
+        source.emit(
+            ChatMessageStore.Change.Appended(
+                listOf(ChatMessage(userLogin = "viewer", message = "Back on!")),
+                removedFromHead = 0,
+                insertedAt = 0,
+            ),
+        )
+        assertEquals(1, overlay.activeCommentCount)
+        controller.release()
     }
 }

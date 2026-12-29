@@ -1316,12 +1316,15 @@ class ChatViewModel @Inject constructor(
                                 }
                             }
                             response.data?.community?.channel?.self?.communityPoints?.availableClaim?.id?.let { claimId ->
-                                val response = graphQLRepository.loadClaimPoints(networkLibrary, gqlHeaders, channelId, claimId)
-                                if (enableIntegrity && integrity.value == null) {
-                                    response.errors?.find { it.message == "failed integrity check" }?.let {
-                                        integrity.value = "refresh"
-                                        return@launch
+                                com.github.andreyasadchy.xtra.ui.player.ChannelPointsClaimTracker.shared.claimOnce(claimId) { id ->
+                                    val claimResponse = graphQLRepository.loadClaimPoints(networkLibrary, gqlHeaders, channelId, id)
+                                    if (enableIntegrity && integrity.value == null) {
+                                        claimResponse.errors?.find { it.message == "failed integrity check" }?.let {
+                                            integrity.value = "refresh"
+                                            return@claimOnce false
+                                        }
                                     }
+                                    claimResponse.errors.isNullOrEmpty()
                                 }
                             }
                         } catch (e: Exception) {

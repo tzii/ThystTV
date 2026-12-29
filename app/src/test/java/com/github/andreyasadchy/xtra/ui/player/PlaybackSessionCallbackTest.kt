@@ -34,8 +34,8 @@ class PlaybackSessionCallbackTest {
         }
         for (command in listOf(PlaybackService.START_VIDEO, PlaybackService.START_STREAM, PlaybackService.GET_QUALITIES,
             PlaybackService.END_CAST_SESSION, PlaybackService.STOP_CASTING, PlaybackService.CLOSE_SOURCE,
-            PlaybackService.GET_SOURCE_REQUEST)) {
-            assertTrue(result.availableSessionCommands.contains(SessionCommand(command, Bundle.EMPTY)))
+            PlaybackService.GET_SOURCE_REQUEST, PlaybackService.UPDATE_POINTS_CONTEXT)) {
+            assertTrue("Missing session command $command", result.availableSessionCommands.contains(SessionCommand(command, Bundle.EMPTY)))
         }
     }
 
@@ -49,5 +49,6 @@ class PlaybackSessionCallbackTest {
         assertFalse(result.availableSessionCommands.contains(SessionCommand(PlaybackService.STOP_CASTING, Bundle.EMPTY)))
         assertFalse(result.availableSessionCommands.contains(SessionCommand(PlaybackService.CLOSE_SOURCE, Bundle.EMPTY)))
         assertFalse(result.availableSessionCommands.contains(SessionCommand(PlaybackService.GET_SOURCE_REQUEST, Bundle.EMPTY)))
+        assertFalse(result.availableSessionCommands.contains(SessionCommand(PlaybackService.UPDATE_POINTS_CONTEXT, Bundle.EMPTY)))
     }
 }

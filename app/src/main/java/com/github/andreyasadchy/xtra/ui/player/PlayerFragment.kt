@@ -431,7 +431,12 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private var isCurrentlyInPip = false
     private var pipExitedWhilePausedAtMs = 0L
     private var closedOnPipDismiss = false
+    protected var explicitAudioOnlyFromPip = false
     private var legacyPointsWatcher: ChannelPointsWatcher? = null
+
+    protected fun markExplicitAudioOnlyFromPip() {
+        explicitAudioOnlyFromPip = true
+    }
 
     private fun isHold2xEligible(insideInteractiveControl: Boolean = false): Boolean {
         val ctx = context ?: return false
@@ -552,6 +557,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 isChangingConfigurations = act.isChangingConfigurations,
                 isRemotePlayback = isRemotePlayback(),
                 keepAudioOnPipClosed = keepAudioOnPipClosed,
+                explicitAudioOnlyFromPip = explicitAudioOnlyFromPip,
             )
         ) {
             return false
@@ -647,7 +653,10 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         }
     }
     /** Returns false while the tap waits in PiP for this screen's start, so the task stays visible. */
-    open fun startAudioOnly(): Boolean = true
+    open fun startAudioOnly(): Boolean {
+        markExplicitAudioOnlyFromPip()
+        return true
+    }
     open fun downloadVideo() {}
     open fun close() {}
     open fun closeSession() { close() }
@@ -4545,6 +4554,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             isCurrentlyInPip = false
             pipExitedWhilePausedAtMs = 0L
             closedOnPipDismiss = false
+            explicitAudioOnlyFromPip = false
             refreshPipPresentation()
         }
         notifyPointsContext()
@@ -4826,6 +4836,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             isCurrentlyInPip = true
             pipExitedWhilePausedAtMs = 0L
             closedOnPipDismiss = false
+            explicitAudioOnlyFromPip = false
             cancelOrEndHoldFor2xSpeed(restoreSpeed = true)
         } else {
             val wasInPip = isCurrentlyInPip
@@ -4906,6 +4917,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
     override fun onStart() {
         super.onStart()
+        explicitAudioOnlyFromPip = false
         danmakuController?.setScreenVisible(true)
         if (videoType == STREAM && _binding != null) {
             if (streamEnded || viewModel.streamOffline.value) {

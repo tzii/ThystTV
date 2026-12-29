@@ -56,10 +56,10 @@ internal class DanmakuLaneScheduler<T>(
         fun rightAt(nowMs: Long): Float = xAt(nowMs) + widthPx
     }
 
-    private data class PendingItem<T>(
+    internal class PendingItem<T>(
         val payload: T,
-        val widthPx: Float,
-        val heightPx: Float,
+        var widthPx: Float,
+        var heightPx: Float,
         val enqueuedAtMs: Long,
     )
 
@@ -196,8 +196,21 @@ internal class DanmakuLaneScheduler<T>(
         }
     }
 
+    /** Zero-allocation iteration over queued (pending) items waiting for a free lane. */
+    inline fun forEachPending(block: (PendingItem<T>) -> Unit) {
+        val items = pendingSnapshotInternal()
+        var i = 0
+        while (i < items.size) {
+            block(items[i])
+            i++
+        }
+    }
+
     @PublishedApi
     internal fun activeSnapshotInternal(): List<ActiveItem<T>> = active
+
+    @PublishedApi
+    internal fun pendingSnapshotInternal(): ArrayDeque<PendingItem<T>> = pending
 
     fun hasWork(): Boolean = active.isNotEmpty() || pending.isNotEmpty()
 

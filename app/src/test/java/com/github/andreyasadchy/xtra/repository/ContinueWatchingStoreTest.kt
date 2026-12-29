@@ -90,4 +90,21 @@ class ContinueWatchingStoreTest {
         accounts.edit { putString(C.USER_ID, "11") }
         assertEquals("11", store.owner)
     }
+
+    @Test fun `stale per-video generations cannot overwrite newer ownership or clear`() {
+        val gen1 = store.releaseAndNextGeneration("11", 1L, mediaActive = false)!!
+        val gen2 = store.releaseAndNextGeneration("22", 1L, mediaActive = false)!!
+
+        // Newer open finishes first and records account 22.
+        assertTrue(store.addIfCurrent(entry(1L, openedAt = 20, owner = "22"), gen2))
+        // Delayed older open for account 11 must be rejected.
+        assertFalse(store.addIfCurrent(entry(1L, openedAt = 10, owner = "11"), gen1))
+        assertEquals(listOf("22"), store.entries().map { it.owner })
+
+        // Clearing invalidates any still-pending generation too.
+        val gen3 = store.releaseAndNextGeneration("33", 2L, mediaActive = false)!!
+        store.clear()
+        assertFalse(store.addIfCurrent(entry(2L, openedAt = 30, owner = "33"), gen3))
+        assertTrue(store.entries().isEmpty())
+    }
 }

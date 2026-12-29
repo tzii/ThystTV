@@ -416,32 +416,29 @@ class Media3Fragment : PlayerFragment() {
                                                 && networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                                         if (isNetworkAvailable) {
                                             val skipAccessToken = requireContext().prefs().getString(C.TOKEN_SKIP_VIDEO_ACCESS_TOKEN, "2")?.toIntOrNull() ?: 2
-                                            when {
-                                                skipAccessToken == 1 && viewModel.shouldRetry && responseCode != 0 -> {
+                                            when (VodForegroundErrorPolicy.decide(
+                                                responseCode = responseCode,
+                                                skipAccessToken = skipAccessToken,
+                                                shouldRetryTokenFallback = viewModel.shouldRetry,
+                                            )) {
+                                                VodForegroundErrorPolicy.Action.RETRY_WITH_TOKEN -> {
                                                     viewModel.shouldRetry = false
                                                     playVideo(false, player?.currentPosition)
                                                 }
-                                                skipAccessToken == 2 && viewModel.shouldRetry && responseCode != 0 -> {
+                                                VodForegroundErrorPolicy.Action.RETRY_WITHOUT_TOKEN -> {
                                                     viewModel.shouldRetry = false
                                                     playVideo(true, player?.currentPosition)
                                                 }
-                                                responseCode == 403 -> {
+                                                VodForegroundErrorPolicy.Action.SHOW_SUBSCRIBERS_ONLY -> {
                                                     Toast.makeText(requireContext(), R.string.video_subscribers_only, Toast.LENGTH_LONG).show()
                                                 }
-                                                else -> {
+                                                VodForegroundErrorPolicy.Action.SHOW_ERROR_STOPPED -> {
                                                     Toast.makeText(requireContext(), R.string.player_error, Toast.LENGTH_SHORT).show()
-                                                    viewLifecycleOwner.lifecycleScope.launch {
-                                                        delay(1500L)
-                                                        try {
-                                                            player?.prepare()
-                                                        } catch (e: Exception) {
-                                                        }
-                                                    }
                                                 }
                                             }
                                         }
                                     }
-                                }, MoreExecutors.directExecutor())
+                                }, ContextCompat.getMainExecutor(requireContext()))
                             }
                         }
                     }
@@ -741,8 +738,9 @@ class Media3Fragment : PlayerFragment() {
         audioOnlyPending = false
         // The tap waited in PiP for this; leaving PiP or stopping cleared it.
         if (isInPipMode()) {
-            startAudioOnly()
-            activity?.moveTaskToBack(false)
+            if (startAudioOnly()) {
+                activity?.moveTaskToBack(false)
+            }
         }
     }
 
@@ -1223,8 +1221,12 @@ class Media3Fragment : PlayerFragment() {
             // first tap waits in PiP for them; a second tap leaves as before.
             audioOnlyPending = !audioOnlyPending && viewModel.started && !rejectedStart && isInPipMode()
             if (audioOnlyPending) return false
-            if (!acceptedStart) return true
+            if (!acceptedStart) {
+                markExplicitAudioOnlyFromPip()
+                return true
+            }
         }
+        markExplicitAudioOnlyFromPip()
         player?.let { player ->
             if (player.isConnected) {
                 savePosition()
@@ -1455,12 +1457,8 @@ class Media3Fragment : PlayerFragment() {
 
     override fun onNetworkRestored() {
         if (isRemotePlayback()) return
-        // Live recovery belongs to the service, including background playback.
-        if (isResumed && videoType != STREAM && videoType != OFFLINE_VIDEO &&
-            player?.playWhenReady == true && player?.playbackState == Player.STATE_IDLE
-        ) {
-            player?.prepare()
-        }
+        // Live and online VoD/clip recovery belong to PlaybackService so automatic retries remain
+        // strictly bounded and never retry permanent errors or reset exhausted retry budgets.
     }
 
     override fun onNetworkLost() {

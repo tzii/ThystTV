@@ -37,6 +37,21 @@ class PlayerPipDismissAndLifecycleTest {
     }
 
     @Test
+    fun pipDismiss_exemptsExplicitAudioOnlyFromPipEvenWhenPipBackgroundAudioDisabled() {
+        assertFalse(
+            PlayerPipPolicy.shouldCloseOnPipDismiss(
+                isTv = false,
+                isInPipMode = true,
+                isInteractive = true,
+                isChangingConfigurations = false,
+                isRemotePlayback = false,
+                keepAudioOnPipClosed = false,
+                explicitAudioOnlyFromPip = true,
+            )
+        )
+    }
+
+    @Test
     fun pipDismiss_preservesPlayerWhenScreenLockedOrCastingOrRotatingOrNotInPipOrTv() {
         // Screen locked while in PiP (handled by player_background_audio_pip_locked)
         assertFalse(PlayerPipPolicy.shouldCloseOnPipDismiss(false, true, false, false, false, false))

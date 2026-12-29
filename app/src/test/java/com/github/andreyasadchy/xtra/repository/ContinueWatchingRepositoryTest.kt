@@ -10,6 +10,7 @@ import com.github.andreyasadchy.xtra.model.ui.Video
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -219,5 +220,45 @@ class ContinueWatchingRepositoryTest {
         ContinueWatchingRepository(television, player, graphQL).onVideoOpened(video(1), false)
         verifyBlocking(player, never()) { getVideoPosition(any()) }
         assertTrue(store.entries().isEmpty())
+    }
+
+    @Test
+    fun `delayed ownership lookup from an older account cannot overwrite a newer account`() {
+        val firstLookupStarted = CompletableDeferred<Unit>()
+        val releaseFirstLookup = CompletableDeferred<Unit>()
+        var lookupCalls = 0
+        val racingPlayer = mock<PlayerRepository> {
+            on { loadVideoPositions() } doAnswer { positions }
+            onBlocking { getVideoPosition(any()) } doAnswer { call ->
+                val callNum = ++lookupCalls
+                if (callNum == 1) {
+                    firstLookupStarted.complete(Unit)
+                    runBlocking { releaseFirstLookup.await() }
+                    VideoPosition(call.getArgument(0), 10 * 60_000L)
+                } else {
+                    VideoPosition(call.getArgument(0), 20 * 60_000L)
+                }
+            }
+        }
+        val racingRepo = ContinueWatchingRepository(context, racingPlayer, graphQL)
+
+        // Account 11 opens video 1; its DB lookup suspends.
+        signIn("11")
+        racingRepo.onVideoOpened(video(1), mediaActive = false)
+        runBlocking { withTimeout(5_000) { firstLookupStarted.await() } }
+
+        // Account 22 signs in and opens video 1; its DB lookup completes FIRST.
+        signIn("22")
+        racingRepo.onVideoOpened(video(1), mediaActive = false)
+        eventually { store.entries().any { it.videoId == 1L && it.owner == "22" } }
+
+        // Now account 11's delayed lookup finishes -> must NOT overwrite account 22's ownership!
+        releaseFirstLookup.complete(Unit)
+        Thread.sleep(100)
+
+        val entries = store.entries().filter { it.videoId == 1L }
+        assertEquals(1, entries.size)
+        assertEquals("22", entries.single().owner)
+        assertEquals(20 * 60_000L, entries.single().unownedPositionMs)
     }
 }
