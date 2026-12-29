@@ -142,6 +142,14 @@
             app:singleLineTitle="false" />
 
         <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="player_hold_speed_2x"
+            android:title="@string/player_hold_speed_2x"
+            android:summary="@string/player_hold_speed_2x_summary"
+            app:iconSpaceReserved="false"
+            app:singleLineTitle="false" />
+
+        <SwitchPreferenceCompat
             android:defaultValue="false"
             android:key="player_extended_zoom"
             android:title="@string/player_extended_zoom"

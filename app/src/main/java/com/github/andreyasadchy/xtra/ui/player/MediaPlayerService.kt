@@ -89,9 +89,17 @@ class MediaPlayerService : Service() {
     private var sleepTimerEndTime = 0L
     private var lastSavedPosition: Long? = null
     private var savePositionTimer: Timer? = null
+    @Volatile
+    private var shuttingDown = false
+
+    fun markShuttingDown() {
+        shuttingDown = true
+    }
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
+        shuttingDown = false
         val player = MediaPlayer().apply {
             setWakeMode(this@MediaPlayerService, PowerManager.PARTIAL_WAKE_LOCK)
         }
@@ -677,7 +685,7 @@ class MediaPlayerService : Service() {
                 }
             }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder {
@@ -689,6 +697,8 @@ class MediaPlayerService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        shuttingDown = true
+        PlaybackSessionOwner.markTaskRemoved()
         savePosition()
         player?.pause()
         updatePlayingState()
@@ -697,6 +707,9 @@ class MediaPlayerService : Service() {
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         wifiLock?.release()
         player?.release()
         session?.release()
@@ -707,6 +720,13 @@ class MediaPlayerService : Service() {
     }
 
     companion object {
+        @Volatile
+        internal var activeInstance: MediaPlayerService? = null
+
+        fun hasLiveInstance(): Boolean {
+            val instance = activeInstance ?: return false
+            return !instance.shuttingDown
+        }
         private const val NOTIFICATION_ID = DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID
         private const val GROUP_KEY = "com.github.andreyasadchy.xtra.PLAYBACK_NOTIFICATIONS"
 

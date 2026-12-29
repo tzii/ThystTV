@@ -1162,4 +1162,29 @@ class PlayerViewModel @Inject constructor(
             Result.failure(e)
         }
     }
+
+    internal suspend fun sendMinuteWatched(
+        networkLibrary: String?,
+        userId: String,
+        streamId: String,
+        channelId: String,
+        channelLogin: String,
+    ) {
+        playerRepository.sendMinuteWatched(networkLibrary, userId, streamId, channelId, channelLogin)
+    }
+
+    internal suspend fun fetchAvailableChannelPointsClaimId(
+        networkLibrary: String?,
+        headers: Map<String, String>,
+        channelLogin: String,
+    ): String? = graphQLRepository.loadChannelPointsContext(networkLibrary, headers, channelLogin)
+        .data?.community?.channel?.self?.communityPoints?.availableClaim?.id
+
+    internal suspend fun claimChannelPointsBonus(
+        networkLibrary: String?,
+        headers: Map<String, String>,
+        channelId: String,
+        claimId: String,
+    ): Boolean = graphQLRepository.loadClaimPoints(networkLibrary, headers, channelId, claimId)
+        .errors.isNullOrEmpty()
 }

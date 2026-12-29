@@ -15,6 +15,8 @@ internal object PlaybackSessionOwner {
     private var bridge: WeakReference<PlayerCastBridge>? = null
     private var castStopper: (() -> Unit)? = null
     private var stoppedRequest: String? = null
+    @Volatile
+    private var taskRemoved: Boolean = false
 
     fun register(player: Player, castBridge: PlayerCastBridge? = null, stopCasting: (() -> Unit)? = null) {
         owner = WeakReference(player)
@@ -24,6 +26,25 @@ internal object PlaybackSessionOwner {
 
     fun unregister(player: Player) {
         if (owner?.get() === player) { owner = null; bridge = null; castStopper = null }
+    }
+
+    fun markTaskRemoved() {
+        taskRemoved = true
+    }
+
+    fun clearTaskRemoved() {
+        taskRemoved = false
+    }
+
+    val wasTaskRemoved: Boolean
+        get() = taskRemoved
+
+    fun consumeTaskRemovedIfStale(hasLiveService: Boolean): Boolean {
+        val removed = taskRemoved
+        if (removed && !hasLiveService) {
+            taskRemoved = false
+        }
+        return removed
     }
 
     fun hasMedia(): Boolean = owner?.get()?.let {

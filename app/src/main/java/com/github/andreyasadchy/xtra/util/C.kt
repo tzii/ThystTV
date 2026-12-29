@@ -209,6 +209,7 @@ object C {
     const val PLAYER_GESTURES_SENSITIVITY = "player_gestures_sensitivity"
     const val PLAYER_GESTURES_ZONE_SPLIT = "player_gestures_zone_split"
     const val PLAYER_GESTURES_SWIPE_CHAT = "player_gestures_swipe_chat"
+    const val PLAYER_HOLD_SPEED_2X = "player_hold_speed_2x"
     const val PLAYER_GESTURE_FEEDBACK_STYLE = "player_gesture_feedback_style"
     const val PLAYER_EXTENDED_ZOOM = "player_extended_zoom"
     const val PLAYER_GESTURE_GUIDE_VERSION = "player_gesture_guide_version"

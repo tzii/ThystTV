@@ -60,12 +60,14 @@ import com.github.andreyasadchy.xtra.player.lowlatency.CronetDataSource
 import com.github.andreyasadchy.xtra.player.lowlatency.HlsPlaylistParser
 import com.github.andreyasadchy.xtra.player.lowlatency.HttpEngineDataSource
 import com.github.andreyasadchy.xtra.player.lowlatency.OkHttpDataSource
+import com.github.andreyasadchy.xtra.repository.GraphQLRepository
 import com.github.andreyasadchy.xtra.repository.OfflineRepository
 import com.github.andreyasadchy.xtra.repository.PlayerRepository
 import com.github.andreyasadchy.xtra.ui.main.MainActivity
 import com.github.andreyasadchy.xtra.ui.main.TvResumeStore
 import com.github.andreyasadchy.xtra.util.BuildFeatures
 import com.github.andreyasadchy.xtra.util.C
+import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
 import com.google.common.util.concurrent.Futures
@@ -114,6 +116,9 @@ class PlaybackService : MediaSessionService() {
     lateinit var playerRepository: PlayerRepository
 
     @Inject
+    lateinit var graphQLRepository: GraphQLRepository
+
+    @Inject
     lateinit var offlineRepository: OfflineRepository
 
     @Inject
@@ -123,6 +128,13 @@ class PlaybackService : MediaSessionService() {
     private var currentChannelId: String? = null
     private var currentChannelName: String? = null
     private var currentChannelLogin: String? = null
+    @Volatile
+    private var currentStreamId: String? = null
+    @Volatile
+    private var chatHandlesMinuteWatched = false
+    @Volatile
+    private var isLivePlaying = false
+    private var pointsWatcher: ChannelPointsWatcher? = null
     private var currentGameId: String? = null
     private var currentGameName: String? = null
     private var lastStatsTime: Long = 0L
@@ -130,6 +142,7 @@ class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var castBridge: PlayerCastBridge? = null
     private var liveRecovery: LivePlaybackRecovery? = null
+    private var vodRecovery: VodPlaybackRecovery? = null
     private var backgroundRetry: BackgroundPlaybackRetry? = null
     private val networkHandler = Handler(Looper.getMainLooper())
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -178,11 +191,74 @@ class PlaybackService : MediaSessionService() {
         liveRecovery = LivePlaybackRecovery(player, Handler(Looper.getMainLooper()), ::isNetworkAvailable, {
             Toast.makeText(this, R.string.live_recovery_exhausted, Toast.LENGTH_LONG).show()
         })
+        vodRecovery = VodPlaybackRecovery(player, Handler(Looper.getMainLooper()), ::isNetworkAvailable)
+        pointsWatcher = ChannelPointsWatcher(
+            scope = statsScope,
+            isEnabled = {
+                ChannelPointsPolicy.shouldCollect(
+                    collectPointsPref = prefs().getBoolean(C.CHAT_POINTS_COLLECT, true),
+                    hasGqlToken = !TwitchApiHelper.getGQLHeaders(this, true)[C.HEADER_TOKEN].isNullOrBlank(),
+                )
+            },
+            isWatching = { login ->
+                liveRecovery?.isLiveSource == true &&
+                    isLivePlaying &&
+                    currentChannelLogin.equals(login, ignoreCase = true)
+            },
+            shouldSendMinuteWatched = {
+                val keepChatOpen = prefs().getBoolean(C.PLAYER_KEEP_CHAT_OPEN, false)
+                val chatActiveNow = chatHandlesMinuteWatched && (!background || keepChatOpen)
+                ChannelPointsPolicy.shouldSendMinuteWatched(
+                    collectPointsPref = prefs().getBoolean(C.CHAT_POINTS_COLLECT, true),
+                    hasGqlToken = !TwitchApiHelper.getGQLHeaders(this, true)[C.HEADER_TOKEN].isNullOrBlank(),
+                    userId = tokenPrefs().getString(C.USER_ID, null),
+                    streamId = currentStreamId,
+                    chatHandlesMinuteWatched = chatActiveNow,
+                )
+            },
+            getUserId = { tokenPrefs().getString(C.USER_ID, null) },
+            getStreamId = { currentStreamId },
+            sendMinuteWatched = { userId, streamId, channelId, channelLogin ->
+                playerRepository.sendMinuteWatched(
+                    prefs().getString(C.NETWORK_LIBRARY, "OkHttp"),
+                    userId,
+                    streamId,
+                    channelId,
+                    channelLogin,
+                )
+            },
+            fetchAvailableClaimId = { channelLogin ->
+                val headers = TwitchApiHelper.getGQLHeaders(this, true)
+                graphQLRepository.loadChannelPointsContext(
+                    prefs().getString(C.NETWORK_LIBRARY, "OkHttp"),
+                    headers,
+                    channelLogin,
+                ).data?.community?.channel?.self?.communityPoints?.availableClaim?.id
+            },
+            claimBonus = { channelId, claimId ->
+                val headers = TwitchApiHelper.getGQLHeaders(this, true)
+                val response = graphQLRepository.loadClaimPoints(
+                    prefs().getString(C.NETWORK_LIBRARY, "OkHttp"),
+                    headers,
+                    channelId,
+                    claimId,
+                )
+                response.errors.isNullOrEmpty()
+            },
+            onBonusClaimed = {
+                if (prefs().getBoolean(C.CHAT_POINTS_NOTIFY, false)) {
+                    networkHandler.post {
+                        Toast.makeText(this, R.string.points_claimed, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+        )
         watchRecoveryConnectivity()
         backgroundRetry = BackgroundPlaybackRetry(player, Handler(Looper.getMainLooper())).also(player::addListener)
         player.addListener(
             object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    isLivePlaying = isPlaying && liveRecovery?.isLiveSource == true
                     if (isPlaying) {
                         lastStatsTime = System.currentTimeMillis()
                         if (savePositionTimer == null && (videoId != null || offlineVideoId != null)) {
@@ -206,6 +282,7 @@ class PlaybackService : MediaSessionService() {
 
                 override fun onPlayerError(error: PlaybackException) {
                     backgroundRetry?.onError(error, background && liveRecovery?.isLiveSource != true &&
+                        vodRecovery?.isActiveSource != true &&
                         player.deviceInfo.playbackType != androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE)
                 }
 
@@ -229,6 +306,7 @@ class PlaybackService : MediaSessionService() {
             bridge.guardCommands(object : ForwardingSimpleBasePlayer(player) {
                 override fun handlePrepare(): ListenableFuture<*> {
                     liveRecovery?.onExplicitPrepare()
+                    vodRecovery?.onExplicitPrepare()
                     return super.handlePrepare()
                 }
 
@@ -331,7 +409,9 @@ class PlaybackService : MediaSessionService() {
                                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                             }
                             START_STREAM -> {
+                                PlaybackSessionOwner.clearTaskRemoved()
                                 liveRecovery?.startSource(true, customCommand.customExtras.getBoolean(CUSTOM_PROXY))
+                                vodRecovery?.startSource(false)
                                 val uri = customCommand.customExtras.getString(URI)
                                 val title = customCommand.customExtras.getString(TITLE)
                                 val channelId = customCommand.customExtras.getString(CHANNEL_ID)
@@ -343,9 +423,17 @@ class PlaybackService : MediaSessionService() {
                                 currentChannelId = channelId
                                 currentChannelName = channelName
                                 currentChannelLogin = channelLogin
+                                currentStreamId = customCommand.customExtras.getString(STREAM_ID)
+                                chatHandlesMinuteWatched = customCommand.customExtras.getBoolean(CHAT_HANDLES_MINUTES, false)
                                 currentGameId = gameId
                                 currentGameName = gameName
                                 lastStatsTime = if (session.player.isPlaying) System.currentTimeMillis() else 0L
+                                isLivePlaying = session.player.isPlaying
+                                if (!channelId.isNullOrBlank() && !channelLogin.isNullOrBlank()) {
+                                    pointsWatcher?.start(channelId, channelLogin)
+                                } else {
+                                    pointsWatcher?.stop()
+                                }
                                 videoId = null
                                 offlineVideoId = null
                                 proxyMediaPlaylist = false
@@ -473,6 +561,10 @@ class PlaybackService : MediaSessionService() {
                                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                             }
                             START_VIDEO -> {
+                                PlaybackSessionOwner.clearTaskRemoved()
+                                pointsWatcher?.stop()
+                                currentStreamId = null
+                                isLivePlaying = false
                                 liveRecovery?.startSource(false)
                                 val uri = customCommand.customExtras.getString(URI)
                                 val title = customCommand.customExtras.getString(TITLE)
@@ -485,12 +577,21 @@ class PlaybackService : MediaSessionService() {
                                 currentChannelId = channelId
                                 currentChannelName = channelName
                                 currentChannelLogin = channelLogin
+                                currentStreamId = customCommand.customExtras.getString(STREAM_ID)
+                                chatHandlesMinuteWatched = customCommand.customExtras.getBoolean(CHAT_HANDLES_MINUTES, false)
                                 currentGameId = gameId
                                 currentGameName = gameName
                                 lastStatsTime = if (session.player.isPlaying) System.currentTimeMillis() else 0L
+                                isLivePlaying = session.player.isPlaying
+                                if (!channelId.isNullOrBlank() && !channelLogin.isNullOrBlank()) {
+                                    pointsWatcher?.start(channelId, channelLogin)
+                                } else {
+                                    pointsWatcher?.stop()
+                                }
                                 val newId = customCommand.customExtras.getLong(VIDEO_ID).takeIf { it != 0L }
                                 // A local replay has no id, and neither does the live stream it replaces.
                                 val isLocalReplay = liveDvr.isReplayUri(uri)
+                                vodRecovery?.startSource(!isLocalReplay)
                                 if (isLocalReplay) liveDvr.replayStarted() else liveDvr.otherSourceStarted()
                                 val continuesCurrent = if (isLocalReplay) {
                                     session.player.currentMediaItem?.localConfiguration?.uri?.toString() == uri
@@ -544,8 +645,13 @@ class PlaybackService : MediaSessionService() {
                                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                             }
                             START_CLIP -> {
+                                PlaybackSessionOwner.clearTaskRemoved()
+                                pointsWatcher?.stop()
+                                currentStreamId = null
+                                isLivePlaying = false
                                 liveDvr.otherSourceStarted()
                                 liveRecovery?.startSource(false)
+                                vodRecovery?.startSource(true)
                                 val uri = customCommand.customExtras.getString(URI)
                                 val title = customCommand.customExtras.getString(TITLE)
                                 val channelId = customCommand.customExtras.getString(CHANNEL_ID)
@@ -557,9 +663,17 @@ class PlaybackService : MediaSessionService() {
                                 currentChannelId = channelId
                                 currentChannelName = channelName
                                 currentChannelLogin = channelLogin
+                                currentStreamId = customCommand.customExtras.getString(STREAM_ID)
+                                chatHandlesMinuteWatched = customCommand.customExtras.getBoolean(CHAT_HANDLES_MINUTES, false)
                                 currentGameId = gameId
                                 currentGameName = gameName
                                 lastStatsTime = if (session.player.isPlaying) System.currentTimeMillis() else 0L
+                                isLivePlaying = session.player.isPlaying
+                                if (!channelId.isNullOrBlank() && !channelLogin.isNullOrBlank()) {
+                                    pointsWatcher?.start(channelId, channelLogin)
+                                } else {
+                                    pointsWatcher?.stop()
+                                }
                                 videoId = null
                                 offlineVideoId = null
                                 val networkLibrary = prefs().getString(C.NETWORK_LIBRARY, "OkHttp")
@@ -600,9 +714,14 @@ class PlaybackService : MediaSessionService() {
                                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                             }
                             START_OFFLINE_VIDEO -> {
+                                PlaybackSessionOwner.clearTaskRemoved()
+                                pointsWatcher?.stop()
+                                currentStreamId = null
+                                isLivePlaying = false
                                 liveDvr.otherSourceStarted()
                                 bridge.handoff.clear()
                                 liveRecovery?.startSource(false)
+                                vodRecovery?.startSource(false)
                                 val uri = customCommand.customExtras.getString(URI)
                                 val title = customCommand.customExtras.getString(TITLE)
                                 val channelId = customCommand.customExtras.getString(CHANNEL_ID)
@@ -614,9 +733,17 @@ class PlaybackService : MediaSessionService() {
                                 currentChannelId = channelId
                                 currentChannelName = channelName
                                 currentChannelLogin = channelLogin
+                                currentStreamId = customCommand.customExtras.getString(STREAM_ID)
+                                chatHandlesMinuteWatched = customCommand.customExtras.getBoolean(CHAT_HANDLES_MINUTES, false)
                                 currentGameId = gameId
                                 currentGameName = gameName
                                 lastStatsTime = if (session.player.isPlaying) System.currentTimeMillis() else 0L
+                                isLivePlaying = session.player.isPlaying
+                                if (!channelId.isNullOrBlank() && !channelLogin.isNullOrBlank()) {
+                                    pointsWatcher?.start(channelId, channelLogin)
+                                } else {
+                                    pointsWatcher?.stop()
+                                }
                                 val newId = customCommand.customExtras.getInt(VIDEO_ID).takeIf { it != 0 }
                                 val position = if (offlineVideoId == newId && session.player.currentMediaItem != null) {
                                     session.player.currentPosition
@@ -662,6 +789,20 @@ class PlaybackService : MediaSessionService() {
                             }
                             TOGGLE_PROXY -> {
                                 proxyMediaPlaylist = customCommand.customExtras.getBoolean(USING_PROXY)
+                                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                            }
+                            UPDATE_POINTS_CONTEXT -> {
+                                customCommand.customExtras.getString(STREAM_ID)?.takeIf { it.isNotBlank() }?.let {
+                                    currentStreamId = it
+                                }
+                                if (customCommand.customExtras.containsKey(CHAT_HANDLES_MINUTES)) {
+                                    chatHandlesMinuteWatched = customCommand.customExtras.getBoolean(CHAT_HANDLES_MINUTES)
+                                }
+                                val chId = currentChannelId
+                                val chLogin = currentChannelLogin
+                                if (liveRecovery?.isLiveSource == true && !chId.isNullOrBlank() && !chLogin.isNullOrBlank()) {
+                                    pointsWatcher?.start(chId, chLogin)
+                                }
                                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                             }
                             SET_SLEEP_TIMER -> {
@@ -735,7 +876,7 @@ class PlaybackService : MediaSessionService() {
                             GET_ERROR_CODE -> {
                                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply {
                                     putInt(RESULT, LivePlaybackRecovery.httpCode(session.player.playerError))
-                                    putBoolean(RECOVERING, liveRecovery?.isErrorHandled == true)
+                                    putBoolean(RECOVERING, liveRecovery?.isErrorHandled == true || vodRecovery?.isRecovering == true)
                                     putBoolean(RECOVERY_EXHAUSTED, liveRecovery?.isExhausted == true)
                                 }))
                             }
@@ -878,6 +1019,10 @@ class PlaybackService : MediaSessionService() {
     internal fun closeSource(request: String?, disconnect: Boolean) {
         if (request == null || request != sourceRequest) return
         sourceRequest = null
+        pointsWatcher?.stop()
+        currentStreamId = null
+        isLivePlaying = false
+        vodRecovery?.startSource(false)
         liveDvr.sourceClosed()
         savePosition()
         castBridge?.handoff?.cancelPending(clearOwnership = true)
@@ -949,7 +1094,11 @@ class PlaybackService : MediaSessionService() {
             private fun update() {
                 if (networkCallback !== this) return
                 networkHandler.post {
-                    if (networkCallback === this) liveRecovery?.onConnectivityChanged(isNetworkAvailable())
+                    if (networkCallback === this) {
+                        val available = isNetworkAvailable()
+                        liveRecovery?.onConnectivityChanged(available)
+                        vodRecovery?.onConnectivityChanged(available)
+                    }
                 }
             }
             override fun onAvailable(network: Network) = update()
@@ -978,6 +1127,12 @@ class PlaybackService : MediaSessionService() {
                 return
             }
         }
+        PlaybackSessionOwner.markTaskRemoved()
+        sourceRequest = null
+        pointsWatcher?.stop()
+        currentStreamId = null
+        isLivePlaying = false
+        vodRecovery?.startSource(false)
         savePosition()
         mediaSession?.player?.clearMediaItems()
         pauseAllPlayersAndStopSelf()
@@ -989,6 +1144,10 @@ class PlaybackService : MediaSessionService() {
         stopRecoveryConnectivity()
         liveRecovery?.dispose()
         liveRecovery = null
+        vodRecovery?.dispose()
+        vodRecovery = null
+        pointsWatcher?.stop()
+        pointsWatcher = null
         backgroundRetry?.reset()
         backgroundRetry = null
         castBridge?.dispose()
@@ -1032,6 +1191,7 @@ class PlaybackService : MediaSessionService() {
         const val GET_CAST_AVAILABLE = "getCastAvailable"
         const val TOGGLE_DYNAMICS_PROCESSING = "toggleDynamicsProcessing"
         const val TOGGLE_PROXY = "toggleProxy"
+        const val UPDATE_POINTS_CONTEXT = "updatePointsContext"
         const val SET_SLEEP_TIMER = "setSleepTimer"
         const val CHECK_ADS = "checkAds"
         const val GET_QUALITIES = "getQualities"
@@ -1052,6 +1212,8 @@ class PlaybackService : MediaSessionService() {
         const val CHANNEL_NAME = "channelName"
         const val CHANNEL_LOGIN = "channelLogin"
         const val CHANNEL_LOGO = "channelLogo"
+        const val STREAM_ID = "streamId"
+        const val CHAT_HANDLES_MINUTES = "chatHandlesMinutes"
         const val GAME_ID = "gameId"
         const val GAME_NAME = "gameName"
         const val USING_PROXY = "usingProxy"

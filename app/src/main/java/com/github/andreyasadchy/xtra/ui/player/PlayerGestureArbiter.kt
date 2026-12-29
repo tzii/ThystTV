@@ -38,6 +38,7 @@ class PlayerGestureArbiter(
         CHAT_SWIPE,
         MAGNIFIED_PAN,
         DOUBLE_TAP_CHAT,
+        HOLD_SPEED_2X,
         PINCH_DISPLAY_MODE,
     }
 
@@ -128,6 +129,18 @@ class PlayerGestureArbiter(
     fun onDoubleTapClaimed(): Boolean {
         if (owner != Owner.IDLE || isPinchCandidate) return false
         owner = Owner.DOUBLE_TAP_CHAT
+        return true
+    }
+
+    /**
+     * Hold-for-2× speed claims the sequence once the press-and-hold threshold elapses.
+     * Denied if any other gesture already owns the sequence or a pinch candidate exists.
+     */
+    fun tryClaimHoldSpeed(): Boolean {
+        if (owner != Owner.IDLE) return false
+        if (isPinchCandidate) return false
+        if (isSingleFingerSuppressed) return false
+        owner = Owner.HOLD_SPEED_2X
         return true
     }
 

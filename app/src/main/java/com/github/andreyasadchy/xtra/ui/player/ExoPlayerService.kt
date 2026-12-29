@@ -85,9 +85,17 @@ class ExoPlayerService : Service() {
     private var sleepTimerEndTime = 0L
     private var lastSavedPosition: Long? = null
     private var savePositionTimer: Timer? = null
+    @Volatile
+    private var shuttingDown = false
+
+    fun markShuttingDown() {
+        shuttingDown = true
+    }
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
+        shuttingDown = false
         val player = ExoPlayer.Builder(this).apply {
             setLoadControl(
                 DefaultLoadControl.Builder().apply {
@@ -609,7 +617,7 @@ class ExoPlayerService : Service() {
             INTENT_PLAY_PAUSE -> Util.handlePlayPauseButtonAction(player)
             INTENT_FAST_FORWARD -> player?.seekForward()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder {
@@ -621,6 +629,8 @@ class ExoPlayerService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        shuttingDown = true
+        PlaybackSessionOwner.markTaskRemoved()
         savePosition()
         player?.clearMediaItems()
         player?.playWhenReady = false
@@ -628,6 +638,9 @@ class ExoPlayerService : Service() {
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         serviceScope.cancel()
         player?.release()
         session?.release()
@@ -638,6 +651,13 @@ class ExoPlayerService : Service() {
     }
 
     companion object {
+        @Volatile
+        internal var activeInstance: ExoPlayerService? = null
+
+        fun hasLiveInstance(): Boolean {
+            val instance = activeInstance ?: return false
+            return !instance.shuttingDown && instance.player?.currentMediaItem != null
+        }
         private const val NOTIFICATION_ID = DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID
         private const val GROUP_KEY = "com.github.andreyasadchy.xtra.PLAYBACK_NOTIFICATIONS"
 

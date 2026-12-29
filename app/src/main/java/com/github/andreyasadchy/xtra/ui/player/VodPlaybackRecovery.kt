@@ -1,0 +1,225 @@
+package com.github.andreyasadchy.xtra.ui.player
+
+import android.os.Handler
+import android.os.SystemClock
+import androidx.annotation.OptIn
+import androidx.media3.common.DeviceInfo
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+
+/**
+ * Bounded reconnect recovery for online VoD and clip playback (foreground, PiP, and background).
+ *
+ * Unlike [LivePlaybackRecovery], this preserves the viewer's exact VoD playback position and
+ * never seeks to the default/live position. It resumes automatically when:
+ * - a transient network error stops playback (waiting for validated connectivity without
+ *   spamming retries while offline), or
+ * - connectivity returns after a brief connection loss stopped an actively playing VoD.
+ *
+ * Paused playback, permanent errors (e.g. 403/404/decoding), Cast sessions, offline files,
+ * local DVR replays, and live streams are never touched.
+ */
+@OptIn(UnstableApi::class)
+internal class VodPlaybackRecovery(
+    private val player: Player,
+    private val handler: Handler,
+    private val networkAvailable: () -> Boolean,
+) : Player.Listener {
+    private var active = false
+    private var disposed = false
+    private var owner: MediaItem? = null
+    private var attempts = 0
+    private var retry: Runnable? = null
+    private var healthy: Runnable? = null
+    private var offlineObserved = false
+    private var networkResumeUsed = false
+
+    val isActiveSource get() = active
+    val isRecovering get() = retry != null
+
+    init {
+        player.addListener(this)
+    }
+
+    /** Called when a source starts or closes; [onlineVodOrClip] is true only for network VoDs/clips. */
+    fun startSource(onlineVodOrClip: Boolean) {
+        cancelCallbacks()
+        active = onlineVodOrClip
+        owner = null
+        attempts = 0
+        offlineObserved = !networkAvailable()
+        networkResumeUsed = false
+    }
+
+    /** Rearm recovery after an explicit user retry/prepare on a failed VoD. */
+    fun onExplicitPrepare() {
+        if (disposed || !active || player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) return
+        if (player.playbackState != Player.STATE_IDLE) return
+        cancelCallbacks()
+        attempts = 0
+        networkResumeUsed = false
+    }
+
+    /**
+     * When connectivity returns after an observed outage, resume a VoD that was stopped by
+     * network loss (e.g. `onNetworkLost()` calling `stop()`) or stalled in a transient error,
+     * while playback intent (`playWhenReady`) is still true.
+     */
+    fun onConnectivityChanged(available: Boolean) {
+        if (disposed) return
+        val returned = offlineObserved && available
+        offlineObserved = !available
+        if (!returned || !active || !eligible()) return
+        val item = player.currentMediaItem ?: return
+        if (owner != null && !sameSource(owner, item)) return
+        if (player.playbackState != Player.STATE_IDLE) return
+        val error = player.playerError
+        if (error != null && !LivePlaybackRecovery.isTransient(error)) return
+        // If a retry is already waiting for connectivity, let it fire immediately.
+        if (retry != null) {
+            cancelRetry()
+            player.prepare()
+            return
+        }
+        if (error == null) {
+            // Stopped cleanly by onNetworkLost() while playWhenReady remained true: resume immediately.
+            attempts = 0
+            networkResumeUsed = false
+            player.prepare()
+        } else if (!networkResumeUsed) {
+            // Exhausted retries during outage; connectivity just returned -> grant one fresh episode.
+            networkResumeUsed = true
+            attempts = 0
+            schedule()
+        }
+    }
+
+    override fun onPlayerError(error: PlaybackException) {
+        cancelHealthy()
+        if (eligible() && LivePlaybackRecovery.isTransient(error)) {
+            schedule()
+        } else {
+            cancelRetry()
+        }
+    }
+
+    override fun onEvents(player: Player, events: Player.Events) {
+        if (!sameSource(owner, player.currentMediaItem)) {
+            cancelCallbacks()
+            owner = player.currentMediaItem
+            attempts = 0
+            networkResumeUsed = false
+        }
+        if (!eligible()) {
+            cancelCallbacks()
+            return
+        }
+        if (player.playbackState == Player.STATE_ENDED) {
+            cancelCallbacks()
+            return
+        }
+        if (player.playbackState == Player.STATE_IDLE && player.playerError == null) {
+            // Stopped cleanly (for example by onNetworkLost() when offline): cancel any pending error
+            // retry, keep ownership so onConnectivityChanged(true) can resume if offline was observed.
+            cancelRetry()
+            cancelHealthy()
+            return
+        }
+        if (player.isPlaying) {
+            cancelRetry()
+            if (healthy == null && attempts > 0) {
+                healthy = Runnable {
+                    healthy = null
+                    if (eligible() && player.isPlaying) {
+                        attempts = 0
+                        networkResumeUsed = false
+                    }
+                }.also { handler.postDelayed(it, HEALTHY_MS) }
+            }
+        } else {
+            cancelHealthy()
+        }
+    }
+
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (!playWhenReady) cancelRetry()
+    }
+
+    override fun onDeviceInfoChanged(deviceInfo: DeviceInfo) {
+        if (deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) cancelCallbacks()
+    }
+
+    private fun eligible(): Boolean = !disposed &&
+        active &&
+        player.playWhenReady &&
+        player.currentMediaItem != null &&
+        player.deviceInfo.playbackType != DeviceInfo.PLAYBACK_TYPE_REMOTE
+
+    private fun schedule() {
+        if (retry != null || attempts >= DELAYS.size) return
+        owner = player.currentMediaItem
+        val item = owner
+        val deadline = SystemClock.uptimeMillis() + NETWORK_WAIT_MS
+        val task = object : Runnable {
+            override fun run() {
+                if (retry !== this) return
+                if (!eligible() || !sameSource(player.currentMediaItem, item)) {
+                    cancelRetry()
+                    return
+                }
+                if (!networkAvailable()) {
+                    offlineObserved = true
+                    if (SystemClock.uptimeMillis() >= deadline) {
+                        cancelRetry()
+                    } else {
+                        handler.postDelayed(this, NETWORK_POLL_MS)
+                    }
+                    return
+                }
+                retry = null
+                attempts++
+                if (player.playbackState == Player.STATE_IDLE &&
+                    player.playerError?.let { LivePlaybackRecovery.isTransient(it) } == true
+                ) {
+                    player.prepare()
+                }
+            }
+        }
+        retry = task
+        handler.postDelayed(task, DELAYS[attempts])
+    }
+
+    fun dispose() {
+        disposed = true
+        cancelCallbacks()
+        player.removeListener(this)
+    }
+
+    private fun cancelRetry() {
+        retry?.let(handler::removeCallbacks)
+        retry = null
+    }
+
+    private fun cancelHealthy() {
+        healthy?.let(handler::removeCallbacks)
+        healthy = null
+    }
+
+    private fun cancelCallbacks() {
+        cancelRetry()
+        cancelHealthy()
+    }
+
+    private fun sameSource(first: MediaItem?, second: MediaItem?) = first === second ||
+        (first != null && second != null && first.mediaId == second.mediaId &&
+            first.localConfiguration?.uri == second.localConfiguration?.uri)
+
+    companion object {
+        private val DELAYS = longArrayOf(1_000, 2_500, 5_000, 10_000, 20_000)
+        private const val HEALTHY_MS = 30_000L
+        private const val NETWORK_WAIT_MS = 60_000L
+        private const val NETWORK_POLL_MS = 1_000L
+    }
+}

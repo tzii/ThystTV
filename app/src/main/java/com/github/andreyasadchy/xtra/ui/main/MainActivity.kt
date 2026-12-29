@@ -24,6 +24,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.view.Menu
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewStub
 import android.view.ViewGroup
@@ -84,11 +85,15 @@ import com.github.andreyasadchy.xtra.ui.login.LoginActivity
 import com.github.andreyasadchy.xtra.ui.player.LiveRewind
 import com.github.andreyasadchy.xtra.ui.player.PreparedLiveRewind
 import com.github.andreyasadchy.xtra.ui.player.ExoPlayerFragment
+import com.github.andreyasadchy.xtra.ui.player.ExoPlayerService
 import com.github.andreyasadchy.xtra.ui.player.Media3Fragment
 import com.github.andreyasadchy.xtra.ui.player.MediaPlayerFragment
+import com.github.andreyasadchy.xtra.ui.player.MediaPlayerService
+import com.github.andreyasadchy.xtra.ui.player.PlayerLifecyclePolicy
 import com.github.andreyasadchy.xtra.ui.player.PlayerQualityNetworkProfile
 import com.github.andreyasadchy.xtra.ui.player.PlayerFragment
 import com.github.andreyasadchy.xtra.ui.player.PlaybackSessionOwner
+import com.github.andreyasadchy.xtra.ui.player.TvScreenOffPolicy
 import com.github.andreyasadchy.xtra.ui.player.CastSdk
 import com.github.andreyasadchy.xtra.ui.player.CastStrip
 import com.github.andreyasadchy.xtra.ui.team.TeamFragmentDirections
@@ -142,6 +147,9 @@ class MainActivity : AppCompatActivity() {
     }
     var playerFragment: PlayerFragment? = null
         private set
+    private var tvScreenOffView: View? = null
+    private var tvScreenOffActive = false
+    private var tvScreenOffWakeKeyCode = 0
     private val navigationBounds = Rect()
     private val miniPlayerBounds = Rect()
     private val miniPlayerListSpace by lazy { MiniPlayerListSpace(binding.navHostFragment) }
@@ -241,6 +249,24 @@ class MainActivity : AppCompatActivity() {
         applyTheme()
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        if (savedInstanceState != null) {
+            val restoredPlayer = supportFragmentManager.findFragmentById(R.id.playerContainer) as? PlayerFragment
+            val launchedFromHistory = ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+            val isNotificationLaunch = intent?.action == INTENT_OPEN_PLAYER && !launchedFromHistory
+            val hasLiveService = hasLivePlaybackService()
+            if (restoredPlayer != null && PlayerLifecyclePolicy.shouldDropRestoredPlayerFragment(
+                    isTv = isTelevision(),
+                    hasLiveService = hasLiveService,
+                    isCastActive = PlaybackSessionOwner.hasRemoteMedia(),
+                    isViewModelPlayerOpen = viewModel.isPlayerOpened && !PlaybackSessionOwner.wasTaskRemoved,
+                    isNotificationLaunch = isNotificationLaunch,
+                )
+            ) {
+                supportFragmentManager.beginTransaction().remove(restoredPlayer).commitNowAllowingStateLoss()
+                playerFragment = null
+                viewModel.isPlayerOpened = false
+            }
+        }
         binding.root.viewTreeObserver.addOnPreDrawListener(miniPlayerClearanceListener)
         castStrip = CastSdk.createStrip(this, binding.castStrip)
         UpdateDialogController(this, viewModel.updater, UpdateHost.MAIN)
@@ -539,7 +565,72 @@ class MainActivity : AppCompatActivity() {
         setNavBarColor(newConfig.orientation == Configuration.ORIENTATION_PORTRAIT)
     }
 
+    fun isTvScreenOffActive(): Boolean = tvScreenOffActive
+
+    fun enterTvScreenOff() {
+        if (!isTelevision() || tvScreenOffActive || isFinishing || isDestroyed) return
+        val player = playerFragment ?: return
+        if (player.isRemotePlayback()) return
+        tvScreenOffActive = true
+        tvScreenOffWakeKeyCode = 0
+        player.hideControllerImmediateForScreenOff()
+        player.setTvScreenOffVideoDisabled(true)
+        val overlay = tvScreenOffView ?: View(this).apply {
+            setBackgroundColor(Color.BLACK)
+            isFocusable = false
+            isFocusableInTouchMode = false
+            isClickable = false
+            elevation = 10_000f
+            alpha = 0f
+            visibility = View.GONE
+            findViewById<ViewGroup>(android.R.id.content)?.addView(
+                this,
+                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+            )
+            tvScreenOffView = this
+        }
+        overlay.animate().cancel()
+        overlay.bringToFront()
+        overlay.visibility = View.VISIBLE
+        overlay.animate().alpha(1f).setDuration(250L).start()
+    }
+
+    fun exitTvScreenOff() {
+        if (!tvScreenOffActive && tvScreenOffView?.visibility != View.VISIBLE) return
+        tvScreenOffActive = false
+        playerFragment?.setTvScreenOffVideoDisabled(false)
+        tvScreenOffView?.let { v ->
+            v.animate().cancel()
+            v.alpha = 0f
+            v.visibility = View.GONE
+        }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
+        if (tvScreenOffActive && ev?.actionMasked == MotionEvent.ACTION_DOWN) {
+            exitTvScreenOff()
+            return true
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val screenOffDecision = TvScreenOffPolicy.handleKeyEvent(
+            isActive = tvScreenOffActive,
+            wakeKeyCode = tvScreenOffWakeKeyCode,
+            keyCode = event.keyCode,
+            eventAction = event.action,
+            isCanceled = event.isCanceled,
+        )
+        tvScreenOffWakeKeyCode = screenOffDecision.nextWakeKeyCode
+        when (screenOffDecision.action) {
+            TvScreenOffPolicy.KeyAction.WAKE_AND_CONSUME -> {
+                exitTvScreenOff()
+                return true
+            }
+            TvScreenOffPolicy.KeyAction.CONSUME -> return true
+            TvScreenOffPolicy.KeyAction.PASS_THROUGH -> {}
+        }
         if (isTelevision()) {
             if (playerFragment?.dispatchTvKeyEvent(event) == true) return true
             updateTvNavigationBack()
@@ -602,10 +693,40 @@ class MainActivity : AppCompatActivity() {
             !navigation.isNavigationFocused() && playerFragment?.isMaximized != true && !keyboardVisible
     }
 
+    private fun hasLivePlaybackService(): Boolean =
+        PlaybackSessionOwner.hasMedia() ||
+            ExoPlayerService.hasLiveInstance() ||
+            MediaPlayerService.hasLiveInstance()
+
+    override fun onStart() {
+        val existingPlayer = supportFragmentManager.findFragmentById(R.id.playerContainer) as? PlayerFragment
+        val hasLiveService = hasLivePlaybackService()
+        if (PlayerLifecyclePolicy.shouldDropTaskRemovedPlayerFragment(
+                isTv = isTelevision(),
+                hasFragment = existingPlayer != null,
+                taskRemoved = PlaybackSessionOwner.consumeTaskRemovedIfStale(hasLiveService),
+                hasLiveService = hasLiveService,
+                isCastActive = PlaybackSessionOwner.hasRemoteMedia(),
+            )
+        ) {
+            existingPlayer?.let {
+                supportFragmentManager.beginTransaction().remove(it).commitNowAllowingStateLoss()
+            }
+            playerFragment = null
+            viewModel.isPlayerOpened = false
+        }
+        super.onStart()
+    }
+
     override fun onResume() {
         super.onResume()
         applyRestingOrientation()
         restorePlayerFragment()
+    }
+
+    override fun onStop() {
+        exitTvScreenOff()
+        super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -971,6 +1092,8 @@ class MainActivity : AppCompatActivity() {
 
     /** False when it was refused and the current player carries on. */
     private fun startPlayer(fragment: PlayerFragment): Boolean {
+        exitTvScreenOff()
+        PlaybackSessionOwner.clearTaskRemoved()
         val previous = supportFragmentManager.findFragmentById(R.id.playerContainer) as? PlayerFragment
         // Closing a visible Media3 fragment sends asynchronous service commands.
         // Do not start another backend until the service has actually released its media.
@@ -998,6 +1121,11 @@ class MainActivity : AppCompatActivity() {
         removePlayer(sourceFragment, closeSession = true)
     }
 
+    /** Closes the player cleanly when the user dismisses Picture-in-Picture during stop/backgrounding. */
+    internal fun closePlayerOnPipDismiss(sourceFragment: PlayerFragment) {
+        removePlayer(sourceFragment, closeSession = true, allowStateLoss = true)
+    }
+
     /**
      * Removes a player without closing service media: a rejected start's, which belongs to
      * something else, or one the user stopped casting outside the player, which is already closed.
@@ -1008,17 +1136,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun removePlayer(sourceFragment: PlayerFragment?, closeSession: Boolean) {
+    private fun removePlayer(
+        sourceFragment: PlayerFragment?,
+        closeSession: Boolean,
+        allowStateLoss: Boolean = false,
+    ) {
+        exitTvScreenOff()
         val currentFragment = supportFragmentManager.findFragmentById(R.id.playerContainer) as? PlayerFragment
         if (sourceFragment != null && sourceFragment !== currentFragment) {
             return
         }
         currentFragment?.let {
             if (closeSession) it.closeSession()
-            supportFragmentManager.beginTransaction()
-                .setTransition(FragmentTransaction.TRANSIT_FRAGMENT_FADE)
-                .remove(it)
-                .commit()
+            val tx = supportFragmentManager.beginTransaction()
+            if (!allowStateLoss) {
+                tx.setTransition(FragmentTransaction.TRANSIT_FRAGMENT_FADE)
+            }
+            tx.remove(it)
+            if (allowStateLoss || supportFragmentManager.isStateSaved) {
+                tx.commitAllowingStateLoss()
+            } else {
+                tx.commit()
+            }
         }
         playerFragment = null
         if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {

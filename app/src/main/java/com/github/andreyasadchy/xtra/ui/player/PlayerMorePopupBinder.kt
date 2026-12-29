@@ -108,7 +108,7 @@ internal class PlayerMorePopupBinder(
             if (videoType == PlayerFragment.VIDEO) {
                 if (fragment.liveRewindOrigin() != null) {
                     menuGoLive.visibility = View.VISIBLE
-                    menuGoLive.setOnClickListener { dismissThen(fragment::returnToLiveFromRecording) }
+                    menuGoLive.setOnClickListener { dismissThen { fragment.returnToLiveFromRecording() } }
                 }
                 if (vodGamesAvailable) setVodGames()
                 if (prefs.getBoolean(C.PLAYER_MENU_BOOKMARK, true)) fragment.checkBookmark()
@@ -137,6 +137,10 @@ internal class PlayerMorePopupBinder(
             if (prefs.getBoolean(C.PLAYER_MENU_VOLUME, false)) {
                 menuVolume.visibility = View.VISIBLE
                 menuVolume.setOnClickListener { fragment.showVolumeOverlay() }
+            }
+            if (context.isTelevision() && !fragment.isRemotePlayback()) {
+                menuScreenOff.visibility = View.VISIBLE
+                menuScreenOff.setOnClickListener { dismissThen(fragment::enterTvScreenOff) }
             }
             if (prefs.getBoolean(C.CHAT_TRANSLATE, false) && BuildFeatures.chatTranslation != null) {
                 fragment.getTranslateAllMessages()?.let { translateAll ->
@@ -286,7 +290,7 @@ internal class PlayerMorePopupBinder(
             chatGroupHeader.isVisible =
                 listOf(menuChatBar, menuChatToggle, menuTranslateAll, menuReloadEmotes, menuChatDisconnect).any { it.isVisible }
             playbackGroupHeader.isVisible =
-                listOf(menuVolume, menuSubtitles, menuDisplayMode, menuMediaPlaylistTags, menuMultivariantPlaylistTags).any { it.isVisible }
+                listOf(menuVolume, menuScreenOff, menuSubtitles, menuDisplayMode, menuMediaPlaylistTags, menuMultivariantPlaylistTags).any { it.isVisible }
             helpGroupHeader.isVisible = menuGestureGuide.isVisible
         }
     }
@@ -345,6 +349,7 @@ internal class PlayerMorePopupBinder(
             menuReloadEmotes,
             menuChatDisconnect,
             menuVolume,
+            menuScreenOff,
             menuSubtitles,
             menuDisplayMode,
             menuMediaPlaylistTags,
