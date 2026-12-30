@@ -358,6 +358,153 @@ class VodPlaybackRecoveryTest {
         )
     }
 
+    @Test
+    fun delayedAsyncTokenFallbackIsDroppedAfterUserPauseOrStreamSwitch() {
+        val scheduled = PendingVodTokenFallback(
+            generation = 1L,
+            videoId = "vod-123",
+            sourceRequest = "req-1",
+        )
+
+        // Matching active local VoD still playing -> allowed to apply fallback.
+        assertTrue(
+            VodForegroundErrorPolicy.shouldApplyTokenFallback(
+                pending = scheduled,
+                currentGeneration = 1L,
+                currentVideoId = "vod-123",
+                currentSourceRequest = "req-1",
+                isCurrentController = true,
+                isVideoType = true,
+                isRemotePlayback = false,
+                playWhenReady = true,
+                userPausedSinceScheduled = false,
+            ),
+        )
+
+        // Delayed fallback arriving after user paused (playWhenReady = false) -> dropped without unpausing.
+        assertFalse(
+            VodForegroundErrorPolicy.shouldApplyTokenFallback(
+                pending = scheduled,
+                currentGeneration = 1L,
+                currentVideoId = "vod-123",
+                currentSourceRequest = "req-1",
+                isCurrentController = true,
+                isVideoType = true,
+                isRemotePlayback = false,
+                playWhenReady = false,
+                userPausedSinceScheduled = false,
+            ),
+        )
+        assertFalse(
+            VodForegroundErrorPolicy.shouldApplyTokenFallback(
+                pending = scheduled,
+                currentGeneration = 2L,
+                currentVideoId = "vod-123",
+                currentSourceRequest = "req-1",
+                isCurrentController = true,
+                isVideoType = true,
+                isRemotePlayback = false,
+                playWhenReady = true,
+                userPausedSinceScheduled = true,
+            ),
+        )
+
+        // Delayed fallback arriving after stream/video switch -> dropped without hijacking playback.
+        assertFalse(
+            VodForegroundErrorPolicy.shouldApplyTokenFallback(
+                pending = scheduled,
+                currentGeneration = 1L,
+                currentVideoId = "vod-999",
+                currentSourceRequest = "req-1",
+                isCurrentController = true,
+                isVideoType = true,
+                isRemotePlayback = false,
+                playWhenReady = true,
+                userPausedSinceScheduled = false,
+            ),
+        )
+        assertFalse(
+            VodForegroundErrorPolicy.shouldApplyTokenFallback(
+                pending = scheduled,
+                currentGeneration = 1L,
+                currentVideoId = "vod-123",
+                currentSourceRequest = "req-2",
+                isCurrentController = true,
+                isVideoType = true,
+                isRemotePlayback = false,
+                playWhenReady = true,
+                userPausedSinceScheduled = false,
+            ),
+        )
+        assertFalse(
+            VodForegroundErrorPolicy.shouldApplyTokenFallback(
+                pending = scheduled,
+                currentGeneration = 2L,
+                currentVideoId = "vod-123",
+                currentSourceRequest = "req-1",
+                isCurrentController = true,
+                isVideoType = true,
+                isRemotePlayback = false,
+                playWhenReady = true,
+                userPausedSinceScheduled = false,
+            ),
+        )
+
+        // Delayed fallback arriving after closing player, switching to live/Cast, or empty sourceRequest -> dropped.
+        assertFalse(
+            VodForegroundErrorPolicy.shouldApplyTokenFallback(
+                pending = scheduled,
+                currentGeneration = 1L,
+                currentVideoId = "vod-123",
+                currentSourceRequest = "req-1",
+                isCurrentController = false,
+                isVideoType = true,
+                isRemotePlayback = false,
+                playWhenReady = true,
+                userPausedSinceScheduled = false,
+            ),
+        )
+        assertFalse(
+            VodForegroundErrorPolicy.shouldApplyTokenFallback(
+                pending = scheduled,
+                currentGeneration = 1L,
+                currentVideoId = "vod-123",
+                currentSourceRequest = "req-1",
+                isCurrentController = true,
+                isVideoType = false,
+                isRemotePlayback = false,
+                playWhenReady = true,
+                userPausedSinceScheduled = false,
+            ),
+        )
+        assertFalse(
+            VodForegroundErrorPolicy.shouldApplyTokenFallback(
+                pending = scheduled,
+                currentGeneration = 1L,
+                currentVideoId = "vod-123",
+                currentSourceRequest = "req-1",
+                isCurrentController = true,
+                isVideoType = true,
+                isRemotePlayback = true,
+                playWhenReady = true,
+                userPausedSinceScheduled = false,
+            ),
+        )
+        assertFalse(
+            VodForegroundErrorPolicy.shouldApplyTokenFallback(
+                pending = scheduled.copy(sourceRequest = null),
+                currentGeneration = 1L,
+                currentVideoId = "vod-123",
+                currentSourceRequest = null,
+                isCurrentController = true,
+                isVideoType = true,
+                isRemotePlayback = false,
+                playWhenReady = true,
+                userPausedSinceScheduled = false,
+            ),
+        )
+    }
+
     private class Harness(active: Boolean = true) {
         val player = mock<Player>()
         var item: MediaItem? = MediaItem.fromUri("https://example.com/vod.m3u8")

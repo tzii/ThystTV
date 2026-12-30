@@ -433,6 +433,7 @@ class SettingsViewModel @Inject constructor(
                 }
                 val resolver = applicationContext.contentResolver
                 PreferencesBackup.export(
+                    context = applicationContext,
                     preferences = preferences,
                     database = database,
                     stagingDir = applicationContext.cacheDir,
@@ -476,6 +477,7 @@ class SettingsViewModel @Inject constructor(
             afterSwap: () -> Unit,
         ) -> Unit = { stagedDb, liveDb, beforeSwap, afterSwap ->
             PreferencesBackup.replaceDatabaseAtomically(
+                context = applicationContext,
                 stagedDatabase = stagedDb,
                 liveDatabase = liveDb,
                 beforeSwap = beforeSwap,
@@ -508,8 +510,9 @@ class SettingsViewModel @Inject constructor(
     ) {
         var staged: StagedRestore? = null
         try {
-            // Stage & validate both replacement files completely while Room is still open.
+            // Stage & Room-validate replacement files completely while live Room is still open.
             staged = PreferencesBackup.stageRestore(
+                context = applicationContext,
                 inputs = inputs,
                 stagingDir = stagingDir,
             )

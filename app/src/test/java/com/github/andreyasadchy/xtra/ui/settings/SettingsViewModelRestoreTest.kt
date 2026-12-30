@@ -2,7 +2,10 @@ package com.github.andreyasadchy.xtra.ui.settings
 
 import android.app.Application
 import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.room.RoomDatabase
 import com.github.andreyasadchy.xtra.db.AppDatabase
+import com.github.andreyasadchy.xtra.model.ShownNotification
 import com.github.andreyasadchy.xtra.util.prefs
 import java.io.File
 import java.io.IOException
@@ -88,7 +91,35 @@ class SettingsViewModelRestoreTest {
         folder.deleteRecursively()
     }
 
+    private var fixtureDbCounter = 0
+
     private fun createThystTvDb(file: File, markerValue: String) {
+        val ctx = RuntimeEnvironment.getApplication()
+        val tempName = "f${++fixtureDbCounter}.db"
+        val tempFile = ctx.getDatabasePath(tempName)
+        ctx.deleteDatabase(tempName)
+        tempFile.parentFile?.mkdirs()
+        val roomDb = Room.databaseBuilder(ctx, AppDatabase::class.java, tempName)
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+            .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            roomDb.shownNotificationsDao().insertList(listOf(ShownNotification(markerValue, 1L)))
+        } finally {
+            roomDb.close()
+        }
+        try {
+            file.parentFile?.mkdirs()
+            file.delete()
+            tempFile.copyTo(file, overwrite = true)
+        } finally {
+            PreferencesBackup.deleteDatabaseFiles(tempFile)
+            ctx.deleteDatabase(tempName)
+        }
+    }
+
+    private fun createPartialMissingTablesDb(file: File) {
         file.delete()
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
             db.execSQL("PRAGMA user_version = ${AppDatabase.VERSION}")
@@ -97,8 +128,6 @@ class SettingsViewModelRestoreTest {
             db.execSQL("CREATE TABLE IF NOT EXISTS recent_emotes (name TEXT PRIMARY KEY)")
             db.execSQL("CREATE TABLE IF NOT EXISTS video_positions (id TEXT PRIMARY KEY)")
             db.execSQL("CREATE TABLE IF NOT EXISTS local_follows (id INTEGER PRIMARY KEY)")
-            db.execSQL("CREATE TABLE IF NOT EXISTS meta (id INTEGER PRIMARY KEY, val TEXT)")
-            db.execSQL("INSERT INTO meta (id, val) VALUES (1, ?)", arrayOf(markerValue))
         }
     }
 
@@ -113,7 +142,7 @@ class SettingsViewModelRestoreTest {
 
     private fun readMarker(file: File): String =
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-            db.rawQuery("SELECT val FROM meta WHERE id = 1", null).use { cursor ->
+            db.rawQuery("SELECT channelId FROM shown_notifications LIMIT 1", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 cursor.getString(0)
             }
@@ -147,6 +176,33 @@ class SettingsViewModelRestoreTest {
     }
 
     @Test
+    fun `partial database missing Room schema or identity row is rejected before closing Room`() = runBlocking {
+        val partialDb = File(folder, "partial.db").also(::createPartialMissingTablesDb)
+        val toastCount = AtomicInteger(0)
+        val restartCount = AtomicInteger(0)
+
+        viewModel.executeRestore(
+            inputs = listOf({ backupPrefsFile.inputStream() }, { partialDb.inputStream() }),
+            networkLibrary = null,
+            gqlHeaders = emptyMap(),
+            helixHeaders = emptyMap(),
+            liveDatabase = liveDb,
+            stagingDir = stagingDir,
+            applyPostRestore = {},
+            clearContinueWatchingOwnership = {},
+            showErrorToast = { toastCount.incrementAndGet() },
+            restartApp = { restartCount.incrementAndGet() },
+        )
+
+        verify(appDatabase, never()).close()
+        assertEquals(1, toastCount.get())
+        assertEquals(0, restartCount.get())
+        assertEquals("live-original", readMarker(liveDb))
+        assertEquals("en", RuntimeEnvironment.getApplication().prefs().getString("ui_language", null))
+        assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
     fun `pre-swap failure before closing Room leaves database open and does not restart`() = runBlocking {
         val toastCount = AtomicInteger(0)
         val restartCount = AtomicInteger(0)
@@ -159,8 +215,8 @@ class SettingsViewModelRestoreTest {
             liveDatabase = liveDb,
             stagingDir = stagingDir,
             replaceDatabase = { _, _, _, _ ->
-                // Fails during snapshotting before beforeSwap() / appDatabase.close() is called.
-                throw IOException("snapshot failed due to no space")
+                // Fails before beforeSwap() / appDatabase.close() is called.
+                throw IOException("temp replacement copy failed before close")
             },
             applyPostRestore = {},
             clearContinueWatchingOwnership = {},
@@ -172,6 +228,50 @@ class SettingsViewModelRestoreTest {
         assertEquals(1, toastCount.get())
         assertEquals(0, restartCount.get())
         assertEquals("live-original", readMarker(liveDb))
+        assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `snapshot failure after closing Room keeps live database intact and restarts cleanly`() = runBlocking {
+        val toastCount = AtomicInteger(0)
+        val restartCount = AtomicInteger(0)
+        val stagingEmptyAtRestart = AtomicBoolean(false)
+
+        viewModel.executeRestore(
+            inputs = listOf({ backupPrefsFile.inputStream() }, { backupDbFile.inputStream() }),
+            networkLibrary = null,
+            gqlHeaders = emptyMap(),
+            helixHeaders = emptyMap(),
+            liveDatabase = liveDb,
+            stagingDir = stagingDir,
+            replaceDatabase = { stagedDb, targetLiveDb, beforeSwap, afterSwap ->
+                PreferencesBackup.replaceDatabaseAtomically(
+                    context = RuntimeEnvironment.getApplication(),
+                    stagedDatabase = stagedDb,
+                    liveDatabase = targetLiveDb,
+                    beforeSwap = beforeSwap,
+                    afterSwap = afterSwap,
+                    snapshotFile = { _, _ -> throw IOException("simulated snapshot ENOSPC after close") },
+                )
+            },
+            applyPostRestore = {},
+            clearContinueWatchingOwnership = {},
+            showErrorToast = { toastCount.incrementAndGet() },
+            restartApp = {
+                stagingEmptyAtRestart.set(stagingDir.listFiles().orEmpty().isEmpty())
+                restartCount.incrementAndGet()
+            },
+        )
+
+        verify(appDatabase, times(1)).close()
+        assertEquals("live-original", readMarker(liveDb))
+        assertEquals(1, toastCount.get())
+        assertTrue("Staged files must be cleaned before restarting", stagingEmptyAtRestart.get())
+        assertEquals(
+            "Must restart cleanly if snapshot fails after appDatabase.close()",
+            1,
+            restartCount.get(),
+        )
         assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
     }
 
@@ -236,6 +336,7 @@ class SettingsViewModelRestoreTest {
             stagingDir = stagingDir,
             replaceDatabase = { stagedDb, targetLiveDb, beforeSwap, _ ->
                 PreferencesBackup.replaceDatabaseAtomically(
+                    context = RuntimeEnvironment.getApplication(),
                     stagedDatabase = stagedDb,
                     liveDatabase = targetLiveDb,
                     beforeSwap = beforeSwap,

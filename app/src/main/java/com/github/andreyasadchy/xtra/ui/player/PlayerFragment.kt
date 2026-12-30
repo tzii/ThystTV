@@ -384,6 +384,42 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         stopAdProxyCheck(failed = false)
         viewModel.playingAds = false
     }
+    protected var vodTokenFallbackGeneration = 0L
+        private set
+    protected var vodTokenFallbackPaused = false
+        private set
+    internal var activeVodTokenFallback: PendingVodTokenFallback? = null
+        private set
+
+    internal fun scheduleVodTokenFallback(videoId: String?, sourceRequest: String?): PendingVodTokenFallback {
+        vodTokenFallbackPaused = false
+        val generation = ++vodTokenFallbackGeneration
+        return PendingVodTokenFallback(
+            generation = generation,
+            videoId = videoId,
+            sourceRequest = sourceRequest,
+        ).also { activeVodTokenFallback = it }
+    }
+
+    protected fun invalidateVodTokenFallback(paused: Boolean = false) {
+        if (paused) vodTokenFallbackPaused = true
+        vodTokenFallbackGeneration++
+        activeVodTokenFallback = null
+    }
+
+    internal open fun canApplyVodTokenFallback(fallback: PendingVodTokenFallback): Boolean =
+        VodForegroundErrorPolicy.shouldApplyTokenFallback(
+            pending = fallback,
+            currentGeneration = vodTokenFallbackGeneration,
+            currentVideoId = arguments?.getString(KEY_VIDEO_ID),
+            currentSourceRequest = fallback.sourceRequest,
+            isCurrentController = isAdded && view != null,
+            isVideoType = videoType == VIDEO,
+            isRemotePlayback = isRemotePlayback(),
+            playWhenReady = !vodTokenFallbackPaused,
+            userPausedSinceScheduled = vodTokenFallbackPaused,
+        )
+
     open fun startVideo(url: String?, playbackPosition: Long?, multivariantPlaylist: Boolean) {}
     open fun startClip(url: String?) {}
     open fun startOfflineVideo(url: String?, position: Long) {}
@@ -2405,10 +2441,14 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     }
                     viewLifecycleOwner.lifecycleScope.launch {
                         repeatOnLifecycle(Lifecycle.State.STARTED) {
-                            viewModel.videoResult.collectLatest {
-                                if (it != null) {
-                                    startVideo(it, viewModel.playbackPosition, true)
+                            viewModel.videoResult.collectLatest { url ->
+                                if (url != null) {
+                                    val fallback = viewModel.videoResultTokenFallback
+                                    viewModel.videoResultTokenFallback = null
                                     viewModel.videoResult.value = null
+                                    if (fallback == null || canApplyVodTokenFallback(fallback)) {
+                                        startVideo(url, viewModel.playbackPosition, true)
+                                    }
                                 }
                             }
                         }
@@ -4754,7 +4794,11 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         }
     }
 
-    protected fun playVideo(skipAccessToken: Boolean, playbackPosition: Long?) {
+    internal fun playVideo(
+        skipAccessToken: Boolean,
+        playbackPosition: Long?,
+        tokenFallback: PendingVodTokenFallback? = null,
+    ) {
         // Its files are gone after process death, and it has no id to load again.
         if (isLocalReplay()) {
             handleLocalReplayEnded()
@@ -4782,7 +4826,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 viewModel.quality = viewModel.qualities?.firstOrNull()
                 viewModel.quality?.url
             }?.let { url ->
-                startVideo(url, startPosition, false)
+                if (tokenFallback == null || canApplyVodTokenFallback(tokenFallback)) {
+                    startVideo(url, startPosition, false)
+                }
             }
         } else {
             viewModel.playbackPosition = startPosition
@@ -4793,6 +4839,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 playerType = requireContext().prefs().getString(C.TOKEN_PLAYERTYPE_VIDEO, "channel_home_live"),
                 supportedCodecs = requireContext().prefs().getString(C.TOKEN_SUPPORTED_CODECS, "av1,h265,h264"),
                 enableIntegrity = requireContext().prefs().getBoolean(C.ENABLE_INTEGRITY, false),
+                tokenFallback = tokenFallback,
             )
         }
     }
@@ -5529,6 +5576,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                                 playerType = requireContext().prefs().getString(C.TOKEN_PLAYERTYPE_VIDEO, "channel_home_live"),
                                 supportedCodecs = requireContext().prefs().getString(C.TOKEN_SUPPORTED_CODECS, "av1,h265,h264"),
                                 enableIntegrity = requireContext().prefs().getBoolean(C.ENABLE_INTEGRITY, false),
+                                tokenFallback = activeVodTokenFallback,
                             )
                             viewModel.isFollowingChannel(
                                 requireContext().tokenPrefs().getString(C.USER_ID, null),

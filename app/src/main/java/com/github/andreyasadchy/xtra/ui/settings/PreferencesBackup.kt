@@ -1,6 +1,7 @@
 package com.github.andreyasadchy.xtra.ui.settings
 
 import android.content.ContentResolver
+import android.content.Context
 import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
@@ -8,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.util.Xml
+import androidx.room.Room
 import com.github.andreyasadchy.xtra.db.AppDatabase
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
@@ -19,6 +21,7 @@ import java.io.OutputStream
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.UUID
 
 /**
  * A readable/writable destination slot for one backup artifact (preferences XML or SQLite DB).
@@ -181,13 +184,6 @@ internal class StagedRestore(
 internal object PreferencesBackup {
     private val SQLITE_HEADER = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
     private const val SQLITE_HEADER_MIN_BYTES = 100L
-    internal val REQUIRED_DATABASE_TABLES = setOf(
-        "room_master_table",
-        "videos",
-        "recent_emotes",
-        "video_positions",
-        "local_follows",
-    )
 
     /**
      * Validates and exports [preferences] and [database] to [preferencesSlot] and [databaseSlot].
@@ -195,6 +191,7 @@ internal object PreferencesBackup {
      * unless rollback fails (in which case recovery snapshots are preserved on disk).
      */
     fun export(
+        context: Context,
         preferences: File,
         database: File,
         stagingDir: File,
@@ -210,7 +207,7 @@ internal object PreferencesBackup {
         var keepDbSnapshot = false
         try {
             val settings = prepareSettings(preferences)
-            prepareDatabase(database, stagedDb)
+            prepareDatabase(context, database, stagedDb)
 
             prevPrefsSnapshot = snapshotSlot(preferencesSlot, stagingDir, "backup-prev-prefs-")
             prevDbSnapshot = snapshotSlot(databaseSlot, stagingDir, "backup-prev-db-")
@@ -244,9 +241,11 @@ internal object PreferencesBackup {
     /**
      * Stages and validates up to two backup input streams completely in [stagingDir] before any
      * live preferences or database files are modified. Files are classified strictly by content
-     * (SQLite header + integrity check vs SharedPreferences XML `<map>`), never by URI suffix.
+     * (SQLite header + integrity check + Room schema/migration compatibility vs SharedPreferences
+     * XML `<map>`), never by URI suffix.
      */
     fun stageRestore(
+        context: Context,
         inputs: List<() -> InputStream?>,
         stagingDir: File,
     ): StagedRestore {
@@ -269,7 +268,7 @@ internal object PreferencesBackup {
                     }
                     when {
                         startsWithSqliteHeader(temp) -> {
-                            validateDatabase(temp)
+                            validateDatabase(context, temp)
                             if (stagedDatabase != null) throw IOException("Multiple database files selected")
                             stagedDatabase = temp
                             keepTemp = true
@@ -296,31 +295,39 @@ internal object PreferencesBackup {
     }
 
     /**
-     * Atomically replaces [liveDatabase] with the already-validated [stagedDatabase], snapshotting
-     * any existing live DB + WAL/SHM files before invoking [beforeSwap] (e.g. closing Room) and
-     * restoring them if the swap, post-swap verification, or [afterSwap] fails.
+     * Atomically replaces [liveDatabase] with the already-validated [stagedDatabase].
      *
-     * Recovery copies are deleted only when the new swap succeeds or rollback succeeds completely;
-     * if rollback itself fails, recovery copies are preserved on disk.
+     * Stages and validates the same-directory temp replacement before invoking [beforeSwap]
+     * (closing/quiescing Room), then snapshots the now-quiesced live DB + WAL/SHM files into a
+     * unique recovery directory before mutating the live files. If the swap, post-swap
+     * verification, or [afterSwap] fails, live files are restored from this attempt's unique
+     * recovery directory.
+     *
+     * Only THIS attempt's recovery directory is deleted when this attempt's swap or rollback
+     * succeeds; earlier failed rollback directories are never overwritten or removed.
      */
     fun replaceDatabaseAtomically(
+        context: Context,
         stagedDatabase: File,
         liveDatabase: File,
         beforeSwap: () -> Unit = {},
         afterSwap: () -> Unit = {},
+        snapshotFile: ((source: File, destination: File) -> Unit)? = null,
         swapFile: ((tempReplacement: File, target: File) -> Unit)? = null,
         rollbackFile: ((backup: File, target: File) -> Unit)? = null,
     ) {
-        validateDatabase(stagedDatabase)
+        validateDatabase(context, stagedDatabase)
         val parent = liveDatabase.parentFile ?: throw IOException("Invalid database directory")
         if (!parent.exists()) parent.mkdirs()
 
-        val tempReplacement = File(parent, "${liveDatabase.name}.restore.tmp")
+        val attemptToken = "${System.currentTimeMillis()}-${UUID.randomUUID()}"
+        val tempReplacement = File(parent, "${liveDatabase.name}.restore-$attemptToken.tmp")
         val liveWal = File(parent, "${liveDatabase.name}-wal")
         val liveShm = File(parent, "${liveDatabase.name}-shm")
-        val prevDbBackup = File(parent, "${liveDatabase.name}.rollback.bak")
-        val prevWalBackup = File(parent, "${liveDatabase.name}-wal.rollback.bak")
-        val prevShmBackup = File(parent, "${liveDatabase.name}-shm.rollback.bak")
+        val recoveryDir = File(parent, "${liveDatabase.name}.rollback-$attemptToken")
+        val prevDbBackup = File(recoveryDir, liveDatabase.name)
+        val prevWalBackup = File(recoveryDir, "${liveDatabase.name}-wal")
+        val prevShmBackup = File(recoveryDir, "${liveDatabase.name}-shm")
 
         var hadLiveDb = false
         var hadLiveWal = false
@@ -330,25 +337,31 @@ internal object PreferencesBackup {
 
         try {
             copyFileSynced(stagedDatabase, tempReplacement)
-            validateDatabase(tempReplacement)
+            validateDatabase(context, tempReplacement)
             val expectedLength = tempReplacement.length()
 
-            // Snapshot live DB files BEFORE calling beforeSwap() (closing Room) so a snapshot
-            // failure leaves the singleton RoomDatabase open and untouched.
-            if (liveDatabase.exists()) {
-                copyFileSynced(liveDatabase, prevDbBackup)
-                hadLiveDb = true
-            }
-            if (liveWal.exists()) {
-                copyFileSynced(liveWal, prevWalBackup)
-                hadLiveWal = true
-            }
-            if (liveShm.exists()) {
-                copyFileSynced(liveShm, prevShmBackup)
-                hadLiveShm = true
-            }
-
+            // Quiesce Room FIRST (beforeSwap closes AppDatabase) so live DB + WAL + SHM are
+            // snapshotted in a consistent quiesced state with no concurrent writer or checkpoint.
             beforeSwap()
+
+            if (liveDatabase.exists() || liveWal.exists() || liveShm.exists()) {
+                if (!recoveryDir.mkdirs() && !recoveryDir.isDirectory) {
+                    throw IOException("Couldn't create database recovery directory")
+                }
+                val copySnapshot = snapshotFile ?: ::copyFileSynced
+                if (liveDatabase.exists()) {
+                    copySnapshot(liveDatabase, prevDbBackup)
+                    hadLiveDb = true
+                }
+                if (liveWal.exists()) {
+                    copySnapshot(liveWal, prevWalBackup)
+                    hadLiveWal = true
+                }
+                if (liveShm.exists()) {
+                    copySnapshot(liveShm, prevShmBackup)
+                    hadLiveShm = true
+                }
+            }
 
             liveMutated = true
             liveShm.delete()
@@ -402,10 +415,8 @@ internal object PreferencesBackup {
             throw error
         } finally {
             deleteDatabaseFiles(tempReplacement)
-            if (!preserveRecoveryCopies) {
-                prevDbBackup.delete()
-                prevWalBackup.delete()
-                prevShmBackup.delete()
+            if (!preserveRecoveryCopies && recoveryDir.exists()) {
+                recoveryDir.deleteRecursively()
             }
         }
     }
@@ -449,7 +460,7 @@ internal object PreferencesBackup {
 
     private fun restoreFromBackupCopy(backup: File, target: File) {
         val parent = target.parentFile ?: throw IOException("Invalid database directory")
-        val stagedRollback = File(parent, "${target.name}.rollback.tmp")
+        val stagedRollback = File(parent, "${target.name}.rollback-${UUID.randomUUID()}.tmp")
         try {
             copyFileSynced(backup, stagedRollback)
             replaceFile(stagedRollback, target)
@@ -496,9 +507,9 @@ internal object PreferencesBackup {
         return settings
     }
 
-    private fun prepareDatabase(source: File, staging: File) {
+    private fun prepareDatabase(context: Context, source: File, staging: File) {
         copyFileSynced(source, staging)
-        validateDatabase(staging)
+        validateDatabase(context, staging)
     }
 
     internal fun startsWithSqliteHeader(file: File): Boolean {
@@ -515,7 +526,7 @@ internal object PreferencesBackup {
         File("${file.path}-journal").delete()
     }
 
-    internal fun validateDatabase(file: File) {
+    internal fun validateDatabase(context: Context, file: File) {
         if (!file.exists() || file.length() < SQLITE_HEADER_MIN_BYTES || !startsWithSqliteHeader(file)) {
             throw IOException("The database file can't be restored")
         }
@@ -539,22 +550,33 @@ internal object PreferencesBackup {
                         throw IOException("Unsupported database schema version: $version")
                     }
                 }
-                val tables = HashSet<String>()
-                db.rawQuery("SELECT name FROM sqlite_master WHERE type='table'", null).use { cursor ->
-                    while (cursor.moveToNext()) {
-                        cursor.getString(0)?.let(tables::add)
-                    }
-                }
-                if (!tables.containsAll(REQUIRED_DATABASE_TABLES)) {
-                    throw IOException("The database file is not a valid ThystTV database")
-                }
+            }
+
+            // Validate genuine Room schema & migration compatibility on a unique scratch copy so
+            // incompatible or partial databases are rejected before live Room is ever closed.
+            val appContext = context.applicationContext ?: context
+            val scratchDbName = "v-${java.lang.Long.toUnsignedString(UUID.randomUUID().mostSignificantBits, 36)}.db"
+            val scratchFile = appContext.getDatabasePath(scratchDbName)
+            scratchFile.parentFile?.mkdirs()
+            var roomDb: AppDatabase? = null
+            try {
+                copyFileSynced(file, scratchFile)
+                roomDb = Room.databaseBuilder(appContext, AppDatabase::class.java, scratchDbName)
+                    .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+                    .allowMainThreadQueries()
+                    .build()
+                roomDb.openHelper.writableDatabase
+            } finally {
+                runCatching { roomDb?.close() }
+                deleteDatabaseFiles(scratchFile)
+                runCatching { appContext.deleteDatabase(scratchDbName) }
             }
         } catch (e: IOException) {
             throw e
         } catch (e: SQLiteException) {
             throw IOException("The database file can't be restored", e)
         } catch (e: RuntimeException) {
-            throw IOException("The database file can't be restored", e)
+            throw IOException("The database file is not a valid ThystTV database", e)
         }
     }
 

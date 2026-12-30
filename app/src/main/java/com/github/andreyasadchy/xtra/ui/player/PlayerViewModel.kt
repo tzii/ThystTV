@@ -115,6 +115,7 @@ class PlayerViewModel @Inject constructor(
     var usingProxy = false
 
     val videoResult = MutableStateFlow<String?>(null)
+    internal var videoResultTokenFallback: PendingVodTokenFallback? = null
     private var videoResultJob: Job? = null
     var backupQualities: List<String>? = null
     var playbackPosition: Long? = null
@@ -616,14 +617,30 @@ class PlayerViewModel @Inject constructor(
         streamOffline.value = PlayerUptimePolicy.isStreamOffline(loaded)
     }
 
-    fun loadVideo(networkLibrary: String?, gqlHeaders: Map<String, String>, videoId: String?, playerType: String?, supportedCodecs: String?, enableIntegrity: Boolean) {
+    fun loadVideo(
+        networkLibrary: String?,
+        gqlHeaders: Map<String, String>,
+        videoId: String?,
+        playerType: String?,
+        supportedCodecs: String?,
+        enableIntegrity: Boolean,
+        tokenFallback: PendingVodTokenFallback? = null,
+    ) {
         if (videoResult.value == null) {
+            videoResultJob?.cancel()
+            videoResultTokenFallback = tokenFallback
             videoResultJob = viewModelScope.launch {
                 try {
                     val result = playerRepository.loadVideoPlaylistUrl(networkLibrary, gqlHeaders, videoId, playerType, supportedCodecs, enableIntegrity)
+                    videoResultTokenFallback = tokenFallback
                     videoResult.value = result.first
                     backupQualities = result.second
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
+                    if (videoResultTokenFallback == tokenFallback) {
+                        videoResultTokenFallback = null
+                    }
                     if (e.message == "failed integrity check" && integrity.value == null) {
                         integrity.value = "refreshVideo"
                     }

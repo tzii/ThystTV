@@ -7,7 +7,10 @@ import android.database.MatrixCursor
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.room.Room
+import androidx.room.RoomDatabase
 import com.github.andreyasadchy.xtra.db.AppDatabase
+import com.github.andreyasadchy.xtra.model.ShownNotification
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -15,6 +18,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicBoolean
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -60,11 +64,70 @@ class PreferencesBackupTest {
         </map>
     """.trimIndent()
 
+    private fun context(): Context = RuntimeEnvironment.getApplication()
+
     private fun read(xml: String) = PreferencesBackup.read(xml.byteInputStream())
 
-    private fun createValidSqliteDb(
+    private var fixtureDbCounter = 0
+
+    private fun createValidRoomDb(
         file: File,
         markerValue: String,
+    ) {
+        val ctx = context()
+        val tempName = "f${++fixtureDbCounter}.db"
+        val tempFile = ctx.getDatabasePath(tempName)
+        ctx.deleteDatabase(tempName)
+        tempFile.parentFile?.mkdirs()
+        val roomDb = Room.databaseBuilder(ctx, AppDatabase::class.java, tempName)
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+            .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            roomDb.shownNotificationsDao().insertList(listOf(ShownNotification(markerValue, 1L)))
+        } finally {
+            roomDb.close()
+        }
+        try {
+            file.parentFile?.mkdirs()
+            file.delete()
+            tempFile.copyTo(file, overwrite = true)
+        } finally {
+            PreferencesBackup.deleteDatabaseFiles(tempFile)
+            ctx.deleteDatabase(tempName)
+        }
+    }
+
+    private fun createVersion35RoomDb(file: File, markerValue: String) {
+        val relative = "schemas/com.github.andreyasadchy.xtra.db.AppDatabase/35.json"
+        val schema = JSONObject(listOf(File(relative), File("app/$relative")).first { it.isFile }.readText())
+            .getJSONObject("database")
+        file.parentFile?.mkdirs()
+        file.delete()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            val entities = schema.getJSONArray("entities")
+            for (index in 0 until entities.length()) {
+                val entity = entities.getJSONObject(index)
+                val table = entity.getString("tableName")
+                db.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+                val indices = entity.optJSONArray("indices")
+                for (i in 0 until (indices?.length() ?: 0)) {
+                    db.execSQL(indices!!.getJSONObject(i).getString("createSql").replace("\${TABLE_NAME}", table))
+                }
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            for (index in 0 until setup.length()) db.execSQL(setup.getString(index))
+            db.execSQL(
+                "INSERT INTO shown_notifications (channelId, startedAt) VALUES (?, 123456)",
+                arrayOf(markerValue),
+            )
+            db.version = 35
+        }
+    }
+
+    private fun createPartialHeuristicDb(
+        file: File,
         userVersion: Int = AppDatabase.VERSION,
     ) {
         file.delete()
@@ -75,9 +138,6 @@ class PreferencesBackupTest {
             db.execSQL("CREATE TABLE IF NOT EXISTS recent_emotes (name TEXT PRIMARY KEY)")
             db.execSQL("CREATE TABLE IF NOT EXISTS video_positions (id TEXT PRIMARY KEY)")
             db.execSQL("CREATE TABLE IF NOT EXISTS local_follows (id INTEGER PRIMARY KEY)")
-            db.execSQL("CREATE TABLE IF NOT EXISTS meta (id INTEGER PRIMARY KEY, val TEXT)")
-            db.execSQL("DELETE FROM meta")
-            db.execSQL("INSERT INTO meta (id, val) VALUES (1, ?)", arrayOf(markerValue))
         }
     }
 
@@ -90,13 +150,20 @@ class PreferencesBackupTest {
         }
     }
 
-    private fun readSqliteMarker(file: File): String =
-        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-            db.rawQuery("SELECT val FROM meta WHERE id = 1", null).use { cursor ->
-                assertTrue(cursor.moveToFirst())
-                cursor.getString(0)
+    private fun readSqliteMarker(file: File): String {
+        val copy = File.createTempFile("read-marker-", ".db", folder)
+        return try {
+            file.copyTo(copy, overwrite = true)
+            SQLiteDatabase.openDatabase(copy.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                db.rawQuery("SELECT channelId FROM shown_notifications LIMIT 1", null).use { cursor ->
+                    assertTrue(cursor.moveToFirst())
+                    cursor.getString(0)
+                }
             }
+        } finally {
+            PreferencesBackup.deleteDatabaseFiles(copy)
         }
+    }
 
     private class FileSlot(
         private val file: File,
@@ -202,9 +269,9 @@ class PreferencesBackupTest {
         folder = Files.createTempDirectory("backup-test").toFile()
         stagingDir = File(folder, "staging").apply { mkdirs() }
         settingsFile = File(folder, "settings.xml").apply { writeText(backup) }
-        databaseFile = File(folder, "database").also { createValidSqliteDb(it, "new-db") }
+        databaseFile = File(folder, "database").also { createValidRoomDb(it, "new-db") }
         savedSettings = File(folder, "saved.xml").apply { writeText("previous settings") }
-        savedDatabase = File(folder, "saved.db").also { createValidSqliteDb(it, "previous-db") }
+        savedDatabase = File(folder, "saved.db").also { createValidRoomDb(it, "previous-db") }
     }
 
     @After
@@ -215,7 +282,7 @@ class PreferencesBackupTest {
     private fun export(
         prefsSlot: BackupFileSlot = FileSlot(savedSettings),
         dbSlot: BackupFileSlot = FileSlot(savedDatabase),
-    ) = PreferencesBackup.export(settingsFile, databaseFile, stagingDir, prefsSlot, dbSlot)
+    ) = PreferencesBackup.export(context(), settingsFile, databaseFile, stagingDir, prefsSlot, dbSlot)
 
     private fun assertPreviousBackupKept() {
         assertThrows(IOException::class.java) { export() }
@@ -314,10 +381,11 @@ class PreferencesBackupTest {
     fun `stageRestore classifies opaque provider streams by content and rejects corrupted files before touching live data`() {
         val livePrefs = RuntimeEnvironment.getApplication().getSharedPreferences("live_restore_guard", Context.MODE_PRIVATE)
         livePrefs.edit().putString("ui_language", "en").commit()
-        val liveDb = File(folder, "live_db").also { createValidSqliteDb(it, "live-original") }
+        val liveDb = File(folder, "live_db").also { createValidRoomDb(it, "live-original") }
 
         // Opaque URIs (no .xml extension!) containing valid XML and valid SQLite DB in arbitrary order
         val staged = PreferencesBackup.stageRestore(
+            context = context(),
             inputs = listOf(
                 { databaseFile.inputStream() },
                 { settingsFile.inputStream() },
@@ -338,6 +406,7 @@ class PreferencesBackupTest {
         }
         assertThrows(IOException::class.java) {
             PreferencesBackup.stageRestore(
+                context = context(),
                 inputs = listOf({ settingsFile.inputStream() }, { corruptDb.inputStream() }),
                 stagingDir = stagingDir,
             )
@@ -346,6 +415,7 @@ class PreferencesBackupTest {
         // Injected read failure on second stream must fail cleanly with zero staged leftovers
         assertThrows(IOException::class.java) {
             PreferencesBackup.stageRestore(
+                context = context(),
                 inputs = listOf(
                     { settingsFile.inputStream() },
                     {
@@ -365,33 +435,43 @@ class PreferencesBackupTest {
     }
 
     @Test
-    fun `replaceDatabaseAtomically swaps cleanly and restores prior live database on swap or post-swap failure`() {
+    fun `replaceDatabaseAtomically quiesces via beforeSwap before snapshotting and restores prior live database on failure`() {
         val liveDir = File(folder, "live_db_dir").apply { mkdirs() }
-        val liveDb = File(liveDir, "database").also { createValidSqliteDb(it, "live-v1") }
+        val liveDb = File(liveDir, "database").also { createValidRoomDb(it, "live-v1") }
         val liveWal = File(liveDir, "database-wal").apply { writeText("wal-v1") }
         val liveShm = File(liveDir, "database-shm").apply { writeText("shm-v1") }
-        val replacementDb = File(folder, "replacement.db").also { createValidSqliteDb(it, "restored-v2") }
+        val replacementDb = File(folder, "replacement.db").also { createValidRoomDb(it, "restored-v2") }
 
-        // 1. Injected mid-swap failure after truncating liveDb must roll back liveDb + wal + shm!
+        // 1. beforeSwap() (closing Room) must run BEFORE snapshotting live DB + WAL + SHM so
+        // the recovery snapshot captures the quiesced post-close state rather than a racy open state.
         assertThrows(IOException::class.java) {
             PreferencesBackup.replaceDatabaseAtomically(
+                context = context(),
                 stagedDatabase = replacementDb,
                 liveDatabase = liveDb,
+                beforeSwap = {
+                    // Simulate Room close() checkpointing/updating the live files before snapshot.
+                    createValidRoomDb(liveDb, "live-v1-quiesced")
+                    liveWal.writeText("wal-v1-quiesced")
+                    liveShm.writeText("shm-v1-quiesced")
+                },
                 swapFile = { _, target ->
                     target.writeBytes(byteArrayOf(1, 2, 3)) // corrupts target before throwing
                     throw IOException("injected swap failure")
                 },
             )
         }
-        assertEquals("wal-v1", liveWal.readText())
-        assertEquals("shm-v1", liveShm.readText())
-        assertEquals("live-v1", readSqliteMarker(liveDb))
+        assertEquals("wal-v1-quiesced", liveWal.readText())
+        assertEquals("shm-v1-quiesced", liveShm.readText())
+        assertEquals("live-v1-quiesced", readSqliteMarker(liveDb))
 
         // 2. Post-swap failure (e.g. SharedPreferences commit fails) must also roll back liveDb!
+        createValidRoomDb(liveDb, "live-v1")
         liveWal.writeText("wal-v1")
         liveShm.writeText("shm-v1")
         assertThrows(IOException::class.java) {
             PreferencesBackup.replaceDatabaseAtomically(
+                context = context(),
                 stagedDatabase = replacementDb,
                 liveDatabase = liveDb,
                 afterSwap = { throw IOException("prefs commit failed") },
@@ -406,6 +486,7 @@ class PreferencesBackupTest {
         liveShm.writeText("shm-v1")
         val beforeSwapCalled = ByteArrayOutputStream()
         PreferencesBackup.replaceDatabaseAtomically(
+            context = context(),
             stagedDatabase = replacementDb,
             liveDatabase = liveDb,
             beforeSwap = { beforeSwapCalled.write(1) },
@@ -442,6 +523,7 @@ class PreferencesBackupTest {
 
         assertThrows(IOException::class.java) {
             PreferencesBackup.export(
+                context = context(),
                 preferences = settingsFile,
                 database = databaseFile,
                 stagingDir = stagingDir,
@@ -464,6 +546,7 @@ class PreferencesBackupTest {
 
         assertThrows(IOException::class.java) {
             PreferencesBackup.export(
+                context = context(),
                 preferences = settingsFile,
                 database = databaseFile,
                 stagingDir = stagingDir,
@@ -497,57 +580,87 @@ class PreferencesBackupTest {
     }
 
     @Test
-    fun `SQLite validation rejects unrelated databases and unsupported schema versions while accepting older ThystTV backups`() {
-        val liveDb = File(folder, "live_db_schema_guard").also { createValidSqliteDb(it, "live-original") }
+    fun `Room validation rejects partial, unrelated, and unsupported databases while accepting migratable older ThystTV backups`() {
+        val ctx = context()
+        val liveDb = File(folder, "live_db_schema_guard").also { createValidRoomDb(it, "live-original") }
 
-        // Unrelated SQLite DB that passes PRAGMA quick_check (with 0 ThystTV tables) must be rejected.
+        // 1. Unrelated SQLite DB that passes PRAGMA quick_check must be rejected.
         val unrelatedDb = File(folder, "unrelated.db").also { createUnrelatedSqliteDb(it, userVersion = 1) }
         assertThrows(IOException::class.java) {
             PreferencesBackup.stageRestore(
+                context = ctx,
                 inputs = listOf({ settingsFile.inputStream() }, { unrelatedDb.inputStream() }),
                 stagingDir = stagingDir,
             )
         }
 
-        // Valid ThystTV tables with user_version == 0 or > AppDatabase.VERSION must be rejected.
-        val versionZeroDb = File(folder, "version0.db").also { createValidSqliteDb(it, "v0", userVersion = 0) }
+        // 2. Partial DB with only 5 tables and missing room_master_table identity row / remaining tables
+        // must be rejected by genuine Room validation!
+        val partialDb = File(folder, "partial.db").also { createPartialHeuristicDb(it, AppDatabase.VERSION) }
         assertThrows(IOException::class.java) {
-            PreferencesBackup.validateDatabase(versionZeroDb)
-        }
-        val futureVersionDb = File(folder, "future.db").also {
-            createValidSqliteDb(it, "future", userVersion = AppDatabase.VERSION + 1)
+            PreferencesBackup.validateDatabase(ctx, partialDb)
         }
         assertThrows(IOException::class.java) {
-            PreferencesBackup.validateDatabase(futureVersionDb)
+            PreferencesBackup.stageRestore(
+                context = ctx,
+                inputs = listOf({ settingsFile.inputStream() }, { partialDb.inputStream() }),
+                stagingDir = stagingDir,
+            )
         }
 
-        // Older valid ThystTV backup (e.g. schema v20 with core tables + room_master_table) is accepted.
-        val olderBackupDb = File(folder, "older_v20.db").also { createValidSqliteDb(it, "older-v20", userVersion = 20) }
+        // 3. Unsupported versions (0, unmigratable v5, or future > AppDatabase.VERSION) must be rejected.
+        val versionZeroDb = File(folder, "version0.db").also { createPartialHeuristicDb(it, userVersion = 0) }
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.validateDatabase(ctx, versionZeroDb)
+        }
+        val unmigratableOldDb = File(folder, "version5.db").also { createPartialHeuristicDb(it, userVersion = 5) }
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.validateDatabase(ctx, unmigratableOldDb)
+        }
+        val futureVersionDb = File(folder, "future.db").also {
+            createPartialHeuristicDb(it, userVersion = AppDatabase.VERSION + 1)
+        }
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.validateDatabase(ctx, futureVersionDb)
+        }
+
+        // 4. Genuine older Room backup (v35 requiring FEATURE_PORTS_MIGRATION -> v36) is validated via
+        // Room migrations on a scratch copy and accepted cleanly without leaving scratch files behind.
+        val olderV35Db = File(folder, "older_v35.db").also { createVersion35RoomDb(it, "older-v35") }
         val stagedOlder = PreferencesBackup.stageRestore(
-            inputs = listOf({ olderBackupDb.inputStream() }),
+            context = ctx,
+            inputs = listOf({ olderV35Db.inputStream() }),
             stagingDir = stagingDir,
         )
         try {
             assertNotNull(stagedOlder.databaseFile)
-            assertEquals("older-v20", readSqliteMarker(stagedOlder.databaseFile!!))
+            assertEquals("older-v35", readSqliteMarker(stagedOlder.databaseFile!!))
         } finally {
             stagedOlder.cleanup()
         }
 
         assertEquals("live-original", readSqliteMarker(liveDb))
         assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+        val leftoverScratchDbs = ctx.getDatabasePath("database").parentFile
+            ?.listFiles()
+            .orEmpty()
+            .filter { it.name.startsWith("v-") }
+        assertTrue("Scratch Room validation DBs must be cleaned up", leftoverScratchDbs.isEmpty())
     }
 
     @Test
-    fun `failed rollback preserves recovery copies on disk for both restore and export`() {
+    fun `failed rollback preserves unique recovery directory and subsequent restore attempts never overwrite or delete it`() {
+        val ctx = context()
         val liveDir = File(folder, "live_db_rollback_fail").apply { mkdirs() }
-        val liveDb = File(liveDir, "database").also { createValidSqliteDb(it, "live-v1") }
+        val liveDb = File(liveDir, "database").also { createValidRoomDb(it, "live-v1") }
         val liveWal = File(liveDir, "database-wal").apply { writeText("wal-v1") }
         val liveShm = File(liveDir, "database-shm").apply { writeText("shm-v1") }
-        val replacementDb = File(folder, "replacement_fail.db").also { createValidSqliteDb(it, "restored-v2") }
+        val replacementDb = File(folder, "replacement_fail.db").also { createValidRoomDb(it, "restored-v2") }
 
+        // Attempt 1: swap fails AND rollback fails -> unique recovery dir must be preserved intact.
         val thrown = assertThrows(IOException::class.java) {
             PreferencesBackup.replaceDatabaseAtomically(
+                context = ctx,
                 stagedDatabase = replacementDb,
                 liveDatabase = liveDb,
                 swapFile = { _, target ->
@@ -561,15 +674,58 @@ class PreferencesBackupTest {
         }
         assertTrue(thrown.suppressed.any { it.message == "injected rollback failure" })
 
-        val prevDbBackup = File(liveDir, "database.rollback.bak")
-        val prevWalBackup = File(liveDir, "database-wal.rollback.bak")
-        val prevShmBackup = File(liveDir, "database-shm.rollback.bak")
+        val recoveryDirsAfterFirst = liveDir.listFiles().orEmpty()
+            .filter { it.isDirectory && it.name.startsWith("database.rollback-") }
+        assertEquals("Exactly one unique recovery directory should be preserved", 1, recoveryDirsAfterFirst.size)
+        val firstRecoveryDir = recoveryDirsAfterFirst.single()
+        val prevDbBackup = File(firstRecoveryDir, "database")
+        val prevWalBackup = File(firstRecoveryDir, "database-wal")
+        val prevShmBackup = File(firstRecoveryDir, "database-shm")
         assertTrue("DB recovery copy must be preserved when rollback fails", prevDbBackup.exists())
         assertTrue("WAL recovery copy must be preserved when rollback fails", prevWalBackup.exists())
         assertTrue("SHM recovery copy must be preserved when rollback fails", prevShmBackup.exists())
         assertEquals("live-v1", readSqliteMarker(prevDbBackup))
         assertEquals("wal-v1", prevWalBackup.readText())
         assertEquals("shm-v1", prevShmBackup.readText())
+
+        // Attempt 2: fails before swap (during snapshotting) -> must NOT overwrite or delete Attempt 1's
+        // preserved recovery directory, and must clean up its own incomplete recovery directory.
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.replaceDatabaseAtomically(
+                context = ctx,
+                stagedDatabase = replacementDb,
+                liveDatabase = liveDb,
+                snapshotFile = { _, _ -> throw IOException("snapshot failed before swap") },
+            )
+        }
+        val recoveryDirsAfterSecond = liveDir.listFiles().orEmpty()
+            .filter { it.isDirectory && it.name.startsWith("database.rollback-") }
+        assertEquals(
+            "Second attempt failing before swap must preserve Attempt 1's recovery directory untouched",
+            listOf(firstRecoveryDir.name),
+            recoveryDirsAfterSecond.map { it.name },
+        )
+        assertEquals("live-v1", readSqliteMarker(prevDbBackup))
+        assertEquals("wal-v1", prevWalBackup.readText())
+        assertEquals("shm-v1", prevShmBackup.readText())
+
+        // Attempt 3: succeeds cleanly -> must STILL preserve Attempt 1's earlier failed recovery directory!
+        PreferencesBackup.replaceDatabaseAtomically(
+            context = ctx,
+            stagedDatabase = replacementDb,
+            liveDatabase = liveDb,
+        )
+        val recoveryDirsAfterThird = liveDir.listFiles().orEmpty()
+            .filter { it.isDirectory && it.name.startsWith("database.rollback-") }
+        assertEquals(
+            "Successful later attempt must only clean up its own recovery directory",
+            listOf(firstRecoveryDir.name),
+            recoveryDirsAfterThird.map { it.name },
+        )
+        assertEquals("live-v1", readSqliteMarker(prevDbBackup))
+        assertEquals("wal-v1", prevWalBackup.readText())
+        assertEquals("shm-v1", prevShmBackup.readText())
+        assertEquals("restored-v2", readSqliteMarker(liveDb))
 
         // Export rollback failure must also preserve the failed slot's snapshot copy.
         val exportStaging = File(folder, "export_rollback_staging").apply { mkdirs() }
@@ -585,6 +741,7 @@ class PreferencesBackupTest {
         val failingDbSlot = FileSlot(savedDatabase, failMidWriteAfterBytes = 16)
         assertThrows(IOException::class.java) {
             PreferencesBackup.export(
+                context = ctx,
                 preferences = settingsFile,
                 database = databaseFile,
                 stagingDir = exportStaging,

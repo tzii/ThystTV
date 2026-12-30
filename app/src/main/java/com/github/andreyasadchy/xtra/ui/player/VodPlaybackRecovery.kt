@@ -229,6 +229,12 @@ internal class VodPlaybackRecovery(
     }
 }
 
+data class PendingVodTokenFallback(
+    val generation: Long,
+    val videoId: String?,
+    val sourceRequest: String?,
+)
+
 /**
  * Foreground VoD error action once [VodPlaybackRecovery] is not actively recovering the error
  * (either because the error is permanent or bounded retries were exhausted).
@@ -260,6 +266,26 @@ internal object VodForegroundErrorPolicy {
         !capturedRequest.isNullOrBlank() &&
         capturedRequest == currentRequest &&
         serviceRequest == capturedRequest
+
+    fun shouldApplyTokenFallback(
+        pending: PendingVodTokenFallback,
+        currentGeneration: Long,
+        currentVideoId: String?,
+        currentSourceRequest: String?,
+        isCurrentController: Boolean,
+        isVideoType: Boolean,
+        isRemotePlayback: Boolean,
+        playWhenReady: Boolean,
+        userPausedSinceScheduled: Boolean,
+    ): Boolean = pending.generation == currentGeneration &&
+        pending.videoId == currentVideoId &&
+        !pending.sourceRequest.isNullOrBlank() &&
+        pending.sourceRequest == currentSourceRequest &&
+        isCurrentController &&
+        isVideoType &&
+        !isRemotePlayback &&
+        playWhenReady &&
+        !userPausedSinceScheduled
 
     fun decide(
         responseCode: Int,

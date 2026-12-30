@@ -209,6 +209,9 @@ class Media3Fragment : PlayerFragment() {
                     if (videoType != STREAM && useController) {
                         showController()
                     }
+                    if (!playWhenReady) {
+                        invalidateVodTokenFallback(paused = true)
+                    }
                     if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
                         onUserPausedVoD()
                     }
@@ -672,6 +675,7 @@ class Media3Fragment : PlayerFragment() {
                     putInt(TvResumeStore.ARG_DURATION, args.getInt(KEY_DURATION_SECONDS))
                 }
             })
+            invalidateVodTokenFallback()
             sourceRequest = request
             lastSourceCommand = sourceCommand
             rejectedStart = false
@@ -703,6 +707,7 @@ class Media3Fragment : PlayerFragment() {
     }
 
     private fun rejectSourceStart(action: String, resultCode: Int) {
+        invalidateVodTokenFallback()
         sourceCommands.cancel()
         viewModel.started = false
         rejectedStart = true
@@ -770,6 +775,7 @@ class Media3Fragment : PlayerFragment() {
      */
     private fun closeStoppedSource(): Boolean {
         if (!PlaybackSessionOwner.wasStopped(sourceRequest, context?.prefs())) return false
+        invalidateVodTokenFallback()
         acceptedStart = false
         releaseController()
         (activity as? MainActivity)?.discardRejectedPlayer(this)
@@ -777,6 +783,7 @@ class Media3Fragment : PlayerFragment() {
     }
 
     private fun releaseController() {
+        invalidateVodTokenFallback()
         sourceCommands.cancel()
         playerListener?.let { player?.removeListener(it) }
         playerListener = null
@@ -811,6 +818,21 @@ class Media3Fragment : PlayerFragment() {
                 startOrReplay()
             }
         }, MoreExecutors.directExecutor())
+    }
+
+    override fun canApplyVodTokenFallback(fallback: PendingVodTokenFallback): Boolean {
+        val controller = player ?: return false
+        return VodForegroundErrorPolicy.shouldApplyTokenFallback(
+            pending = fallback,
+            currentGeneration = vodTokenFallbackGeneration,
+            currentVideoId = arguments?.getString(KEY_VIDEO_ID),
+            currentSourceRequest = sourceRequest,
+            isCurrentController = isCurrentSourceController(controller),
+            isVideoType = videoType == VIDEO,
+            isRemotePlayback = isRemotePlayback(),
+            playWhenReady = controller.playWhenReady,
+            userPausedSinceScheduled = vodTokenFallbackPaused,
+        )
     }
 
     private fun handleVideoError() {
@@ -855,11 +877,19 @@ class Media3Fragment : PlayerFragment() {
                             VodForegroundErrorPolicy.Action.IGNORE -> Unit
                             VodForegroundErrorPolicy.Action.RETRY_WITH_TOKEN -> {
                                 viewModel.shouldRetry = false
-                                playVideo(false, controller.currentPosition)
+                                val fallback = scheduleVodTokenFallback(
+                                    videoId = requireArguments().getString(KEY_VIDEO_ID),
+                                    sourceRequest = request,
+                                )
+                                playVideo(false, controller.currentPosition, tokenFallback = fallback)
                             }
                             VodForegroundErrorPolicy.Action.RETRY_WITHOUT_TOKEN -> {
                                 viewModel.shouldRetry = false
-                                playVideo(true, controller.currentPosition)
+                                val fallback = scheduleVodTokenFallback(
+                                    videoId = requireArguments().getString(KEY_VIDEO_ID),
+                                    sourceRequest = request,
+                                )
+                                playVideo(true, controller.currentPosition, tokenFallback = fallback)
                             }
                             VodForegroundErrorPolicy.Action.SHOW_SUBSCRIBERS_ONLY,
                             VodForegroundErrorPolicy.Action.SHOW_ERROR_STOPPED,

@@ -27,7 +27,7 @@ All notable changes to ThystTV should be documented here.
 - Online VoDs and clips use bounded automatic reconnect recovery at the same position after transient connection losses, without unpausing paused VoDs or looping on permanent errors or exhausted retries ([#218](https://github.com/tzii/ThystTV/pull/218)).
 - Skipping, scrubbing or speeding up to the live edge of a rewound stream returns to live ([#218](https://github.com/tzii/ThystTV/pull/218)).
 - Hardened hiding the player during ads across stream starts, resumes and network quality changes, including upstream Xtra `3ebc23a0` ([#218](https://github.com/tzii/ThystTV/pull/218)).
-- Backing up and restoring settings and data validates both files (including ThystTV Room database compatibility) first, snapshots readable existing SAF targets for best-effort rollback on write failure, supports opaque document-provider IDs, truncates overwritten files cleanly, stages restore files before swapping live database files, and shows an error message instead of crashing on failure ([#219](https://github.com/tzii/ThystTV/pull/219)).
+- Backing up and restoring settings and data validates both files (including Room database compatibility before replacing live data), snapshots readable existing SAF targets for best-effort rollback on write failure, supports opaque document-provider IDs, truncates overwritten files cleanly, quiesces the live database before taking unique rollback snapshots, and shows an error message instead of crashing on failure ([#219](https://github.com/tzii/ThystTV/pull/219)).
 - Chat and channel pages no longer keep their closed views in memory while another page is open on top ([#219](https://github.com/tzii/ThystTV/pull/219)).
 
 ### Release metadata
