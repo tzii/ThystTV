@@ -295,6 +295,10 @@ internal object VodForegroundErrorPolicy {
     /**
      * Resolves a delayed integrity dialog callback for `"refreshVideo"`.
      *
+     * If playback is currently paused or was paused after the integrity refresh was queued
+     * ([currentPauseEpoch] != [capturedPauseEpoch]), the delayed callback must abort instead of
+     * issuing an unguarded `loadVideo` that could cancel a guarded request or resume playback.
+     *
      * When the integrity-gated load originated as a VoD token fallback (or a fallback is active),
      * a pause or source change clears [activeFallback] to `null`. Passing `null` into `loadVideo`
      * would bypass the non-null fallback guard when `videoResult` completes, so invalidated or
@@ -306,7 +310,13 @@ internal object VodForegroundErrorPolicy {
         capturedFallback: PendingVodTokenFallback?,
         activeFallback: PendingVodTokenFallback?,
         canApplyFallback: (PendingVodTokenFallback) -> Boolean,
+        isPlaybackPaused: Boolean = false,
+        capturedPauseEpoch: Long = 0L,
+        currentPauseEpoch: Long = capturedPauseEpoch,
     ): VodIntegrityCallbackDecision {
+        if (isPlaybackPaused || currentPauseEpoch != capturedPauseEpoch) {
+            return VodIntegrityCallbackDecision(shouldLoadVideo = false, tokenFallback = null)
+        }
         val fallback = capturedFallback ?: activeFallback
         if (isTokenFallbackRequest || fallback != null) {
             if (fallback == null || activeFallback != fallback || !canApplyFallback(fallback)) {

@@ -135,6 +135,9 @@ class ExoPlayerFragment : PlayerFragment() {
                             if (videoType != STREAM && useController) {
                                 showController()
                             }
+                            if (!playWhenReady) {
+                                invalidateVodTokenFallback(paused = true)
+                            }
                             if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
                                 onUserPausedVoD()
                             }
@@ -531,6 +534,15 @@ class ExoPlayerFragment : PlayerFragment() {
             player.setPlaybackSpeed(1f)
             player.prepare()
             player.playWhenReady = true
+        }
+    }
+
+    override fun isVodPlaybackPaused(): Boolean {
+        val activePlayer = player
+        return if (activePlayer != null && activePlayer.currentMediaItem != null) {
+            !activePlayer.playWhenReady
+        } else {
+            vodTokenFallbackPaused
         }
     }
 

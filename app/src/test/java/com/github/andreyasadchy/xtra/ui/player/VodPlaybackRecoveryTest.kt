@@ -10,6 +10,9 @@ import androidx.media3.common.Player
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import com.github.andreyasadchy.xtra.R
+import com.github.andreyasadchy.xtra.model.gql.Error
+import com.github.andreyasadchy.xtra.model.gql.video.VideoGamesResponse
+import com.github.andreyasadchy.xtra.repository.GraphQLRepository
 import com.github.andreyasadchy.xtra.repository.PlayerRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -648,6 +651,117 @@ class VodPlaybackRecoveryTest {
                 )
                 assertTrue(nonFallbackDecision.shouldLoadVideo)
                 assertNull(nonFallbackDecision.tokenFallback)
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun gamesListIntegrityRefreshBeforeTokenFallbackAndPauseAbortsInsteadOfReloading() {
+        val testDispatcher = StandardTestDispatcher()
+        Dispatchers.setMain(testDispatcher)
+        try {
+            runTest(testDispatcher) {
+                val graphQLRepository = mock<GraphQLRepository>()
+                wheneverBlocking {
+                    graphQLRepository.loadQueryVideoMoments(anyOrNull(), any(), anyOrNull())
+                }.thenThrow(RuntimeException("query unavailable"))
+                wheneverBlocking {
+                    graphQLRepository.loadVideoGames(anyOrNull(), any(), anyOrNull())
+                }.thenReturn(VideoGamesResponse(errors = listOf(Error(message = "failed integrity check"))))
+
+                val viewModel = PlayerViewModel(
+                    graphQLRepository = graphQLRepository,
+                    helixRepository = mock(),
+                    localFollowsChannel = mock(),
+                    shownNotificationsRepository = mock(),
+                    notificationUsersRepository = mock(),
+                    translateAllMessagesUsersRepository = mock(),
+                    httpEngine = null,
+                    cronetEngine = null,
+                    cronetExecutor = mock(),
+                    okHttpClient = OkHttpClient(),
+                    playerRepository = mock(),
+                    bookmarksRepository = mock(),
+                    offlineRepository = mock(),
+                )
+
+                // 1. Games-list request triggers "refreshVideo" BEFORE any token fallback starts.
+                viewModel.loadGamesList(
+                    videoId = "vod-123",
+                    networkLibrary = "OkHttp",
+                    gqlHeaders = emptyMap(),
+                    enableIntegrity = true,
+                )
+                advanceUntilIdle()
+
+                assertEquals("refreshVideo", viewModel.integrity.value)
+                assertFalse(viewModel.integrityVideoIsTokenFallback)
+                assertNull(viewModel.integrityVideoTokenFallback)
+                assertTrue(viewModel.integrityVideoRefreshPending)
+                val capturedPauseEpoch = viewModel.integrityVideoPauseEpoch
+
+                // 2. A token fallback starts, then the user pauses (clearing activeVodTokenFallback
+                // and advancing vodPauseEpoch). Even with (isTokenFallbackRequest=false,
+                // capturedFallback=null, activeFallback=null), the delayed callback MUST abort.
+                val scheduled = PendingVodTokenFallback(
+                    generation = 1L,
+                    videoId = "vod-123",
+                    sourceRequest = "req-1",
+                )
+                viewModel.recordVodPause()
+                val decisionAfterPause = VodForegroundErrorPolicy.resolveIntegrityCallback(
+                    isTokenFallbackRequest = viewModel.integrityVideoIsTokenFallback,
+                    capturedFallback = viewModel.integrityVideoTokenFallback,
+                    activeFallback = null,
+                    canApplyFallback = { false },
+                    isPlaybackPaused = true,
+                    capturedPauseEpoch = capturedPauseEpoch,
+                    currentPauseEpoch = viewModel.vodPauseEpoch,
+                )
+                assertFalse(
+                    "Delayed games-list refreshVideo callback must abort after pause instead of unpausing playback",
+                    decisionAfterPause.shouldLoadVideo,
+                )
+                assertNull(decisionAfterPause.tokenFallback)
+
+                // Even if playback is later unpaused, the stale pre-pause refreshVideo still aborts.
+                val decisionAfterPauseThenResume = VodForegroundErrorPolicy.resolveIntegrityCallback(
+                    isTokenFallbackRequest = false,
+                    capturedFallback = null,
+                    activeFallback = null,
+                    canApplyFallback = { false },
+                    isPlaybackPaused = false,
+                    capturedPauseEpoch = capturedPauseEpoch,
+                    currentPauseEpoch = viewModel.vodPauseEpoch,
+                )
+                assertFalse(
+                    "Stale refreshVideo from before user pause must remain aborted when pause epoch advanced",
+                    decisionAfterPauseThenResume.shouldLoadVideo,
+                )
+                assertNull(decisionAfterPauseThenResume.tokenFallback)
+
+                // 3. Binding a token fallback that started while refreshVideo was pending also guards
+                // against non-pause invalidation (e.g. source change clearing activeFallback to null).
+                viewModel.bindPendingVideoIntegrityToTokenFallback(scheduled)
+                assertTrue(viewModel.integrityVideoIsTokenFallback)
+                assertEquals(scheduled, viewModel.integrityVideoTokenFallback)
+                val decisionAfterSourceChange = VodForegroundErrorPolicy.resolveIntegrityCallback(
+                    isTokenFallbackRequest = viewModel.integrityVideoIsTokenFallback,
+                    capturedFallback = viewModel.integrityVideoTokenFallback,
+                    activeFallback = null,
+                    canApplyFallback = { false },
+                    isPlaybackPaused = false,
+                    capturedPauseEpoch = capturedPauseEpoch,
+                    currentPauseEpoch = capturedPauseEpoch,
+                )
+                assertFalse(
+                    "Pending refreshVideo bound to a cleared token fallback must abort",
+                    decisionAfterSourceChange.shouldLoadVideo,
+                )
+                assertNull(decisionAfterSourceChange.tokenFallback)
             }
         } finally {
             Dispatchers.resetMain()

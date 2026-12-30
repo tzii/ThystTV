@@ -398,14 +398,22 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             generation = generation,
             videoId = videoId,
             sourceRequest = sourceRequest,
-        ).also { activeVodTokenFallback = it }
+        ).also {
+            activeVodTokenFallback = it
+            if (isAdded) viewModel.bindPendingVideoIntegrityToTokenFallback(it)
+        }
     }
 
     protected fun invalidateVodTokenFallback(paused: Boolean = false) {
-        if (paused) vodTokenFallbackPaused = true
+        if (paused) {
+            vodTokenFallbackPaused = true
+            if (isAdded) viewModel.recordVodPause()
+        }
         vodTokenFallbackGeneration++
         activeVodTokenFallback = null
     }
+
+    internal open fun isVodPlaybackPaused(): Boolean = vodTokenFallbackPaused
 
     internal open fun canApplyVodTokenFallback(fallback: PendingVodTokenFallback): Boolean =
         VodForegroundErrorPolicy.shouldApplyTokenFallback(
@@ -426,6 +434,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             capturedFallback = viewModel.integrityVideoTokenFallback,
             activeFallback = activeVodTokenFallback,
             canApplyFallback = ::canApplyVodTokenFallback,
+            isPlaybackPaused = isVodPlaybackPaused(),
+            capturedPauseEpoch = viewModel.integrityVideoPauseEpoch,
+            currentPauseEpoch = viewModel.vodPauseEpoch,
         )
 
     open fun startVideo(url: String?, playbackPosition: Long?, multivariantPlaylist: Boolean) {}
@@ -1630,6 +1641,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                                     viewModel.integrityVideoIsTokenFallback = true
                                 }
                                 if (!resolveVodIntegrityCallback().shouldLoadVideo) {
+                                    viewModel.integrityVideoRefreshPending = false
                                     viewModel.integrity.value = "done"
                                     return@collectLatest
                                 }
@@ -5588,6 +5600,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         }
                         "refreshVideo" -> {
                             val integrityDecision = resolveVodIntegrityCallback()
+                            viewModel.integrityVideoRefreshPending = false
                             if (!integrityDecision.shouldLoadVideo) return@repeatOnLifecycle
                             val videoId = requireArguments().getString(KEY_VIDEO_ID)
                             viewModel.loadVideo(

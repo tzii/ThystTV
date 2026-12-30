@@ -820,6 +820,15 @@ class Media3Fragment : PlayerFragment() {
         }, MoreExecutors.directExecutor())
     }
 
+    override fun isVodPlaybackPaused(): Boolean {
+        val controller = player
+        return if (controller != null && acceptedStart) {
+            !controller.playWhenReady
+        } else {
+            vodTokenFallbackPaused
+        }
+    }
+
     override fun canApplyVodTokenFallback(fallback: PendingVodTokenFallback): Boolean {
         val controller = player ?: return false
         return VodForegroundErrorPolicy.shouldApplyTokenFallback(
