@@ -9,8 +9,10 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
+import com.github.andreyasadchy.xtra.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +22,7 @@ import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
@@ -247,6 +250,112 @@ class VodPlaybackRecoveryTest {
         h.online = true
         h.recovery.onConnectivityChanged(true)
         verify(h.player, times(1)).prepare()
+    }
+
+    @Test
+    fun foregroundTokenFallbackGuardsPausedPlaybackStaleSourcesAndTerminalToastWording() {
+        // Paused playback (playWhenReady = false) must never trigger token fallback that restarts playback.
+        assertEquals(
+            VodForegroundErrorPolicy.Action.SHOW_SUBSCRIBERS_ONLY,
+            VodForegroundErrorPolicy.decide(
+                responseCode = 403,
+                skipAccessToken = 1,
+                shouldRetryTokenFallback = true,
+                playWhenReady = false,
+                ownsSource = true,
+            ),
+        )
+        assertEquals(
+            VodForegroundErrorPolicy.Action.SHOW_ERROR_STOPPED,
+            VodForegroundErrorPolicy.decide(
+                responseCode = 500,
+                skipAccessToken = 2,
+                shouldRetryTokenFallback = true,
+                playWhenReady = false,
+                ownsSource = true,
+            ),
+        )
+
+        // Stale or unowned sources are ignored completely (neither retrying nor showing a toast).
+        assertEquals(
+            VodForegroundErrorPolicy.Action.IGNORE,
+            VodForegroundErrorPolicy.decide(
+                responseCode = 403,
+                skipAccessToken = 2,
+                shouldRetryTokenFallback = true,
+                playWhenReady = true,
+                ownsSource = false,
+            ),
+        )
+        assertNull(VodForegroundErrorPolicy.toastMessageRes(VodForegroundErrorPolicy.Action.IGNORE))
+        assertNull(VodForegroundErrorPolicy.toastMessageRes(VodForegroundErrorPolicy.Action.RETRY_WITH_TOKEN))
+        assertNull(VodForegroundErrorPolicy.toastMessageRes(VodForegroundErrorPolicy.Action.RETRY_WITHOUT_TOKEN))
+
+        // Source ownership check verifies controller, video type, local route, MediaItem, and request IDs.
+        assertTrue(
+            VodForegroundErrorPolicy.ownsErrorSource(
+                isCurrentController = true,
+                isVideoType = true,
+                isRemotePlayback = false,
+                sameMediaItem = true,
+                capturedRequest = "req-1",
+                currentRequest = "req-1",
+                serviceRequest = "req-1",
+            ),
+        )
+        assertFalse(
+            VodForegroundErrorPolicy.ownsErrorSource(
+                isCurrentController = true,
+                isVideoType = true,
+                isRemotePlayback = false,
+                sameMediaItem = false,
+                capturedRequest = "req-1",
+                currentRequest = "req-1",
+                serviceRequest = "req-1",
+            ),
+        )
+        assertFalse(
+            VodForegroundErrorPolicy.ownsErrorSource(
+                isCurrentController = true,
+                isVideoType = true,
+                isRemotePlayback = false,
+                sameMediaItem = true,
+                capturedRequest = "req-1",
+                currentRequest = "req-2",
+                serviceRequest = "req-1",
+            ),
+        )
+        assertFalse(
+            VodForegroundErrorPolicy.ownsErrorSource(
+                isCurrentController = true,
+                isVideoType = true,
+                isRemotePlayback = false,
+                sameMediaItem = true,
+                capturedRequest = "req-1",
+                currentRequest = "req-1",
+                serviceRequest = "req-other",
+            ),
+        )
+        assertFalse(
+            VodForegroundErrorPolicy.ownsErrorSource(
+                isCurrentController = true,
+                isVideoType = true,
+                isRemotePlayback = false,
+                sameMediaItem = true,
+                capturedRequest = null,
+                currentRequest = null,
+                serviceRequest = null,
+            ),
+        )
+
+        // Terminal VoD error toast uses stopped wording and does NOT falsely claim to be retrying.
+        val terminalRes = VodForegroundErrorPolicy.toastMessageRes(VodForegroundErrorPolicy.Action.SHOW_ERROR_STOPPED)
+        assertEquals(R.string.player_error_stopped, terminalRes)
+        val terminalText = RuntimeEnvironment.getApplication().getString(terminalRes!!)
+        assertFalse(
+            "Terminal VoD error toast must not falsely say retrying: '$terminalText'",
+            terminalText.contains("retrying", ignoreCase = true),
+        )
     }
 
     private class Harness(active: Boolean = true) {

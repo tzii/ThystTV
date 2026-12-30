@@ -398,49 +398,7 @@ class Media3Fragment : PlayerFragment() {
                     Log.e(tag, "Player error", error)
                     when (videoType) {
                         STREAM -> handleStreamError(error)
-                        VIDEO -> {
-                            player?.sendCustomCommand(
-                                SessionCommand(PlaybackService.GET_ERROR_CODE, Bundle.EMPTY),
-                                Bundle.EMPTY
-                            )?.let { result ->
-                                result.addListener({
-                                    val response = runCatching { result.get() }.getOrNull() ?: return@addListener
-                                    if (!isAdded || view == null) return@addListener
-                                    if (response.resultCode == SessionResult.RESULT_SUCCESS &&
-                                        !response.extras.getBoolean(PlaybackService.RECOVERING)) {
-                                        val responseCode = response.extras.getInt(PlaybackService.RESULT)
-                                        val connectivityManager = requireContext().getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-                                        val networkCapabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
-                                        val isNetworkAvailable = networkCapabilities != null
-                                                && networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                                                && networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                                        if (isNetworkAvailable) {
-                                            val skipAccessToken = requireContext().prefs().getString(C.TOKEN_SKIP_VIDEO_ACCESS_TOKEN, "2")?.toIntOrNull() ?: 2
-                                            when (VodForegroundErrorPolicy.decide(
-                                                responseCode = responseCode,
-                                                skipAccessToken = skipAccessToken,
-                                                shouldRetryTokenFallback = viewModel.shouldRetry,
-                                            )) {
-                                                VodForegroundErrorPolicy.Action.RETRY_WITH_TOKEN -> {
-                                                    viewModel.shouldRetry = false
-                                                    playVideo(false, player?.currentPosition)
-                                                }
-                                                VodForegroundErrorPolicy.Action.RETRY_WITHOUT_TOKEN -> {
-                                                    viewModel.shouldRetry = false
-                                                    playVideo(true, player?.currentPosition)
-                                                }
-                                                VodForegroundErrorPolicy.Action.SHOW_SUBSCRIBERS_ONLY -> {
-                                                    Toast.makeText(requireContext(), R.string.video_subscribers_only, Toast.LENGTH_LONG).show()
-                                                }
-                                                VodForegroundErrorPolicy.Action.SHOW_ERROR_STOPPED -> {
-                                                    Toast.makeText(requireContext(), R.string.player_error, Toast.LENGTH_SHORT).show()
-                                                }
-                                            }
-                                        }
-                                    }
-                                }, ContextCompat.getMainExecutor(requireContext()))
-                            }
-                        }
+                        VIDEO -> handleVideoError()
                     }
                 }
             }
@@ -853,6 +811,68 @@ class Media3Fragment : PlayerFragment() {
                 startOrReplay()
             }
         }, MoreExecutors.directExecutor())
+    }
+
+    private fun handleVideoError() {
+        val controller = player ?: return
+        val item = controller.currentMediaItem
+        val request = sourceRequest
+        controller.sendCustomCommand(
+            SessionCommand(PlaybackService.GET_ERROR_CODE, Bundle.EMPTY),
+            Bundle.EMPTY
+        )?.let { result ->
+            result.addListener({
+                val response = runCatching { result.get() }.getOrNull() ?: return@addListener
+                val ownsSource = VodForegroundErrorPolicy.ownsErrorSource(
+                    isCurrentController = isCurrentSourceController(controller),
+                    isVideoType = videoType == VIDEO,
+                    isRemotePlayback = isRemotePlayback(),
+                    sameMediaItem = controller.currentMediaItem == item,
+                    capturedRequest = request,
+                    currentRequest = sourceRequest,
+                    serviceRequest = response.extras.getString(PlaybackService.SOURCE_REQUEST),
+                )
+                if (!ownsSource) return@addListener
+                if (response.resultCode == SessionResult.RESULT_SUCCESS &&
+                    !response.extras.getBoolean(PlaybackService.RECOVERING)
+                ) {
+                    val responseCode = response.extras.getInt(PlaybackService.RESULT)
+                    val connectivityManager = requireContext().getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                    val networkCapabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)
+                    val isNetworkAvailable = networkCapabilities != null
+                            && networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                            && networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    if (isNetworkAvailable) {
+                        val skipAccessToken = requireContext().prefs().getString(C.TOKEN_SKIP_VIDEO_ACCESS_TOKEN, "2")?.toIntOrNull() ?: 2
+                        val action = VodForegroundErrorPolicy.decide(
+                            responseCode = responseCode,
+                            skipAccessToken = skipAccessToken,
+                            shouldRetryTokenFallback = viewModel.shouldRetry,
+                            playWhenReady = controller.playWhenReady,
+                            ownsSource = ownsSource,
+                        )
+                        when (action) {
+                            VodForegroundErrorPolicy.Action.IGNORE -> Unit
+                            VodForegroundErrorPolicy.Action.RETRY_WITH_TOKEN -> {
+                                viewModel.shouldRetry = false
+                                playVideo(false, controller.currentPosition)
+                            }
+                            VodForegroundErrorPolicy.Action.RETRY_WITHOUT_TOKEN -> {
+                                viewModel.shouldRetry = false
+                                playVideo(true, controller.currentPosition)
+                            }
+                            VodForegroundErrorPolicy.Action.SHOW_SUBSCRIBERS_ONLY,
+                            VodForegroundErrorPolicy.Action.SHOW_ERROR_STOPPED,
+                            -> {
+                                VodForegroundErrorPolicy.toastMessageRes(action)?.let { messageRes ->
+                                    Toast.makeText(requireContext(), messageRes, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                    }
+                }
+            }, ContextCompat.getMainExecutor(requireContext()))
+        }
     }
 
     private fun handleStreamError(error: PlaybackException) {

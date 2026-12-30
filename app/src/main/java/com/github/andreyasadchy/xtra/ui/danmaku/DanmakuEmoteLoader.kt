@@ -56,7 +56,7 @@ internal class DanmakuEmoteLoader(
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val inFlight = LinkedHashMap<String, InFlightHandle>()
-    private val waiters = HashMap<String, MutableList<() -> Unit>>()
+    private val waiters = HashMap<String, () -> Unit>()
     private var released = false
 
     internal val inFlightCount: Int get() = inFlight.size
@@ -77,10 +77,11 @@ internal class DanmakuEmoteLoader(
         if (!hasLocal && remoteUrl == null) return null
 
         // Deduplicate against already in-flight loads before admitting new keys or reading local files.
+        // Coalesce callbacks per emote key so multiple comments sharing an emote trigger one overlay
+        // re-rasterization pass instead of fanning out per waiter.
         if (inFlight.containsKey(ref.key)) {
-            val list = waiters.getOrPut(ref.key) { mutableListOf() }
-            if (list.size < MAX_WAITERS_PER_KEY) {
-                list.add(onLoaded)
+            if (!waiters.containsKey(ref.key)) {
+                waiters[ref.key] = onLoaded
             }
             return null
         }
@@ -89,9 +90,7 @@ internal class DanmakuEmoteLoader(
 
         val handle = InFlightHandle()
         inFlight[ref.key] = handle
-        waiters.getOrPut(ref.key) { mutableListOf() }.apply {
-            if (size < MAX_WAITERS_PER_KEY) add(onLoaded)
-        }
+        waiters[ref.key] = onLoaded
 
         if (hasLocal) {
             val localReader = getLocalEmoteBytes
@@ -143,11 +142,11 @@ internal class DanmakuEmoteLoader(
                 onSuccess = { image ->
                     completedSynchronously = true
                     if (inFlight[ref.key] === handle) inFlight.remove(ref.key)
-                    val callbacks = waiters.remove(ref.key)
+                    val callback = waiters.remove(ref.key)
                     if (released || handle.cancelled) return@target
                     val bitmap = rasterizeStaticEmote(image.asDrawable(appContext.resources), targetHeightPx, maxWidthPx)
                     if (bitmap != null && cache.put(ref.key, bitmap)) {
-                        callbacks?.forEach { it.invoke() }
+                        callback?.invoke()
                     }
                 },
                 onError = {
@@ -213,6 +212,5 @@ internal class DanmakuEmoteLoader(
         private const val MAX_EMOTE_ASPECT_RATIO = 4.0f
         private const val MAX_EMOTE_HEIGHT_PX = 160
         internal const val MAX_CONCURRENT_LOADS = 48
-        private const val MAX_WAITERS_PER_KEY = 16
     }
 }

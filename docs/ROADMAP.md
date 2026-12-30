@@ -2,12 +2,12 @@
 
 ## 1.9.2 / code 27 (release preparation)
 
-- 30-second Weaver VoD cutoff fix, clean PiP dismiss and Recents lifecycle, automatic VoD
+- 30-second Weaver VoD cutoff mitigation (cluster-marker fallback when an alternative is available), clean PiP dismiss and Recents lifecycle, automatic VoD
   reconnect resume, live-edge catch-up from rewind, hardened ad hiding, Hold for 2× speed,
   Android TV Screen off audio mode, and Channel Points collection while chat is hidden (#218).
 - Optional scrolling Danmaku chat overlay with inline emotes and zero overhead when off (#220).
 - Custom chat highlights by username and word/phrase, stopped off-screen emote animations,
-  chat/channel view adapter leak fixes, safer preflighted backups and Google Maven mirror (#219).
+  chat/channel view adapter leak fixes, safer validated backups and staged restores, and Google Maven mirror (#219).
 - Optional Continue watching row in Following → Videos and channel-page pinning (#217).
 - Settings → What's new and "New" pills for recently added settings (#216).
 

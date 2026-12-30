@@ -4,7 +4,7 @@ All notable changes to ThystTV should be documented here.
 
 ## [Unreleased]
 
-## [1.9.2] - 2026-12-29
+## [1.9.2] - 2026-12-30
 
 ### Added
 - Optional scrolling Danmaku chat overlay for live, VoD, downloaded VoD and live-rewind playback with inline Twitch, 7TV, BTTV and FFZ emotes, lane collision avoidance, and configurable speed, opacity, area, lanes, text size and usernames (Settings → Chat → Danmaku overlay, off by default; quick toggles in Player → More and the player bar; no chat listeners, frame loop or emote/bitmap caches allocated while off, and caches released when toggled off) ([#220](https://github.com/tzii/ThystTV/pull/220)).
@@ -22,12 +22,12 @@ All notable changes to ThystTV should be documented here.
 - Builds look for dependencies on Google's Maven Central mirror before Maven Central, which rejected some CI runs with HTTP 429 ([#219](https://github.com/tzii/ThystTV/pull/219)).
 
 ### Fixed
-- Mitigated 30-second `elastic-weaver` VoD cutoffs by probing alternate candidates and falling back when an alternative succeeds (returning the original candidate if probes are inconclusive) ([#218](https://github.com/tzii/ThystTV/pull/218)).
+- Mitigated 30-second `elastic-weaver` VoD cutoffs by checking master playlists for `weaver_cluster` / `elastic-weaver` markers, probing alternate candidates, and falling back when a non-Weaver candidate is available (returning the original candidate if probes are inconclusive) ([#218](https://github.com/tzii/ThystTV/pull/218)).
 - Closing the picture-in-picture window closes the player unless background audio for it is on or **Audio only** was chosen from PiP, and swiping the app from Recents or resuming after an OS background process kill no longer restores a stale paused player when no playback session is active ([#218](https://github.com/tzii/ThystTV/pull/218)).
 - Online VoDs and clips use bounded automatic reconnect recovery at the same position after transient connection losses, without unpausing paused VoDs or looping on permanent errors or exhausted retries ([#218](https://github.com/tzii/ThystTV/pull/218)).
 - Skipping, scrubbing or speeding up to the live edge of a rewound stream returns to live ([#218](https://github.com/tzii/ThystTV/pull/218)).
 - Hardened hiding the player during ads across stream starts, resumes and network quality changes, including upstream Xtra `3ebc23a0` ([#218](https://github.com/tzii/ThystTV/pull/218)).
-- Backing up and restoring settings and data validates both files first, snapshots/rolls back on mid-write or swap failures, supports opaque document-provider IDs, truncates overwritten files cleanly, and shows an error message instead of crashing on failure ([#219](https://github.com/tzii/ThystTV/pull/219)).
+- Backing up and restoring settings and data validates both files (including ThystTV Room database compatibility) first, snapshots readable existing SAF targets for best-effort rollback on write failure, supports opaque document-provider IDs, truncates overwritten files cleanly, stages restore files before swapping live database files, and shows an error message instead of crashing on failure ([#219](https://github.com/tzii/ThystTV/pull/219)).
 - Chat and channel pages no longer keep their closed views in memory while another page is open on top ([#219](https://github.com/tzii/ThystTV/pull/219)).
 
 ### Release metadata

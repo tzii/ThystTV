@@ -5,8 +5,10 @@ import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import android.util.Xml
+import com.github.andreyasadchy.xtra.db.AppDatabase
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import java.io.File
@@ -14,6 +16,9 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * A readable/writable destination slot for one backup artifact (preferences XML or SQLite DB).
@@ -23,7 +28,10 @@ import java.io.OutputStream
  * export snapshot existing contents before overwriting so mid-write failures can roll back.
  */
 internal interface BackupFileSlot {
-    /** Opens the existing destination file for reading, or returns null if it does not exist yet. */
+    /**
+     * Opens the existing destination file for reading, or returns null only if it does not exist yet.
+     * Throws [IOException] if an existing destination cannot be opened for reading.
+     */
     fun openInput(): InputStream?
 
     /** Opens the destination file for writing, truncating any existing contents. */
@@ -105,11 +113,14 @@ internal class SafBackupSlot(
 
     override fun openInput(): InputStream? {
         val uri = existingUri() ?: return null
-        return try {
+        val stream = try {
             resolver.openInputStream(uri)
-        } catch (_: Exception) {
-            null
+        } catch (e: IOException) {
+            throw e
+        } catch (e: Exception) {
+            throw IOException("Couldn't read existing backup file $displayName before overwriting", e)
         }
+        return stream ?: throw IOException("Couldn't read existing backup file $displayName before overwriting")
     }
 
     /** Empties the file if it exists: "w" alone can leave the end of a longer, older backup in place. */
@@ -170,10 +181,18 @@ internal class StagedRestore(
 internal object PreferencesBackup {
     private val SQLITE_HEADER = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
     private const val SQLITE_HEADER_MIN_BYTES = 100L
+    internal val REQUIRED_DATABASE_TABLES = setOf(
+        "room_master_table",
+        "videos",
+        "recent_emotes",
+        "video_positions",
+        "local_follows",
+    )
 
     /**
      * Validates and exports [preferences] and [database] to [preferencesSlot] and [databaseSlot].
-     * All temporary staging and rollback snapshots are stored in [stagingDir] and deleted afterwards.
+     * All temporary staging and rollback snapshots are stored in [stagingDir] and deleted afterwards
+     * unless rollback fails (in which case recovery snapshots are preserved on disk).
      */
     fun export(
         preferences: File,
@@ -187,6 +206,8 @@ internal object PreferencesBackup {
         var prevDbSnapshot: File? = null
         var prefsTouched = false
         var dbTouched = false
+        var keepPrefsSnapshot = false
+        var keepDbSnapshot = false
         try {
             val settings = prepareSettings(preferences)
             prepareDatabase(database, stagedDb)
@@ -206,17 +227,17 @@ internal object PreferencesBackup {
                 out.flush()
             }
         } catch (error: Throwable) {
-            if (prefsTouched) {
-                rollbackSlot(preferencesSlot, prevPrefsSnapshot, error)
+            if (prefsTouched && !rollbackSlot(preferencesSlot, prevPrefsSnapshot, error)) {
+                keepPrefsSnapshot = true
             }
-            if (dbTouched) {
-                rollbackSlot(databaseSlot, prevDbSnapshot, error)
+            if (dbTouched && !rollbackSlot(databaseSlot, prevDbSnapshot, error)) {
+                keepDbSnapshot = true
             }
             throw error
         } finally {
             deleteDatabaseFiles(stagedDb)
-            prevPrefsSnapshot?.delete()
-            prevDbSnapshot?.delete()
+            if (!keepPrefsSnapshot) prevPrefsSnapshot?.delete()
+            if (!keepDbSnapshot) prevDbSnapshot?.delete()
         }
     }
 
@@ -276,8 +297,11 @@ internal object PreferencesBackup {
 
     /**
      * Atomically replaces [liveDatabase] with the already-validated [stagedDatabase], snapshotting
-     * any existing live DB + WAL/SHM files first and restoring them if the swap, post-swap
-     * verification, or [afterSwap] fails.
+     * any existing live DB + WAL/SHM files before invoking [beforeSwap] (e.g. closing Room) and
+     * restoring them if the swap, post-swap verification, or [afterSwap] fails.
+     *
+     * Recovery copies are deleted only when the new swap succeeds or rollback succeeds completely;
+     * if rollback itself fails, recovery copies are preserved on disk.
      */
     fun replaceDatabaseAtomically(
         stagedDatabase: File,
@@ -285,6 +309,7 @@ internal object PreferencesBackup {
         beforeSwap: () -> Unit = {},
         afterSwap: () -> Unit = {},
         swapFile: ((tempReplacement: File, target: File) -> Unit)? = null,
+        rollbackFile: ((backup: File, target: File) -> Unit)? = null,
     ) {
         validateDatabase(stagedDatabase)
         val parent = liveDatabase.parentFile ?: throw IOException("Invalid database directory")
@@ -301,14 +326,15 @@ internal object PreferencesBackup {
         var hadLiveWal = false
         var hadLiveShm = false
         var liveMutated = false
+        var preserveRecoveryCopies = false
 
         try {
             copyFileSynced(stagedDatabase, tempReplacement)
             validateDatabase(tempReplacement)
             val expectedLength = tempReplacement.length()
 
-            beforeSwap()
-
+            // Snapshot live DB files BEFORE calling beforeSwap() (closing Room) so a snapshot
+            // failure leaves the singleton RoomDatabase open and untouched.
             if (liveDatabase.exists()) {
                 copyFileSynced(liveDatabase, prevDbBackup)
                 hadLiveDb = true
@@ -321,6 +347,8 @@ internal object PreferencesBackup {
                 copyFileSynced(liveShm, prevShmBackup)
                 hadLiveShm = true
             }
+
+            beforeSwap()
 
             liveMutated = true
             liveShm.delete()
@@ -341,51 +369,69 @@ internal object PreferencesBackup {
             afterSwap()
         } catch (error: Throwable) {
             if (liveMutated) {
-                runCatching {
-                    liveShm.delete()
-                    liveWal.delete()
-                    liveDatabase.delete()
-                    if (hadLiveDb && prevDbBackup.exists()) {
-                        replaceFile(prevDbBackup, liveDatabase)
+                preserveRecoveryCopies = true
+                val rollbackResult = runCatching {
+                    val restore = rollbackFile ?: ::restoreFromBackupCopy
+                    if (hadLiveDb) {
+                        if (!prevDbBackup.exists()) throw IOException("Missing database recovery copy")
+                        restore(prevDbBackup, liveDatabase)
+                    } else {
+                        liveDatabase.delete()
                     }
-                    if (hadLiveWal && prevWalBackup.exists()) {
-                        replaceFile(prevWalBackup, liveWal)
+                    if (hadLiveWal) {
+                        if (!prevWalBackup.exists()) throw IOException("Missing WAL recovery copy")
+                        restore(prevWalBackup, liveWal)
+                    } else {
+                        liveWal.delete()
                     }
-                    if (hadLiveShm && prevShmBackup.exists()) {
-                        replaceFile(prevShmBackup, liveShm)
+                    if (hadLiveShm) {
+                        if (!prevShmBackup.exists()) throw IOException("Missing SHM recovery copy")
+                        restore(prevShmBackup, liveShm)
+                    } else {
+                        liveShm.delete()
                     }
-                }.onFailure { rollbackError ->
-                    error.addSuppressed(rollbackError)
+                }
+                if (rollbackResult.isSuccess) {
+                    preserveRecoveryCopies = false
+                } else {
+                    rollbackResult.exceptionOrNull()?.let { rollbackError ->
+                        error.addSuppressed(rollbackError)
+                    }
                 }
             }
             throw error
         } finally {
             deleteDatabaseFiles(tempReplacement)
-            prevDbBackup.delete()
-            prevWalBackup.delete()
-            prevShmBackup.delete()
+            if (!preserveRecoveryCopies) {
+                prevDbBackup.delete()
+                prevWalBackup.delete()
+                prevShmBackup.delete()
+            }
         }
     }
 
-    private fun snapshotSlot(slot: BackupFileSlot, stagingDir: File, prefix: String): File? {
+    internal fun snapshotSlot(slot: BackupFileSlot, stagingDir: File, prefix: String): File? {
         val input = slot.openInput() ?: return null
-        val snapshot = File.createTempFile(prefix, ".bak", stagingDir)
+        var snapshot: File? = null
         return try {
             input.use { stream ->
-                FileOutputStream(snapshot).use { out ->
+                val temp = File.createTempFile(prefix, ".bak", stagingDir)
+                snapshot = temp
+                FileOutputStream(temp).use { out ->
                     stream.copyTo(out)
                     out.flush()
+                    runCatching { out.fd.sync() }
                 }
+                temp
             }
-            snapshot
         } catch (e: Exception) {
-            snapshot.delete()
+            snapshot?.delete()
             throw IOException("Couldn't snapshot existing backup before overwriting", e)
         }
     }
 
-    private fun rollbackSlot(slot: BackupFileSlot, snapshot: File?, cause: Throwable) {
-        runCatching {
+    private fun rollbackSlot(slot: BackupFileSlot, snapshot: File?, cause: Throwable): Boolean {
+        val result = runCatching {
             if (snapshot != null && snapshot.exists()) {
                 slot.openOutput().use { out ->
                     snapshot.inputStream().use { input -> input.copyTo(out) }
@@ -394,8 +440,21 @@ internal object PreferencesBackup {
             } else {
                 slot.deleteIfPossible()
             }
-        }.onFailure { rollbackError ->
+        }
+        result.exceptionOrNull()?.let { rollbackError ->
             cause.addSuppressed(rollbackError)
+        }
+        return result.isSuccess
+    }
+
+    private fun restoreFromBackupCopy(backup: File, target: File) {
+        val parent = target.parentFile ?: throw IOException("Invalid database directory")
+        val stagedRollback = File(parent, "${target.name}.rollback.tmp")
+        try {
+            copyFileSynced(backup, stagedRollback)
+            replaceFile(stagedRollback, target)
+        } finally {
+            stagedRollback.delete()
         }
     }
 
@@ -410,11 +469,25 @@ internal object PreferencesBackup {
     }
 
     private fun replaceFile(source: File, target: File) {
-        if (source.renameTo(target)) return
-        // On platforms where renameTo cannot overwrite an existing target (e.g. Windows JVM tests),
-        // fall back to synced copy + delete; on failure the caller restores from the rollback copy.
-        copyFileSynced(source, target)
-        source.delete()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val srcPath = source.toPath()
+            val dstPath = target.toPath()
+            try {
+                Files.move(
+                    srcPath,
+                    dstPath,
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+                return
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(srcPath, dstPath, StandardCopyOption.REPLACE_EXISTING)
+                return
+            }
+        }
+        if (!source.renameTo(target)) {
+            throw IOException("Couldn't replace ${target.name}")
+        }
     }
 
     private fun prepareSettings(source: File): ByteArray {
@@ -456,6 +529,24 @@ internal object PreferencesBackup {
                     if (!cursor.moveToFirst() || !cursor.getString(0).equals("ok", ignoreCase = true)) {
                         throw IOException("The database file failed integrity check")
                     }
+                }
+                db.rawQuery("PRAGMA user_version", null).use { cursor ->
+                    if (!cursor.moveToFirst()) {
+                        throw IOException("The database file has an unreadable schema version")
+                    }
+                    val version = cursor.getInt(0)
+                    if (version <= 0 || version > AppDatabase.VERSION) {
+                        throw IOException("Unsupported database schema version: $version")
+                    }
+                }
+                val tables = HashSet<String>()
+                db.rawQuery("SELECT name FROM sqlite_master WHERE type='table'", null).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        cursor.getString(0)?.let(tables::add)
+                    }
+                }
+                if (!tables.containsAll(REQUIRED_DATABASE_TABLES)) {
+                    throw IOException("The database file is not a valid ThystTV database")
                 }
             }
         } catch (e: IOException) {

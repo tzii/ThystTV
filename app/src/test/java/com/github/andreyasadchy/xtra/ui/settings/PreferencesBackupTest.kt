@@ -7,12 +7,14 @@ import android.database.MatrixCursor
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.provider.DocumentsContract
+import com.github.andreyasadchy.xtra.db.AppDatabase
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -28,6 +30,8 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -58,12 +62,31 @@ class PreferencesBackupTest {
 
     private fun read(xml: String) = PreferencesBackup.read(xml.byteInputStream())
 
-    private fun createValidSqliteDb(file: File, markerValue: String) {
+    private fun createValidSqliteDb(
+        file: File,
+        markerValue: String,
+        userVersion: Int = AppDatabase.VERSION,
+    ) {
         file.delete()
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.execSQL("PRAGMA user_version = $userVersion")
+            db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS videos (id INTEGER PRIMARY KEY)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS recent_emotes (name TEXT PRIMARY KEY)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS video_positions (id TEXT PRIMARY KEY)")
+            db.execSQL("CREATE TABLE IF NOT EXISTS local_follows (id INTEGER PRIMARY KEY)")
             db.execSQL("CREATE TABLE IF NOT EXISTS meta (id INTEGER PRIMARY KEY, val TEXT)")
             db.execSQL("DELETE FROM meta")
             db.execSQL("INSERT INTO meta (id, val) VALUES (1, ?)", arrayOf(markerValue))
+        }
+    }
+
+    private fun createUnrelatedSqliteDb(file: File, userVersion: Int = 1) {
+        file.delete()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.execSQL("PRAGMA user_version = $userVersion")
+            db.execSQL("CREATE TABLE IF NOT EXISTS unrelated_notes (id INTEGER PRIMARY KEY, body TEXT)")
+            db.execSQL("INSERT INTO unrelated_notes (id, body) VALUES (1, 'not a ThystTV database')")
         }
     }
 
@@ -392,5 +415,189 @@ class PreferencesBackupTest {
         assertFalse(liveShm.exists())
         assertArrayEquals(arrayOf("database"), liveDir.list())
         assertEquals("restored-v2", readSqliteMarker(liveDb))
+    }
+
+    @Test
+    fun `export aborts cleanly without writing either file when an existing SAF document cannot be read`() {
+        val treeUri = Uri.parse("content://com.example.opaque.provider/tree/root-opaque-id")
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, "root-opaque-id")
+        val prefsUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, "opaque-doc-prefs")
+        val dbUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, "opaque-doc-db")
+
+        fun makeCursor() = MatrixCursor(
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            ),
+        ).apply {
+            addRow(arrayOf("opaque-doc-prefs", "com.tzii.thysttv_preferences.xml"))
+            addRow(arrayOf("opaque-doc-db", "database"))
+        }
+
+        // Case 1: openInputStream returns null for an existing SAF document.
+        val resolverReturningNull = mock<ContentResolver>()
+        whenever(resolverReturningNull.query(eq(childrenUri), any(), anyOrNull(), anyOrNull(), anyOrNull()))
+            .thenAnswer { makeCursor() }
+        whenever(resolverReturningNull.openInputStream(eq(prefsUri))).thenReturn(null)
+
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.export(
+                preferences = settingsFile,
+                database = databaseFile,
+                stagingDir = stagingDir,
+                preferencesSlot = SafBackupSlot(resolverReturningNull, treeUri, "com.tzii.thysttv_preferences.xml", "text/xml"),
+                databaseSlot = SafBackupSlot(resolverReturningNull, treeUri, "database", "application/octet-stream"),
+            )
+        }
+        verify(resolverReturningNull, never()).openOutputStream(any(), any())
+        verify(resolverReturningNull, never()).openOutputStream(any())
+        assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+
+        // Case 2: openInputStream throws SecurityException for an existing SAF document.
+        val resolverThrowing = mock<ContentResolver>()
+        whenever(resolverThrowing.query(eq(childrenUri), any(), anyOrNull(), anyOrNull(), anyOrNull()))
+            .thenAnswer { makeCursor() }
+        whenever(resolverThrowing.openInputStream(eq(prefsUri)))
+            .thenAnswer { savedSettings.inputStream() }
+        whenever(resolverThrowing.openInputStream(eq(dbUri)))
+            .thenThrow(SecurityException("revoked read grant"))
+
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.export(
+                preferences = settingsFile,
+                database = databaseFile,
+                stagingDir = stagingDir,
+                preferencesSlot = SafBackupSlot(resolverThrowing, treeUri, "com.tzii.thysttv_preferences.xml", "text/xml"),
+                databaseSlot = SafBackupSlot(resolverThrowing, treeUri, "database", "application/octet-stream"),
+            )
+        }
+        verify(resolverThrowing, never()).openOutputStream(any(), any())
+        verify(resolverThrowing, never()).openOutputStream(any())
+        assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `snapshotSlot closes input stream if temp file creation fails`() {
+        val closed = AtomicBoolean(false)
+        val slot = object : BackupFileSlot {
+            override fun openInput(): InputStream = object : InputStream() {
+                override fun read(): Int = -1
+                override fun close() {
+                    closed.set(true)
+                }
+            }
+            override fun openOutput(): OutputStream = throw UnsupportedOperationException()
+        }
+        val missingDir = File(folder, "does-not-exist-dir")
+
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.snapshotSlot(slot, missingDir, "backup-prev-")
+        }
+        assertTrue("Opened input stream must be closed when temp file creation fails", closed.get())
+    }
+
+    @Test
+    fun `SQLite validation rejects unrelated databases and unsupported schema versions while accepting older ThystTV backups`() {
+        val liveDb = File(folder, "live_db_schema_guard").also { createValidSqliteDb(it, "live-original") }
+
+        // Unrelated SQLite DB that passes PRAGMA quick_check (with 0 ThystTV tables) must be rejected.
+        val unrelatedDb = File(folder, "unrelated.db").also { createUnrelatedSqliteDb(it, userVersion = 1) }
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.stageRestore(
+                inputs = listOf({ settingsFile.inputStream() }, { unrelatedDb.inputStream() }),
+                stagingDir = stagingDir,
+            )
+        }
+
+        // Valid ThystTV tables with user_version == 0 or > AppDatabase.VERSION must be rejected.
+        val versionZeroDb = File(folder, "version0.db").also { createValidSqliteDb(it, "v0", userVersion = 0) }
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.validateDatabase(versionZeroDb)
+        }
+        val futureVersionDb = File(folder, "future.db").also {
+            createValidSqliteDb(it, "future", userVersion = AppDatabase.VERSION + 1)
+        }
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.validateDatabase(futureVersionDb)
+        }
+
+        // Older valid ThystTV backup (e.g. schema v20 with core tables + room_master_table) is accepted.
+        val olderBackupDb = File(folder, "older_v20.db").also { createValidSqliteDb(it, "older-v20", userVersion = 20) }
+        val stagedOlder = PreferencesBackup.stageRestore(
+            inputs = listOf({ olderBackupDb.inputStream() }),
+            stagingDir = stagingDir,
+        )
+        try {
+            assertNotNull(stagedOlder.databaseFile)
+            assertEquals("older-v20", readSqliteMarker(stagedOlder.databaseFile!!))
+        } finally {
+            stagedOlder.cleanup()
+        }
+
+        assertEquals("live-original", readSqliteMarker(liveDb))
+        assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `failed rollback preserves recovery copies on disk for both restore and export`() {
+        val liveDir = File(folder, "live_db_rollback_fail").apply { mkdirs() }
+        val liveDb = File(liveDir, "database").also { createValidSqliteDb(it, "live-v1") }
+        val liveWal = File(liveDir, "database-wal").apply { writeText("wal-v1") }
+        val liveShm = File(liveDir, "database-shm").apply { writeText("shm-v1") }
+        val replacementDb = File(folder, "replacement_fail.db").also { createValidSqliteDb(it, "restored-v2") }
+
+        val thrown = assertThrows(IOException::class.java) {
+            PreferencesBackup.replaceDatabaseAtomically(
+                stagedDatabase = replacementDb,
+                liveDatabase = liveDb,
+                swapFile = { _, target ->
+                    target.writeBytes(byteArrayOf(1, 2, 3))
+                    throw IOException("injected swap failure")
+                },
+                rollbackFile = { _, _ ->
+                    throw IOException("injected rollback failure")
+                },
+            )
+        }
+        assertTrue(thrown.suppressed.any { it.message == "injected rollback failure" })
+
+        val prevDbBackup = File(liveDir, "database.rollback.bak")
+        val prevWalBackup = File(liveDir, "database-wal.rollback.bak")
+        val prevShmBackup = File(liveDir, "database-shm.rollback.bak")
+        assertTrue("DB recovery copy must be preserved when rollback fails", prevDbBackup.exists())
+        assertTrue("WAL recovery copy must be preserved when rollback fails", prevWalBackup.exists())
+        assertTrue("SHM recovery copy must be preserved when rollback fails", prevShmBackup.exists())
+        assertEquals("live-v1", readSqliteMarker(prevDbBackup))
+        assertEquals("wal-v1", prevWalBackup.readText())
+        assertEquals("shm-v1", prevShmBackup.readText())
+
+        // Export rollback failure must also preserve the failed slot's snapshot copy.
+        val exportStaging = File(folder, "export_rollback_staging").apply { mkdirs() }
+        var prefsOpenCount = 0
+        val prefsSlotFailingOnRollback = object : BackupFileSlot {
+            override fun openInput(): InputStream = savedSettings.inputStream()
+            override fun openOutput(): OutputStream {
+                prefsOpenCount++
+                if (prefsOpenCount == 2) throw IOException("injected export rollback failure")
+                return savedSettings.outputStream()
+            }
+        }
+        val failingDbSlot = FileSlot(savedDatabase, failMidWriteAfterBytes = 16)
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.export(
+                preferences = settingsFile,
+                database = databaseFile,
+                stagingDir = exportStaging,
+                preferencesSlot = prefsSlotFailingOnRollback,
+                databaseSlot = failingDbSlot,
+            )
+        }
+        val remainingSnapshots = exportStaging.listFiles().orEmpty().filter { it.name.startsWith("backup-prev-prefs-") }
+        assertEquals(
+            "Prefs recovery snapshot must be preserved when export rollback fails",
+            1,
+            remainingSnapshots.size,
+        )
+        assertEquals("previous settings", remainingSnapshots.single().readText())
     }
 }

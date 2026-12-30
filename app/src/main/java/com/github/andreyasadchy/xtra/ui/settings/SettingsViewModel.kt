@@ -65,6 +65,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
@@ -73,6 +74,9 @@ import kotlin.math.max
 import kotlin.system.exitProcess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -448,57 +452,131 @@ class SettingsViewModel @Inject constructor(
 
     fun restoreSettings(list: List<String>, networkLibrary: String?, gqlHeaders: Map<String, String>, helixHeaders: Map<String, String>) {
         viewModelScope.launch(Dispatchers.IO) {
-            var staged: StagedRestore? = null
-            try {
-                val resolver = applicationContext.contentResolver
-                staged = PreferencesBackup.stageRestore(
-                    inputs = list.take(2).map { uri -> { resolver.openInputStream(uri.toUri()) } },
-                    stagingDir = applicationContext.cacheDir,
-                )
-                val restoredPrefs = staged.preferences
-                val stagedDb = staged.databaseFile
+            val resolver = applicationContext.contentResolver
+            executeRestore(
+                inputs = list.take(2).map { uri -> { resolver.openInputStream(uri.toUri()) } },
+                networkLibrary = networkLibrary,
+                gqlHeaders = gqlHeaders,
+                helixHeaders = helixHeaders,
+            )
+        }
+    }
 
-                if (stagedDb != null) {
-                    val liveDatabase = applicationContext.getDatabasePath("database")
-                    PreferencesBackup.replaceDatabaseAtomically(
-                        stagedDatabase = stagedDb,
-                        liveDatabase = liveDatabase,
-                        beforeSwap = { appDatabase.close() },
-                        afterSwap = {
-                            if (restoredPrefs != null) {
-                                if (!PreferencesBackup.restore(applicationContext.prefs(), restoredPrefs)) {
-                                    throw IOException("Couldn't apply restored preferences")
+    internal suspend fun executeRestore(
+        inputs: List<() -> InputStream?>,
+        networkLibrary: String?,
+        gqlHeaders: Map<String, String>,
+        helixHeaders: Map<String, String>,
+        liveDatabase: File = applicationContext.getDatabasePath("database"),
+        stagingDir: File = applicationContext.cacheDir,
+        replaceDatabase: (
+            stagedDatabase: File,
+            liveDatabase: File,
+            beforeSwap: () -> Unit,
+            afterSwap: () -> Unit,
+        ) -> Unit = { stagedDb, liveDb, beforeSwap, afterSwap ->
+            PreferencesBackup.replaceDatabaseAtomically(
+                stagedDatabase = stagedDb,
+                liveDatabase = liveDb,
+                beforeSwap = beforeSwap,
+                afterSwap = afterSwap,
+            )
+        },
+        applyPostRestore: suspend (Map<String, Any>) -> Unit = { restoredPrefs ->
+            applyPostRestorePreferences(restoredPrefs, networkLibrary, gqlHeaders, helixHeaders)
+        },
+        clearContinueWatchingOwnership: () -> Unit = {
+            ContinueWatchingStore(applicationContext.tokenPrefs()).clear(now = true)
+        },
+        showErrorToast: suspend () -> Unit = {
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    applicationContext,
+                    ContextCompat.getString(applicationContext, R.string.settings_restore_failed),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        },
+        restartApp: () -> Unit = {
+            applicationContext.startActivity(
+                Intent(applicationContext, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                }
+            )
+            exitProcess(0)
+        },
+    ) {
+        var staged: StagedRestore? = null
+        try {
+            // Stage & validate both replacement files completely while Room is still open.
+            staged = PreferencesBackup.stageRestore(
+                inputs = inputs,
+                stagingDir = stagingDir,
+            )
+            val restoredPrefs = staged.preferences
+            val stagedDb = staged.databaseFile
+
+            currentCoroutineContext().ensureActive()
+
+            if (stagedDb != null) {
+                withContext(NonCancellable) {
+                    var databaseClosed = false
+                    try {
+                        replaceDatabase(
+                            stagedDb,
+                            liveDatabase,
+                            {
+                                databaseClosed = true
+                                appDatabase.close()
+                            },
+                            {
+                                if (restoredPrefs != null) {
+                                    if (!PreferencesBackup.restore(applicationContext.prefs(), restoredPrefs)) {
+                                        throw IOException("Couldn't apply restored preferences")
+                                    }
                                 }
-                            }
-                        },
-                    )
-                    if (restoredPrefs != null) {
-                        applyPostRestorePreferences(restoredPrefs, networkLibrary, gqlHeaders, helixHeaders)
-                    }
-                    // The restored positions can come from any account.
-                    ContinueWatchingStore(applicationContext.tokenPrefs()).clear(now = true)
-                    applicationContext.startActivity(
-                        Intent(applicationContext, MainActivity::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                            },
+                        )
+                        if (restoredPrefs != null) {
+                            runCatching { applyPostRestore(restoredPrefs) }
+                                .onFailure { Log.w("SettingsViewModel", "Post-restore preference hook failed", it) }
                         }
-                    )
-                    exitProcess(0)
-                } else if (restoredPrefs != null) {
+                        // The restored positions can come from any account.
+                        clearContinueWatchingOwnership()
+                        staged?.cleanup()
+                        staged = null
+                        restartApp()
+                    } catch (e: Throwable) {
+                        staged?.cleanup()
+                        staged = null
+                        if (databaseClosed) {
+                            // Live DB files were rolled back by replaceDatabaseAtomically, but Room
+                            // prohibits reusing a closed singleton RoomDatabase — restart cleanly.
+                            Log.w("SettingsViewModel", "Settings restore failed after closing database; restarting", e)
+                            runCatching { showErrorToast() }
+                            restartApp()
+                            return@withContext
+                        }
+                        throw e
+                    }
+                }
+            } else if (restoredPrefs != null) {
+                withContext(NonCancellable) {
                     if (!PreferencesBackup.restore(applicationContext.prefs(), restoredPrefs)) {
                         throw IOException("Couldn't apply restored preferences")
                     }
-                    applyPostRestorePreferences(restoredPrefs, networkLibrary, gqlHeaders, helixHeaders)
+                    applyPostRestore(restoredPrefs)
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("SettingsViewModel", "Settings restore failed", e)
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(applicationContext, ContextCompat.getString(applicationContext, R.string.settings_restore_failed), Toast.LENGTH_LONG).show()
-                }
-            } finally {
-                staged?.cleanup()
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("SettingsViewModel", "Settings restore failed", e)
+            withContext(NonCancellable) {
+                runCatching { showErrorToast() }
+            }
+        } finally {
+            staged?.cleanup()
         }
     }
 

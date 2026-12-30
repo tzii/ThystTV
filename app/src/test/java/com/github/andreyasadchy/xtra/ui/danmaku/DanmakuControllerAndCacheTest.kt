@@ -9,7 +9,9 @@ import android.view.View
 import android.widget.FrameLayout
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
+import coil3.asImage
 import coil3.request.Disposable
+import coil3.request.ImageRequest
 import coil3.request.ImageResult
 import com.github.andreyasadchy.xtra.model.chat.ChatMessage
 import com.github.andreyasadchy.xtra.model.chat.Emote
@@ -477,5 +479,60 @@ class DanmakuControllerAndCacheTest {
         )
         assertEquals(1, overlay.activeCommentCount)
         controller.release()
+    }
+
+    @Test
+    fun `multiple queued comments sharing one emote key coalesce into a single refresh callback`() {
+        val context = RuntimeEnvironment.getApplication()
+        val cache = DanmakuEmoteCache()
+        val enqueuedRequests = mutableListOf<ImageRequest>()
+        val refreshCount = AtomicInteger(0)
+
+        val pendingDisposable = object : Disposable {
+            override var isDisposed: Boolean = false
+            override val job: Deferred<ImageResult>
+                get() = CompletableDeferred()
+            override fun dispose() {
+                isDisposed = true
+            }
+        }
+
+        val loader = DanmakuEmoteLoader(
+            context = context,
+            cache = cache,
+            ioDispatcher = Dispatchers.Unconfined,
+            mainDispatcher = Dispatchers.Unconfined,
+            enqueueRequest = { request ->
+                enqueuedRequests.add(request)
+                pendingDisposable
+            },
+        )
+
+        val sharedEmote = DanmakuEmoteRef(
+            key = "twitch:shared-kappa",
+            url = "https://example.test/kappa.png",
+            isThirdParty = false,
+        )
+        repeat(16) {
+            assertNull(loader.getOrLoad(sharedEmote, 32) { refreshCount.incrementAndGet() })
+        }
+
+        assertEquals(1, enqueuedRequests.size)
+        assertEquals(1, loader.inFlightCount)
+        assertEquals(1, loader.waiterKeyCount)
+
+        val loadedBitmap = createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.MAGENTA) }
+        enqueuedRequests.single().target?.onSuccess(loadedBitmap.asImage())
+
+        assertEquals(
+            "16 comments sharing one emote key must coalesce into exactly 1 refresh callback",
+            1,
+            refreshCount.get(),
+        )
+        assertNotNull(cache.get(sharedEmote.key))
+        assertEquals(0, loader.inFlightCount)
+        assertEquals(0, loader.waiterKeyCount)
+
+        loader.release()
     }
 }

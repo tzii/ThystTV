@@ -3,11 +3,13 @@ package com.github.andreyasadchy.xtra.ui.player
 import android.os.Handler
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.annotation.StringRes
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import com.github.andreyasadchy.xtra.R
 
 /**
  * Bounded reconnect recovery for online VoD and clip playback (foreground, PiP, and background).
@@ -231,24 +233,57 @@ internal class VodPlaybackRecovery(
  * Foreground VoD error action once [VodPlaybackRecovery] is not actively recovering the error
  * (either because the error is permanent or bounded retries were exhausted).
  *
- * Preserves the one-time access-token fallback and never schedules unbounded `prepare()` loops.
+ * Preserves the one-time access-token fallback only while playback is active (`playWhenReady`)
+ * and the error belongs to the current active source, and never schedules unbounded `prepare()` loops.
  */
 internal object VodForegroundErrorPolicy {
     enum class Action {
+        IGNORE,
         RETRY_WITH_TOKEN,
         RETRY_WITHOUT_TOKEN,
         SHOW_SUBSCRIBERS_ONLY,
         SHOW_ERROR_STOPPED,
     }
 
+    fun ownsErrorSource(
+        isCurrentController: Boolean,
+        isVideoType: Boolean,
+        isRemotePlayback: Boolean,
+        sameMediaItem: Boolean,
+        capturedRequest: String?,
+        currentRequest: String?,
+        serviceRequest: String?,
+    ): Boolean = isCurrentController &&
+        isVideoType &&
+        !isRemotePlayback &&
+        sameMediaItem &&
+        !capturedRequest.isNullOrBlank() &&
+        capturedRequest == currentRequest &&
+        serviceRequest == capturedRequest
+
     fun decide(
         responseCode: Int,
         skipAccessToken: Int,
         shouldRetryTokenFallback: Boolean,
-    ): Action = when {
-        skipAccessToken == 1 && shouldRetryTokenFallback && responseCode != 0 -> Action.RETRY_WITH_TOKEN
-        skipAccessToken == 2 && shouldRetryTokenFallback && responseCode != 0 -> Action.RETRY_WITHOUT_TOKEN
-        responseCode == 403 -> Action.SHOW_SUBSCRIBERS_ONLY
-        else -> Action.SHOW_ERROR_STOPPED
+        playWhenReady: Boolean = true,
+        ownsSource: Boolean = true,
+    ): Action {
+        if (!ownsSource) return Action.IGNORE
+        return when {
+            playWhenReady && skipAccessToken == 1 && shouldRetryTokenFallback && responseCode != 0 -> Action.RETRY_WITH_TOKEN
+            playWhenReady && skipAccessToken == 2 && shouldRetryTokenFallback && responseCode != 0 -> Action.RETRY_WITHOUT_TOKEN
+            responseCode == 403 -> Action.SHOW_SUBSCRIBERS_ONLY
+            else -> Action.SHOW_ERROR_STOPPED
+        }
+    }
+
+    @StringRes
+    fun toastMessageRes(action: Action): Int? = when (action) {
+        Action.SHOW_SUBSCRIBERS_ONLY -> R.string.video_subscribers_only
+        Action.SHOW_ERROR_STOPPED -> R.string.player_error_stopped
+        Action.IGNORE,
+        Action.RETRY_WITH_TOKEN,
+        Action.RETRY_WITHOUT_TOKEN,
+        -> null
     }
 }
