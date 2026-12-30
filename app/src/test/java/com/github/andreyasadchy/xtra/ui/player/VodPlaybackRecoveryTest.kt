@@ -10,17 +10,29 @@ import androidx.media3.common.Player
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import com.github.andreyasadchy.xtra.R
+import com.github.andreyasadchy.xtra.repository.PlayerRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
+import org.mockito.kotlin.wheneverBlocking
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -503,6 +515,143 @@ class VodPlaybackRecoveryTest {
                 userPausedSinceScheduled = false,
             ),
         )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun clearingPendingFallbackOnPausePreventsDelayedIntegrityCallbackFromResumingPlayback() {
+        val testDispatcher = StandardTestDispatcher()
+        Dispatchers.setMain(testDispatcher)
+        try {
+            runTest(testDispatcher) {
+                val playerRepository = mock<PlayerRepository>()
+                wheneverBlocking {
+                    playerRepository.loadVideoPlaylistUrl(anyOrNull(), any(), anyOrNull(), anyOrNull(), anyOrNull(), any())
+                }.thenThrow(RuntimeException("failed integrity check"))
+
+                val viewModel = PlayerViewModel(
+                    graphQLRepository = mock(),
+                    helixRepository = mock(),
+                    localFollowsChannel = mock(),
+                    shownNotificationsRepository = mock(),
+                    notificationUsersRepository = mock(),
+                    translateAllMessagesUsersRepository = mock(),
+                    httpEngine = null,
+                    cronetEngine = null,
+                    cronetExecutor = mock(),
+                    okHttpClient = OkHttpClient(),
+                    playerRepository = playerRepository,
+                    bookmarksRepository = mock(),
+                    offlineRepository = mock(),
+                )
+
+                val scheduled = PendingVodTokenFallback(
+                    generation = 1L,
+                    videoId = "vod-123",
+                    sourceRequest = "req-1",
+                )
+
+                // Token-fallback loadVideo fails integrity check and captures the fallback context.
+                viewModel.loadVideo(
+                    networkLibrary = "OkHttp",
+                    gqlHeaders = emptyMap(),
+                    videoId = "vod-123",
+                    playerType = "channel_home_live",
+                    supportedCodecs = "h264",
+                    enableIntegrity = true,
+                    tokenFallback = scheduled,
+                )
+                advanceUntilIdle()
+
+                assertEquals("refreshVideo", viewModel.integrity.value)
+                assertEquals(scheduled, viewModel.integrityVideoTokenFallback)
+                assertTrue(viewModel.integrityVideoIsTokenFallback)
+
+                // 1. User pauses before the delayed integrity callback arrives: activeVodTokenFallback
+                // is cleared to null and generation/paused state are invalidated.
+                val decisionAfterPause = VodForegroundErrorPolicy.resolveIntegrityCallback(
+                    isTokenFallbackRequest = viewModel.integrityVideoIsTokenFallback,
+                    capturedFallback = viewModel.integrityVideoTokenFallback,
+                    activeFallback = null,
+                    canApplyFallback = { fallback ->
+                        VodForegroundErrorPolicy.shouldApplyTokenFallback(
+                            pending = fallback,
+                            currentGeneration = 2L,
+                            currentVideoId = "vod-123",
+                            currentSourceRequest = "req-1",
+                            isCurrentController = true,
+                            isVideoType = true,
+                            isRemotePlayback = false,
+                            playWhenReady = false,
+                            userPausedSinceScheduled = true,
+                        )
+                    },
+                )
+                assertFalse(
+                    "Delayed integrity callback must abort when pause cleared activeVodTokenFallback",
+                    decisionAfterPause.shouldLoadVideo,
+                )
+                assertNull(decisionAfterPause.tokenFallback)
+
+                // 2. Even if playback was still active when the integrity callback fired, the decision
+                // must pass the captured non-null fallback into loadVideo so the videoResult guard
+                // can never be bypassed with null if the user pauses while the reload is in flight.
+                val decisionWhilePlaying = VodForegroundErrorPolicy.resolveIntegrityCallback(
+                    isTokenFallbackRequest = viewModel.integrityVideoIsTokenFallback,
+                    capturedFallback = viewModel.integrityVideoTokenFallback,
+                    activeFallback = scheduled,
+                    canApplyFallback = { fallback ->
+                        VodForegroundErrorPolicy.shouldApplyTokenFallback(
+                            pending = fallback,
+                            currentGeneration = 1L,
+                            currentVideoId = "vod-123",
+                            currentSourceRequest = "req-1",
+                            isCurrentController = true,
+                            isVideoType = true,
+                            isRemotePlayback = false,
+                            playWhenReady = true,
+                            userPausedSinceScheduled = false,
+                        )
+                    },
+                )
+                assertTrue(decisionWhilePlaying.shouldLoadVideo)
+                assertEquals(scheduled, decisionWhilePlaying.tokenFallback)
+
+                wheneverBlocking {
+                    playerRepository.loadVideoPlaylistUrl(anyOrNull(), any(), anyOrNull(), anyOrNull(), anyOrNull(), any())
+                }.thenReturn("https://example.com/vod-fallback.m3u8" to emptyList())
+
+                viewModel.loadVideo(
+                    networkLibrary = "OkHttp",
+                    gqlHeaders = emptyMap(),
+                    videoId = "vod-123",
+                    playerType = "channel_home_live",
+                    supportedCodecs = "h264",
+                    enableIntegrity = true,
+                    tokenFallback = decisionWhilePlaying.tokenFallback,
+                )
+                advanceUntilIdle()
+
+                assertEquals("https://example.com/vod-fallback.m3u8", viewModel.videoResult.value)
+                assertEquals(
+                    "Reloaded videoResult must retain non-null tokenFallback so pause guard cannot be bypassed",
+                    scheduled,
+                    viewModel.videoResultTokenFallback,
+                )
+
+                // 3. Normal non-fallback integrity refresh (no token fallback scheduled) still proceeds.
+                val nonFallbackDecision = VodForegroundErrorPolicy.resolveIntegrityCallback(
+                    isTokenFallbackRequest = false,
+                    capturedFallback = null,
+                    activeFallback = null,
+                    canApplyFallback = { false },
+                )
+                assertTrue(nonFallbackDecision.shouldLoadVideo)
+                assertNull(nonFallbackDecision.tokenFallback)
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     private class Harness(active: Boolean = true) {

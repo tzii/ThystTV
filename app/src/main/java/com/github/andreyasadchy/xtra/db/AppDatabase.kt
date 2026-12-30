@@ -32,6 +32,27 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         const val VERSION = 36
 
+        val REQUIRED_TABLES: Set<String> = setOf(
+            "videos",
+            "recent_emotes",
+            "video_positions",
+            "local_follows",
+            "local_follows_games",
+            "bookmarks",
+            "vod_bookmark_ignored_users",
+            "sort_channel",
+            "sort_game",
+            "shown_notifications",
+            "notifications",
+            "translate_all_messages",
+            "filters",
+            "recent_search",
+            "screen_time",
+            "stream_watch_stats",
+            "watch_sessions",
+            "watch_streak",
+        )
+
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             object : Migration(9, 10) {
                 override fun migrate(db: SupportSQLiteDatabase) {

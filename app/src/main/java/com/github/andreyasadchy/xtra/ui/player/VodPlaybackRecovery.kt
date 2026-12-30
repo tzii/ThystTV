@@ -235,6 +235,11 @@ data class PendingVodTokenFallback(
     val sourceRequest: String?,
 )
 
+internal data class VodIntegrityCallbackDecision(
+    val shouldLoadVideo: Boolean,
+    val tokenFallback: PendingVodTokenFallback?,
+)
+
 /**
  * Foreground VoD error action once [VodPlaybackRecovery] is not actively recovering the error
  * (either because the error is permanent or bounded retries were exhausted).
@@ -286,6 +291,31 @@ internal object VodForegroundErrorPolicy {
         !isRemotePlayback &&
         playWhenReady &&
         !userPausedSinceScheduled
+
+    /**
+     * Resolves a delayed integrity dialog callback for `"refreshVideo"`.
+     *
+     * When the integrity-gated load originated as a VoD token fallback (or a fallback is active),
+     * a pause or source change clears [activeFallback] to `null`. Passing `null` into `loadVideo`
+     * would bypass the non-null fallback guard when `videoResult` completes, so invalidated or
+     * cleared token-fallback callbacks must abort cleanly and valid ones must carry the captured
+     * non-null [PendingVodTokenFallback] forward.
+     */
+    fun resolveIntegrityCallback(
+        isTokenFallbackRequest: Boolean,
+        capturedFallback: PendingVodTokenFallback?,
+        activeFallback: PendingVodTokenFallback?,
+        canApplyFallback: (PendingVodTokenFallback) -> Boolean,
+    ): VodIntegrityCallbackDecision {
+        val fallback = capturedFallback ?: activeFallback
+        if (isTokenFallbackRequest || fallback != null) {
+            if (fallback == null || activeFallback != fallback || !canApplyFallback(fallback)) {
+                return VodIntegrityCallbackDecision(shouldLoadVideo = false, tokenFallback = null)
+            }
+            return VodIntegrityCallbackDecision(shouldLoadVideo = true, tokenFallback = fallback)
+        }
+        return VodIntegrityCallbackDecision(shouldLoadVideo = true, tokenFallback = null)
+    }
 
     fun decide(
         responseCode: Int,

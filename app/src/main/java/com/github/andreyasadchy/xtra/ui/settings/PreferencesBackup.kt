@@ -184,6 +184,7 @@ internal class StagedRestore(
 internal object PreferencesBackup {
     private val SQLITE_HEADER = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
     private const val SQLITE_HEADER_MIN_BYTES = 100L
+    private const val ROOM_MASTER_TABLE = "room_master_table"
 
     /**
      * Validates and exports [preferences] and [database] to [preferencesSlot] and [databaseSlot].
@@ -565,7 +566,20 @@ internal object PreferencesBackup {
                     .addMigrations(*AppDatabase.ALL_MIGRATIONS)
                     .allowMainThreadQueries()
                     .build()
-                roomDb.openHelper.writableDatabase
+                val db = roomDb.openHelper.writableDatabase
+                val existingTables = HashSet<String>()
+                db.query("SELECT name FROM sqlite_master WHERE type='table'").use { cursor ->
+                    while (cursor.moveToNext()) {
+                        cursor.getString(0)?.let(existingTables::add)
+                    }
+                }
+                val requiredTables = AppDatabase.REQUIRED_TABLES + ROOM_MASTER_TABLE
+                val missingTables = requiredTables - existingTables
+                if (missingTables.isNotEmpty()) {
+                    throw IOException(
+                        "The database file is missing required tables: ${missingTables.sorted().joinToString()}",
+                    )
+                }
             } finally {
                 runCatching { roomDb?.close() }
                 deleteDatabaseFiles(scratchFile)

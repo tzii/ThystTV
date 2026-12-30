@@ -420,6 +420,14 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             userPausedSinceScheduled = vodTokenFallbackPaused,
         )
 
+    internal fun resolveVodIntegrityCallback(): VodIntegrityCallbackDecision =
+        VodForegroundErrorPolicy.resolveIntegrityCallback(
+            isTokenFallbackRequest = viewModel.integrityVideoIsTokenFallback,
+            capturedFallback = viewModel.integrityVideoTokenFallback,
+            activeFallback = activeVodTokenFallback,
+            canApplyFallback = ::canApplyVodTokenFallback,
+        )
+
     open fun startVideo(url: String?, playbackPosition: Long?, multivariantPlaylist: Boolean) {}
     open fun startClip(url: String?) {}
     open fun startOfflineVideo(url: String?, position: Long) {}
@@ -1615,6 +1623,17 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             requireContext().prefs().getBoolean(C.ENABLE_INTEGRITY, false) &&
                             requireContext().prefs().getBoolean(C.USE_WEBVIEW_INTEGRITY, true)
                         ) {
+                            if (it == "refreshVideo") {
+                                val active = activeVodTokenFallback
+                                if (viewModel.integrityVideoTokenFallback == null && active != null) {
+                                    viewModel.integrityVideoTokenFallback = active
+                                    viewModel.integrityVideoIsTokenFallback = true
+                                }
+                                if (!resolveVodIntegrityCallback().shouldLoadVideo) {
+                                    viewModel.integrity.value = "done"
+                                    return@collectLatest
+                                }
+                            }
                             IntegrityDialog.show(childFragmentManager, it)
                             viewModel.integrity.value = "done"
                         }
@@ -5568,6 +5587,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             )
                         }
                         "refreshVideo" -> {
+                            val integrityDecision = resolveVodIntegrityCallback()
+                            if (!integrityDecision.shouldLoadVideo) return@repeatOnLifecycle
                             val videoId = requireArguments().getString(KEY_VIDEO_ID)
                             viewModel.loadVideo(
                                 networkLibrary = requireContext().prefs().getString(C.NETWORK_LIBRARY, "OkHttp"),
@@ -5576,7 +5597,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                                 playerType = requireContext().prefs().getString(C.TOKEN_PLAYERTYPE_VIDEO, "channel_home_live"),
                                 supportedCodecs = requireContext().prefs().getString(C.TOKEN_SUPPORTED_CODECS, "av1,h265,h264"),
                                 enableIntegrity = requireContext().prefs().getBoolean(C.ENABLE_INTEGRITY, false),
-                                tokenFallback = activeVodTokenFallback,
+                                tokenFallback = integrityDecision.tokenFallback,
                             )
                             viewModel.isFollowingChannel(
                                 requireContext().tokenPrefs().getString(C.USER_ID, null),

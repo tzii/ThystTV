@@ -649,6 +649,61 @@ class PreferencesBackupTest {
     }
 
     @Test
+    fun `Room validation rejects v36 database with matching identity hash when an application table is dropped`() {
+        val ctx = context()
+        val liveDb = File(folder, "live_db_dropped_table_guard").also { createValidRoomDb(it, "live-original") }
+
+        // Ensure AppDatabase.REQUIRED_TABLES stays in sync with the exported v36 Room schema.
+        val relativeV36 = "schemas/com.github.andreyasadchy.xtra.db.AppDatabase/36.json"
+        val schemaV36 = JSONObject(listOf(File(relativeV36), File("app/$relativeV36")).first { it.isFile }.readText())
+            .getJSONObject("database")
+        val schemaTables = buildSet {
+            val entities = schemaV36.getJSONArray("entities")
+            for (index in 0 until entities.length()) {
+                add(entities.getJSONObject(index).getString("tableName"))
+            }
+        }
+        assertEquals(schemaTables, AppDatabase.REQUIRED_TABLES)
+
+        // Construct a real v36 Room DB with a valid room_master_table identity hash, then drop video_positions.
+        val droppedTableDb = File(folder, "v36_dropped_video_positions.db").also {
+            createValidRoomDb(it, "corrupt-v36")
+        }
+        SQLiteDatabase.openDatabase(droppedTableDb.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.rawQuery("SELECT identity_hash FROM room_master_table WHERE id = 42", null).use { cursor ->
+                assertTrue("Fixture must have valid room_master_table identity hash", cursor.moveToFirst())
+                assertEquals(schemaV36.getString("identityHash"), cursor.getString(0))
+            }
+            db.execSQL("DROP TABLE video_positions")
+        }
+
+        // Room 2.8.4 skips structural table checks when room_master_table identity hash matches,
+        // so explicit table verification after opening must reject it before live Room is closed.
+        val validateError = assertThrows(IOException::class.java) {
+            PreferencesBackup.validateDatabase(ctx, droppedTableDb)
+        }
+        assertTrue(
+            "Error should mention missing video_positions table: ${validateError.message}",
+            validateError.message?.contains("video_positions") == true,
+        )
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.stageRestore(
+                context = ctx,
+                inputs = listOf({ settingsFile.inputStream() }, { droppedTableDb.inputStream() }),
+                stagingDir = stagingDir,
+            )
+        }
+
+        assertEquals("live-original", readSqliteMarker(liveDb))
+        assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+        val leftoverScratchDbs = ctx.getDatabasePath("database").parentFile
+            ?.listFiles()
+            .orEmpty()
+            .filter { it.name.startsWith("v-") }
+        assertTrue("Scratch Room validation DBs must be cleaned up", leftoverScratchDbs.isEmpty())
+    }
+
+    @Test
     fun `failed rollback preserves unique recovery directory and subsequent restore attempts never overwrite or delete it`() {
         val ctx = context()
         val liveDir = File(folder, "live_db_rollback_fail").apply { mkdirs() }

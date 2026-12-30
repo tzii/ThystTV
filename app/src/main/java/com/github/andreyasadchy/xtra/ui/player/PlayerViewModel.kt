@@ -116,6 +116,8 @@ class PlayerViewModel @Inject constructor(
 
     val videoResult = MutableStateFlow<String?>(null)
     internal var videoResultTokenFallback: PendingVodTokenFallback? = null
+    internal var integrityVideoTokenFallback: PendingVodTokenFallback? = null
+    internal var integrityVideoIsTokenFallback: Boolean = false
     private var videoResultJob: Job? = null
     var backupQualities: List<String>? = null
     var playbackPosition: Long? = null
@@ -641,8 +643,15 @@ class PlayerViewModel @Inject constructor(
                     if (videoResultTokenFallback == tokenFallback) {
                         videoResultTokenFallback = null
                     }
-                    if (e.message == "failed integrity check" && integrity.value == null) {
-                        integrity.value = "refreshVideo"
+                    if (e.message == "failed integrity check") {
+                        if (integrity.value == null) {
+                            integrityVideoTokenFallback = tokenFallback
+                            integrityVideoIsTokenFallback = tokenFallback != null
+                            integrity.value = "refreshVideo"
+                        } else if (tokenFallback != null) {
+                            integrityVideoTokenFallback = tokenFallback
+                            integrityVideoIsTokenFallback = true
+                        }
                     }
                 }
             }
