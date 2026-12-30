@@ -157,8 +157,8 @@ Google libraries, no self-updater.
 
 ### The build recipe
 
-The [local recipe](fdroid/com.tzii.thysttv.yml) keeps the accepted 1.7.2, 1.8.0, 1.8.1, 1.8.2 and 1.9.0 builds and
-adds the 1.9.1 build. The [F-Droid recipe](https://gitlab.com/fdroid/fdroiddata/-/blob/master/metadata/com.tzii.thysttv.yml)
+The [local recipe](fdroid/com.tzii.thysttv.yml) keeps the accepted 1.7.2, 1.8.0, 1.8.1, 1.8.2, 1.9.0 and 1.9.1 builds and
+adds the 1.9.2 build. The [F-Droid recipe](https://gitlab.com/fdroid/fdroiddata/-/blob/master/metadata/com.tzii.thysttv.yml)
 tracks published companion tags.
 
 - F-Droid runs `assembleFossRelease` using `gradle: [foss]` and `subdir: app`.
@@ -192,11 +192,11 @@ as fdroiddata's merge request checklist asks; `checkupdates` adds the builds aft
 ### Signed FOSS reference APK
 
 Dispatch `FOSS release companion` on protected `master`. The workflow builds from the exact
-published 1.9.1 commit (`156a54e0a88c6015f2301bfa37a8f79eac57b860`) on Linux
+published 1.9.2 commit (`0e588afe39d080c51ef96e5c7525e2db02ce561a`) on Linux
 with JDK 21. A separate job signs the unsigned artifact and
 verifies the package, version and official certificate. Download the signed artifact, verify
 its SHA-256 and compare it with F-Droid's unsigned APK. Upload the APK and checksum to a GitHub
-**prerelease** named `foss-v1.9.1`, pointing at the same commit as `v1.9.1`.
+**prerelease** named `foss-v1.9.2`, pointing at the same commit as `v1.9.2`.
 
 The recipe's `Binaries` template points at the separate `foss-v%v` asset. Publish the companion
 tag and its signed APK together so F-Droid can download the reference when it discovers the tag.

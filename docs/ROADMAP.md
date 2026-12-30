@@ -1,6 +1,6 @@
 # Roadmap
 
-## 1.9.2 / code 27 (release preparation)
+## 1.9.2 / code 27 (published December 30, 2026)
 
 - 30-second Weaver VoD cutoff mitigation (cluster-marker fallback when an alternative is available), clean PiP dismiss and Recents lifecycle, automatic VoD
   reconnect resume, live-edge catch-up from rewind, hardened ad hiding, Hold for 2× speed,
@@ -13,8 +13,9 @@
 
 The upgrade baseline is 1.9.1. Database version 36 stays unchanged. See
 [release notes](release-notes/1.9.2.md) and [signed upgrade checks](MANUAL_QA.md).
-After publication, update the version in `README.md`, `docs/index.html` and
-`docs/site.test.js`, and pin the FOSS companion to the 1.9.2 source.
+[GitHub Release 1.9.2](https://github.com/tzii/ThystTV/releases/tag/v1.9.2)
+uses the signed Full APK from `0e588afe3`. F-Droid tracks the separate FOSS
+companion tag (`foss-v1.9.2`) on the same commit.
 
 ## 1.9.1 / code 26 (published December 28, 2026)
 
