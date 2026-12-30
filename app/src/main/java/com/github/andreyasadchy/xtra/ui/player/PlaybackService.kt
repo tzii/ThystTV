@@ -877,7 +877,8 @@ class PlaybackService : MediaSessionService() {
                                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS, Bundle().apply {
                                     putInt(RESULT, LivePlaybackRecovery.httpCode(session.player.playerError))
                                     putBoolean(RECOVERING, liveRecovery?.isErrorHandled == true || vodRecovery?.isRecovering == true)
-                                    putBoolean(RECOVERY_EXHAUSTED, liveRecovery?.isExhausted == true)
+                                    putBoolean(RECOVERY_EXHAUSTED, liveRecovery?.isExhausted == true || vodRecovery?.isExhausted == true)
+                                    putString(SOURCE_REQUEST, sourceRequest)
                                 }))
                             }
                             GET_CAST_AVAILABLE -> Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS,

@@ -3,11 +3,13 @@ package com.github.andreyasadchy.xtra.ui.player
 import android.os.Handler
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.annotation.StringRes
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import com.github.andreyasadchy.xtra.R
 
 /**
  * Bounded reconnect recovery for online VoD and clip playback (foreground, PiP, and background).
@@ -38,6 +40,7 @@ internal class VodPlaybackRecovery(
 
     val isActiveSource get() = active
     val isRecovering get() = retry != null
+    val isExhausted get() = active && attempts >= DELAYS.size && retry == null
 
     init {
         player.addListener(this)
@@ -99,6 +102,7 @@ internal class VodPlaybackRecovery(
     override fun onPlayerError(error: PlaybackException) {
         cancelHealthy()
         if (eligible() && LivePlaybackRecovery.isTransient(error)) {
+            if (!networkAvailable()) offlineObserved = true
             schedule()
         } else {
             cancelRetry()
@@ -123,6 +127,7 @@ internal class VodPlaybackRecovery(
         if (player.playbackState == Player.STATE_IDLE && player.playerError == null) {
             // Stopped cleanly (for example by onNetworkLost() when offline): cancel any pending error
             // retry, keep ownership so onConnectivityChanged(true) can resume if offline was observed.
+            if (!networkAvailable()) offlineObserved = true
             cancelRetry()
             cancelHealthy()
             return
@@ -221,5 +226,130 @@ internal class VodPlaybackRecovery(
         private const val HEALTHY_MS = 30_000L
         private const val NETWORK_WAIT_MS = 60_000L
         private const val NETWORK_POLL_MS = 1_000L
+    }
+}
+
+data class PendingVodTokenFallback(
+    val generation: Long,
+    val videoId: String?,
+    val sourceRequest: String?,
+)
+
+internal data class VodIntegrityCallbackDecision(
+    val shouldLoadVideo: Boolean,
+    val tokenFallback: PendingVodTokenFallback?,
+)
+
+/**
+ * Foreground VoD error action once [VodPlaybackRecovery] is not actively recovering the error
+ * (either because the error is permanent or bounded retries were exhausted).
+ *
+ * Preserves the one-time access-token fallback only while playback is active (`playWhenReady`)
+ * and the error belongs to the current active source, and never schedules unbounded `prepare()` loops.
+ */
+internal object VodForegroundErrorPolicy {
+    enum class Action {
+        IGNORE,
+        RETRY_WITH_TOKEN,
+        RETRY_WITHOUT_TOKEN,
+        SHOW_SUBSCRIBERS_ONLY,
+        SHOW_ERROR_STOPPED,
+    }
+
+    fun ownsErrorSource(
+        isCurrentController: Boolean,
+        isVideoType: Boolean,
+        isRemotePlayback: Boolean,
+        sameMediaItem: Boolean,
+        capturedRequest: String?,
+        currentRequest: String?,
+        serviceRequest: String?,
+    ): Boolean = isCurrentController &&
+        isVideoType &&
+        !isRemotePlayback &&
+        sameMediaItem &&
+        !capturedRequest.isNullOrBlank() &&
+        capturedRequest == currentRequest &&
+        serviceRequest == capturedRequest
+
+    fun shouldApplyTokenFallback(
+        pending: PendingVodTokenFallback,
+        currentGeneration: Long,
+        currentVideoId: String?,
+        currentSourceRequest: String?,
+        isCurrentController: Boolean,
+        isVideoType: Boolean,
+        isRemotePlayback: Boolean,
+        playWhenReady: Boolean,
+        userPausedSinceScheduled: Boolean,
+    ): Boolean = pending.generation == currentGeneration &&
+        pending.videoId == currentVideoId &&
+        !pending.sourceRequest.isNullOrBlank() &&
+        pending.sourceRequest == currentSourceRequest &&
+        isCurrentController &&
+        isVideoType &&
+        !isRemotePlayback &&
+        playWhenReady &&
+        !userPausedSinceScheduled
+
+    /**
+     * Resolves a delayed integrity dialog callback for `"refreshVideo"`.
+     *
+     * If playback is currently paused or was paused after the integrity refresh was queued
+     * ([currentPauseEpoch] != [capturedPauseEpoch]), the delayed callback must abort instead of
+     * issuing an unguarded `loadVideo` that could cancel a guarded request or resume playback.
+     *
+     * When the integrity-gated load originated as a VoD token fallback (or a fallback is active),
+     * a pause or source change clears [activeFallback] to `null`. Passing `null` into `loadVideo`
+     * would bypass the non-null fallback guard when `videoResult` completes, so invalidated or
+     * cleared token-fallback callbacks must abort cleanly and valid ones must carry the captured
+     * non-null [PendingVodTokenFallback] forward.
+     */
+    fun resolveIntegrityCallback(
+        isTokenFallbackRequest: Boolean,
+        capturedFallback: PendingVodTokenFallback?,
+        activeFallback: PendingVodTokenFallback?,
+        canApplyFallback: (PendingVodTokenFallback) -> Boolean,
+        isPlaybackPaused: Boolean = false,
+        capturedPauseEpoch: Long = 0L,
+        currentPauseEpoch: Long = capturedPauseEpoch,
+    ): VodIntegrityCallbackDecision {
+        if (isPlaybackPaused || currentPauseEpoch != capturedPauseEpoch) {
+            return VodIntegrityCallbackDecision(shouldLoadVideo = false, tokenFallback = null)
+        }
+        val fallback = capturedFallback ?: activeFallback
+        if (isTokenFallbackRequest || fallback != null) {
+            if (fallback == null || activeFallback != fallback || !canApplyFallback(fallback)) {
+                return VodIntegrityCallbackDecision(shouldLoadVideo = false, tokenFallback = null)
+            }
+            return VodIntegrityCallbackDecision(shouldLoadVideo = true, tokenFallback = fallback)
+        }
+        return VodIntegrityCallbackDecision(shouldLoadVideo = true, tokenFallback = null)
+    }
+
+    fun decide(
+        responseCode: Int,
+        skipAccessToken: Int,
+        shouldRetryTokenFallback: Boolean,
+        playWhenReady: Boolean = true,
+        ownsSource: Boolean = true,
+    ): Action {
+        if (!ownsSource) return Action.IGNORE
+        return when {
+            playWhenReady && skipAccessToken == 1 && shouldRetryTokenFallback && responseCode != 0 -> Action.RETRY_WITH_TOKEN
+            playWhenReady && skipAccessToken == 2 && shouldRetryTokenFallback && responseCode != 0 -> Action.RETRY_WITHOUT_TOKEN
+            responseCode == 403 -> Action.SHOW_SUBSCRIBERS_ONLY
+            else -> Action.SHOW_ERROR_STOPPED
+        }
+    }
+
+    @StringRes
+    fun toastMessageRes(action: Action): Int? = when (action) {
+        Action.SHOW_SUBSCRIBERS_ONLY -> R.string.video_subscribers_only
+        Action.SHOW_ERROR_STOPPED -> R.string.player_error_stopped
+        Action.IGNORE,
+        Action.RETRY_WITH_TOKEN,
+        Action.RETRY_WITHOUT_TOKEN,
+        -> null
     }
 }

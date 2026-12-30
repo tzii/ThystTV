@@ -15,6 +15,43 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
 
 ## Checklist
 
+### 1.9.2 signed upgrade
+
+The feature sections below have the full step-by-step checks for `#216`–`#220`. Run this
+signed-candidate pass on the exact RC APK before promoting `v1.9.2`.
+
+- [ ] Record the frozen SHA, workflow run, APK checksum and device. Install the exact
+  signed full APK (27) over official 1.9.1 (26). Accounts, local progress, bookmarks,
+  downloads, pins, chat settings and statistics survive. Danmaku overlay, Continue watching
+  and chat highlights start off/empty; Hold for 2× speed starts on.
+- [ ] Cold-start signed in and offline. Check Saved, Bookmarks and Downloads, reconnect
+  and retry. Check updater discovery, changelog, cancel and install.
+- [ ] **What's new and "New" pills (`#216`):** open Settings → What's new on a phone and in
+  two panes, jump to 1.9.2 entries (Danmaku, Hold for 2×, Continue watching, chat
+  highlights) and back, open the changelog row, and verify "New" pills in Light/Dark/AMOLED/Blue
+  (Material 3 on/off), TalkBack and Android TV D-pad.
+- [ ] **Continue watching and channel pins (`#217`):** enable Settings → UI → Following →
+  Continue watching, verify horizontal scrolling, resume, Remove and clear position, Spoiler
+  Shield / Spoiler-free VoDs, and per-account isolation; pin/unpin live, offline and
+  unfollowed channels from their channel pages and confirm sync with Following → Channels.
+- [ ] **Player fixes, Hold for 2×, TV Screen off and Channel Points (`#218`):** play a long
+  VoD past 30 s, test PiP dismiss (× and drag) plus background-audio-on-PiP-close, swipe
+  from Recents without restoring a stale paused stream, verify 20 s dropout VoD auto-resume
+  (paused stays paused), live-rewind return to live edge, Hold for 2× speed (pill, haptics,
+  speed restore, no gesture conflicts), hidden-ad behavior, Android TV More → Screen off,
+  and signed-in Channel Points bonus chest claiming while chat is hidden/collapsed.
+- [ ] **Chat highlights, emotes, leaks and backups (`#219`):** test username and word/phrase
+  highlights across Light/Dark/AMOLED/Blue and floating chat, scroll animated emotes and
+  paints smoothly, verify no chat/channel adapter leak on Back, and run two consecutive
+  backups to the same folder (local and cloud) followed by restore.
+- [ ] **Scrolling Danmaku overlay (`#220`):** enable in Settings → Chat → Danmaku overlay
+  and test quick toggle in Player → More / player bar across live chat, VoD replay, live
+  rewind, pause/resume, seeks, speed changes and Hold for 2×, stream switching, minimize/
+  restore, orientation/foldable changes, PiP, blocked users/words and Spoiler Shield;
+  confirm zero regressions to docked chat, floating chat and controls with Danmaku off.
+- [ ] Phone player regression pass: live and VoD playback, stream switching, minimize/restore,
+  close/reopen, PiP, background audio, speed, quality, gestures and floating chat.
+
 ### What's new and "New" pills
 
 - [ ] Settings → What's new is the first row, on a phone and in the two-pane layout. Each row

@@ -37,12 +37,14 @@ internal object PlayerPipPolicy {
         isChangingConfigurations: Boolean,
         isRemotePlayback: Boolean,
         keepAudioOnPipClosed: Boolean,
+        explicitAudioOnlyFromPip: Boolean = false,
     ): Boolean = !isTv &&
         isInPipMode &&
         isInteractive &&
         !isChangingConfigurations &&
         !isRemotePlayback &&
-        !keepAudioOnPipClosed
+        !keepAudioOnPipClosed &&
+        !explicitAudioOnlyFromPip
 
     fun presentation(video: Rect, content: Rect, chat: Boolean): Presentation? {
         val source = Rect(if (chat) content else video)

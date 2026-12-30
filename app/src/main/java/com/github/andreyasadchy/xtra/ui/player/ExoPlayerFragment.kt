@@ -135,6 +135,9 @@ class ExoPlayerFragment : PlayerFragment() {
                             if (videoType != STREAM && useController) {
                                 showController()
                             }
+                            if (!playWhenReady) {
+                                invalidateVodTokenFallback(paused = true)
+                            }
                             if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
                                 onUserPausedVoD()
                             }
@@ -534,6 +537,15 @@ class ExoPlayerFragment : PlayerFragment() {
         }
     }
 
+    override fun isVodPlaybackPaused(): Boolean {
+        val activePlayer = player
+        return if (activePlayer != null && activePlayer.currentMediaItem != null) {
+            !activePlayer.playWhenReady
+        } else {
+            vodTokenFallbackPaused
+        }
+    }
+
     override fun startVideo(url: String?, playbackPosition: Long?, multivariantPlaylist: Boolean) {
         player?.let { player ->
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
@@ -909,6 +921,7 @@ class ExoPlayerFragment : PlayerFragment() {
     }
 
     override fun startAudioOnly(): Boolean {
+        markExplicitAudioOnlyFromPip()
         player?.let { player ->
             if (playbackService != null) {
                 savePosition()

@@ -65,6 +65,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
@@ -73,6 +74,9 @@ import kotlin.math.max
 import kotlin.system.exitProcess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -421,19 +425,20 @@ class SettingsViewModel @Inject constructor(
     fun backupSettings(url: String) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val documentId = DocumentsContract.getTreeDocumentId(url.toUri())
-                val directoryUri = DocumentsContract.buildDocumentUriUsingTree(url.toUri(), documentId)
+                val treeUri = url.toUri()
                 val preferences = File("${applicationContext.applicationInfo.dataDir}/shared_prefs/${applicationContext.packageName}_preferences.xml")
                 val database = applicationContext.getDatabasePath("database")
                 appDatabase.query(SimpleSQLiteQuery("PRAGMA wal_checkpoint(FULL)")).use {
                     it.moveToPosition(-1)
                 }
+                val resolver = applicationContext.contentResolver
                 PreferencesBackup.export(
+                    context = applicationContext,
                     preferences = preferences,
                     database = database,
-                    staging = File.createTempFile("backup", null, applicationContext.cacheDir),
-                    openPreferences = { openBackupFile(directoryUri, preferences.name) },
-                    openDatabase = { openBackupFile(directoryUri, database.name) },
+                    stagingDir = applicationContext.cacheDir,
+                    preferencesSlot = SafBackupSlot(resolver, treeUri, preferences.name, "text/xml"),
+                    databaseSlot = SafBackupSlot(resolver, treeUri, database.name, "application/octet-stream"),
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -446,50 +451,149 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /** Empties the file if it exists: "w" alone can leave the end of a longer, older backup in place. */
-    private fun openBackupFile(directoryUri: Uri, name: String): OutputStream {
-        val uri = (directoryUri.toString() + (if (!directoryUri.toString().endsWith("%3A")) "%2F" else "") + name).toUri()
-        val resolver = applicationContext.contentResolver
-        return try {
-            resolver.openOutputStream(uri, "wt")
-        } catch (e: IllegalArgumentException) {
-            DocumentsContract.createDocument(resolver, directoryUri, "", name)
-            resolver.openOutputStream(uri, "wt")
-        } ?: throw IOException("The backup folder can't be written to")
-    }
-
     fun restoreSettings(list: List<String>, networkLibrary: String?, gqlHeaders: Map<String, String>, helixHeaders: Map<String, String>) {
         viewModelScope.launch(Dispatchers.IO) {
-            // Settings first: restoring the database restarts the app, which would skip them.
-            list.take(2).sortedBy { !it.endsWith(".xml") }.forEach { url ->
-                if (url.endsWith(".xml")) {
-                    val values = applicationContext.contentResolver.openInputStream(url.toUri())!!.use { inputStream ->
-                        PreferencesBackup.read(inputStream)
-                    } ?: return@forEach
-                    PreferencesBackup.restore(applicationContext.prefs(), values)
-                    NetworkLibraryFallback.applyAfterRestore(applicationContext)
-                    toggleNotifications(values[C.LIVE_NOTIFICATIONS_ENABLED] == true, networkLibrary, gqlHeaders, helixHeaders)
-                    val language = values[C.UI_LANGUAGE] as? String
-                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language.takeIf { it != "auto" }))
-                } else {
-                    val database = applicationContext.getDatabasePath("database")
-                    File(database.parent, "database-shm").delete()
-                    File(database.parent, "database-wal").delete()
-                    database.outputStream().use { outputStream ->
-                        applicationContext.contentResolver.openInputStream(url.toUri())!!.use { inputStream ->
-                            inputStream.copyTo(outputStream)
+            val resolver = applicationContext.contentResolver
+            executeRestore(
+                inputs = list.take(2).map { uri -> { resolver.openInputStream(uri.toUri()) } },
+                networkLibrary = networkLibrary,
+                gqlHeaders = gqlHeaders,
+                helixHeaders = helixHeaders,
+            )
+        }
+    }
+
+    internal suspend fun executeRestore(
+        inputs: List<() -> InputStream?>,
+        networkLibrary: String?,
+        gqlHeaders: Map<String, String>,
+        helixHeaders: Map<String, String>,
+        liveDatabase: File = applicationContext.getDatabasePath("database"),
+        stagingDir: File = applicationContext.cacheDir,
+        replaceDatabase: (
+            stagedDatabase: File,
+            liveDatabase: File,
+            beforeSwap: () -> Unit,
+            afterSwap: () -> Unit,
+        ) -> Unit = { stagedDb, liveDb, beforeSwap, afterSwap ->
+            PreferencesBackup.replaceDatabaseAtomically(
+                context = applicationContext,
+                stagedDatabase = stagedDb,
+                liveDatabase = liveDb,
+                beforeSwap = beforeSwap,
+                afterSwap = afterSwap,
+            )
+        },
+        applyPostRestore: suspend (Map<String, Any>) -> Unit = { restoredPrefs ->
+            applyPostRestorePreferences(restoredPrefs, networkLibrary, gqlHeaders, helixHeaders)
+        },
+        clearContinueWatchingOwnership: () -> Unit = {
+            ContinueWatchingStore(applicationContext.tokenPrefs()).clear(now = true)
+        },
+        showErrorToast: suspend () -> Unit = {
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    applicationContext,
+                    ContextCompat.getString(applicationContext, R.string.settings_restore_failed),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        },
+        restartApp: () -> Unit = {
+            applicationContext.startActivity(
+                Intent(applicationContext, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                }
+            )
+            exitProcess(0)
+        },
+    ) {
+        var staged: StagedRestore? = null
+        try {
+            // Stage & Room-validate replacement files completely while live Room is still open.
+            staged = PreferencesBackup.stageRestore(
+                context = applicationContext,
+                inputs = inputs,
+                stagingDir = stagingDir,
+            )
+            val restoredPrefs = staged.preferences
+            val stagedDb = staged.databaseFile
+
+            currentCoroutineContext().ensureActive()
+
+            if (stagedDb != null) {
+                withContext(NonCancellable) {
+                    var databaseClosed = false
+                    try {
+                        replaceDatabase(
+                            stagedDb,
+                            liveDatabase,
+                            {
+                                databaseClosed = true
+                                appDatabase.close()
+                            },
+                            {
+                                if (restoredPrefs != null) {
+                                    if (!PreferencesBackup.restore(applicationContext.prefs(), restoredPrefs)) {
+                                        throw IOException("Couldn't apply restored preferences")
+                                    }
+                                }
+                            },
+                        )
+                        if (restoredPrefs != null) {
+                            runCatching { applyPostRestore(restoredPrefs) }
+                                .onFailure { Log.w("SettingsViewModel", "Post-restore preference hook failed", it) }
                         }
+                        // The restored positions can come from any account.
+                        clearContinueWatchingOwnership()
+                        staged?.cleanup()
+                        staged = null
+                        restartApp()
+                    } catch (e: Throwable) {
+                        staged?.cleanup()
+                        staged = null
+                        if (databaseClosed) {
+                            // Live DB files were rolled back by replaceDatabaseAtomically, but Room
+                            // prohibits reusing a closed singleton RoomDatabase — restart cleanly.
+                            Log.w("SettingsViewModel", "Settings restore failed after closing database; restarting", e)
+                            runCatching { showErrorToast() }
+                            restartApp()
+                            return@withContext
+                        }
+                        throw e
                     }
-                    // The restored positions can come from any account.
-                    ContinueWatchingStore(applicationContext.tokenPrefs()).clear(now = true)
-                    applicationContext.startActivity(
-                        Intent(applicationContext, MainActivity::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                        }
-                    )
-                    exitProcess(0)
+                }
+            } else if (restoredPrefs != null) {
+                withContext(NonCancellable) {
+                    if (!PreferencesBackup.restore(applicationContext.prefs(), restoredPrefs)) {
+                        throw IOException("Couldn't apply restored preferences")
+                    }
+                    applyPostRestore(restoredPrefs)
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("SettingsViewModel", "Settings restore failed", e)
+            withContext(NonCancellable) {
+                runCatching { showErrorToast() }
+            }
+        } finally {
+            staged?.cleanup()
+        }
+    }
+
+    private suspend fun applyPostRestorePreferences(
+        values: Map<String, Any>,
+        networkLibrary: String?,
+        gqlHeaders: Map<String, String>,
+        helixHeaders: Map<String, String>,
+    ) {
+        NetworkLibraryFallback.applyAfterRestore(applicationContext)
+        toggleNotifications(values[C.LIVE_NOTIFICATIONS_ENABLED] == true, networkLibrary, gqlHeaders, helixHeaders)
+        val language = values[C.UI_LANGUAGE] as? String
+        withContext(Dispatchers.Main) {
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language.takeIf { it != "auto" }))
         }
     }
 

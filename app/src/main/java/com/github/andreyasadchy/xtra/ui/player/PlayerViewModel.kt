@@ -115,6 +115,36 @@ class PlayerViewModel @Inject constructor(
     var usingProxy = false
 
     val videoResult = MutableStateFlow<String?>(null)
+    internal var videoResultTokenFallback: PendingVodTokenFallback? = null
+    internal var vodPauseEpoch: Long = 0L
+    internal var integrityVideoPauseEpoch: Long = 0L
+    internal var integrityVideoRefreshPending: Boolean = false
+    internal var integrityVideoTokenFallback: PendingVodTokenFallback? = null
+    internal var integrityVideoIsTokenFallback: Boolean = false
+
+    internal fun recordVodPause() {
+        vodPauseEpoch++
+    }
+
+    internal fun bindPendingVideoIntegrityToTokenFallback(tokenFallback: PendingVodTokenFallback) {
+        if (integrityVideoRefreshPending) {
+            integrityVideoTokenFallback = tokenFallback
+            integrityVideoIsTokenFallback = true
+        }
+    }
+
+    internal fun requestVideoIntegrityRefresh(tokenFallback: PendingVodTokenFallback? = null) {
+        if (integrity.value == null) {
+            integrityVideoTokenFallback = tokenFallback
+            integrityVideoIsTokenFallback = tokenFallback != null
+            integrityVideoPauseEpoch = vodPauseEpoch
+            integrityVideoRefreshPending = true
+            integrity.value = "refreshVideo"
+        } else if (tokenFallback != null) {
+            integrityVideoTokenFallback = tokenFallback
+            integrityVideoIsTokenFallback = true
+        }
+    }
     private var videoResultJob: Job? = null
     var backupQualities: List<String>? = null
     var playbackPosition: Long? = null
@@ -616,16 +646,32 @@ class PlayerViewModel @Inject constructor(
         streamOffline.value = PlayerUptimePolicy.isStreamOffline(loaded)
     }
 
-    fun loadVideo(networkLibrary: String?, gqlHeaders: Map<String, String>, videoId: String?, playerType: String?, supportedCodecs: String?, enableIntegrity: Boolean) {
+    fun loadVideo(
+        networkLibrary: String?,
+        gqlHeaders: Map<String, String>,
+        videoId: String?,
+        playerType: String?,
+        supportedCodecs: String?,
+        enableIntegrity: Boolean,
+        tokenFallback: PendingVodTokenFallback? = null,
+    ) {
         if (videoResult.value == null) {
+            videoResultJob?.cancel()
+            videoResultTokenFallback = tokenFallback
             videoResultJob = viewModelScope.launch {
                 try {
                     val result = playerRepository.loadVideoPlaylistUrl(networkLibrary, gqlHeaders, videoId, playerType, supportedCodecs, enableIntegrity)
+                    videoResultTokenFallback = tokenFallback
                     videoResult.value = result.first
                     backupQualities = result.second
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    if (e.message == "failed integrity check" && integrity.value == null) {
-                        integrity.value = "refreshVideo"
+                    if (videoResultTokenFallback == tokenFallback) {
+                        videoResultTokenFallback = null
+                    }
+                    if (e.message == "failed integrity check") {
+                        requestVideoIntegrityRefresh(tokenFallback)
                     }
                 }
             }
@@ -691,7 +737,7 @@ class PlayerViewModel @Inject constructor(
                     val response = graphQLRepository.loadQueryVideoMoments(networkLibrary, gqlHeaders, videoId)
                     if (enableIntegrity && integrity.value == null) {
                         response.errors?.find { it.message == "failed integrity check" }?.let {
-                            integrity.value = "refreshVideo"
+                            requestVideoIntegrityRefresh(tokenFallback = null)
                             return@launch
                         }
                     }
@@ -711,7 +757,7 @@ class PlayerViewModel @Inject constructor(
                         val response = graphQLRepository.loadVideoGames(networkLibrary, gqlHeaders, videoId)
                         if (enableIntegrity && integrity.value == null) {
                             response.errors?.find { it.message == "failed integrity check" }?.let {
-                                integrity.value = "refreshVideo"
+                                requestVideoIntegrityRefresh(tokenFallback = null)
                                 return@launch
                             }
                         }

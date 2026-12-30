@@ -1,5 +1,21 @@
 # Roadmap
 
+## 1.9.2 / code 27 (release preparation)
+
+- 30-second Weaver VoD cutoff mitigation (cluster-marker fallback when an alternative is available), clean PiP dismiss and Recents lifecycle, automatic VoD
+  reconnect resume, live-edge catch-up from rewind, hardened ad hiding, Hold for 2× speed,
+  Android TV Screen off audio mode, and Channel Points collection while chat is hidden (#218).
+- Optional scrolling Danmaku chat overlay with inline emotes and zero overhead when off (#220).
+- Custom chat highlights by username and word/phrase, stopped off-screen emote animations,
+  chat/channel view adapter leak fixes, safer validated backups and staged restores, and Google Maven mirror (#219).
+- Optional Continue watching row in Following → Videos and channel-page pinning (#217).
+- Settings → What's new and "New" pills for recently added settings (#216).
+
+The upgrade baseline is 1.9.1. Database version 36 stays unchanged. See
+[release notes](release-notes/1.9.2.md) and [signed upgrade checks](MANUAL_QA.md).
+After publication, update the version in `README.md`, `docs/index.html` and
+`docs/site.test.js`, and pin the FOSS companion to the 1.9.2 source.
+
 ## 1.9.1 / code 26 (published December 28, 2026)
 
 - Emote names load faster on the main thread when a chat opens.
@@ -31,10 +47,8 @@ The upgrade baseline is 1.8.2. Database version 36 stays unchanged. See
 uses the signed Full APK from `fed102840`. F-Droid tracks the separate FOSS
 companion tag (`foss-v1.9.0`) on the same commit.
 
-After 1.9.1: resume a VoD by itself after a lost connection stops it, and look into a VoD
-playlist that only covers 30 seconds once one can be captured. The two chat and channel
-adapter leaks reported by LeakCanary are fixed for 1.9.2. Swapping the stream during ads
-stays out of scope.
+The VoD reconnect resume, 30-second VoD playlist fix, and chat/channel adapter leak
+fixes shipped in 1.9.2. Swapping the stream during ads stays out of scope.
 
 ## 1.8.2 / code 24 (published December 20, 2026)
 

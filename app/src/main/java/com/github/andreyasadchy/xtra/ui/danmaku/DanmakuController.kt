@@ -152,7 +152,7 @@ internal class DanmakuController(
         if (key == null || key in DanmakuSettings.SETTINGS_KEYS) {
             settings = DanmakuSettings.read(prefs)
             eligibility = eligibility.copy(settingEnabled = settings.enabled)
-            if (renderingActive) {
+            if (renderingActive && settings.enabled) {
                 overlayView.configure(settings)
             }
             syncState()
@@ -307,7 +307,14 @@ internal class DanmakuController(
             subscribeChat()
         } else {
             unsubscribeChat()
-            if (renderingActive) {
+            if (!settings.enabled) {
+                // Toggled off: release emote cache, loader, scheduler, and active/pending bitmaps.
+                renderingActive = false
+                overlayView.visibility = View.GONE
+                if (overlayView.isOverlayInitialized) {
+                    overlayView.release()
+                }
+            } else if (renderingActive) {
                 renderingActive = false
                 overlayView.clear()
                 overlayView.visibility = View.GONE

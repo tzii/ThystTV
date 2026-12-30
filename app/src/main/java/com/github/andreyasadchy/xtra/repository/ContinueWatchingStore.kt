@@ -49,12 +49,24 @@ internal class ContinueWatchingStore(private val accounts: SharedPreferences) {
     fun reopen(owner: String, videoId: Long, durationSeconds: Int?, now: Long): Boolean = synchronized(lock) {
         val entries = entries()
         val own = entries.find { it.videoId == videoId && it.owner == owner } ?: return false
+        bumpGenerationLocked(videoId)
         write(entries - own + own.copy(openedAt = now, durationSeconds = durationSeconds))
         true
     }
 
     fun add(entry: ContinueWatchingEntry) = synchronized(lock) {
+        bumpGenerationLocked(entry.videoId)
         write(entries().filterNot { it.videoId == entry.videoId } + entry)
+    }
+
+    /**
+     * Writes [entry] only if no newer open/release/dismiss/clear has happened for [entry.videoId]
+     * since [generation] was reserved by [releaseAndNextGeneration].
+     */
+    fun addIfCurrent(entry: ContinueWatchingEntry, generation: Long): Boolean = synchronized(lock) {
+        if (currentGenerationLocked(entry.videoId) != generation) return false
+        write(entries().filterNot { it.videoId == entry.videoId } + entry)
+        true
     }
 
     /**
@@ -62,21 +74,43 @@ internal class ContinueWatchingStore(private val accounts: SharedPreferences) {
      * Returns false when that owner's player may still be running and could save once more.
      */
     fun release(owner: String, videoId: Long, mediaActive: Boolean): Boolean = synchronized(lock) {
+        releaseLocked(owner, videoId, mediaActive)
+    }
+
+    /**
+     * Atomically releases any foreign owner for [videoId] and reserves a monotonic per-video
+     * generation token for a subsequent async [addIfCurrent], or returns null if ownership
+     * cannot be claimed right now (still bumping the generation so older async writes abort).
+     */
+    fun releaseAndNextGeneration(owner: String, videoId: Long, mediaActive: Boolean): Long? = synchronized(lock) {
+        val allowed = releaseLocked(owner, videoId, mediaActive)
+        val next = bumpGenerationLocked(videoId)
+        if (allowed) next else null
+    }
+
+    private fun releaseLocked(owner: String, videoId: Long, mediaActive: Boolean): Boolean {
+        bumpGenerationLocked(videoId)
         val entries = entries()
         val foreign = entries.find { it.videoId == videoId && it.owner != owner } ?: return true
         write(entries - foreign)
-        !(mediaActive && entries.maxOf { it.openedAt } == foreign.openedAt)
+        return !(mediaActive && entries.maxOf { it.openedAt } == foreign.openedAt)
     }
 
     fun remove(owner: String, videoId: Long): Boolean = synchronized(lock) {
         val entries = entries()
         val own = entries.find { it.videoId == videoId && it.owner == owner } ?: return false
+        bumpGenerationLocked(videoId)
         write(entries - own)
         true
     }
 
     /** [now] is needed before the process is killed, as after a database restore. */
-    fun clear(now: Boolean = false) = synchronized(lock) { accounts.edit(commit = now) { remove(KEY) } }
+    fun clear(now: Boolean = false) = synchronized(lock) {
+        val maxKnown = generations.values.maxOrNull() ?: clearGeneration
+        clearGeneration = maxOf(clearGeneration, maxKnown) + 1L
+        generations.clear()
+        accounts.edit(commit = now) { remove(KEY) }
+    }
 
     private fun write(entries: List<ContinueWatchingEntry>) {
         val kept = entries.sortedByDescending { it.openedAt }.take(MAX_ENTRIES)
@@ -90,7 +124,17 @@ internal class ContinueWatchingStore(private val accounts: SharedPreferences) {
 
         /** Shared by every instance, as they all edit the same stored list. */
         private val lock = Any()
+        private val generations = HashMap<Long, Long>()
+        private var clearGeneration = 0L
         private val json = Json { ignoreUnknownKeys = true }
+
+        private fun currentGenerationLocked(videoId: Long): Long = generations[videoId] ?: clearGeneration
+
+        private fun bumpGenerationLocked(videoId: Long): Long {
+            val next = maxOf(currentGenerationLocked(videoId), clearGeneration) + 1L
+            generations[videoId] = next
+            return next
+        }
     }
 }
 

@@ -73,10 +73,11 @@ class ContinueWatchingRepository @Inject constructor(
         val owner = store.owner
         val now = System.currentTimeMillis()
         val duration = video.durationSeconds?.takeIf { it > 0 && !VodResumePolicy.isProcessingVoD(video.thumbnailURL) }
-        if (store.reopen(owner, id, duration, now) || !store.release(owner, id, mediaActive)) return
+        if (store.reopen(owner, id, duration, now)) return
+        val generation = store.releaseAndNextGeneration(owner, id, mediaActive) ?: return
         scope.launch {
             val found = playerRepository.getVideoPosition(id)?.position
-            store.add(ContinueWatchingEntry(owner, id, now, duration, found))
+            store.addIfCurrent(ContinueWatchingEntry(owner, id, now, duration, found), generation)
         }
     }
 

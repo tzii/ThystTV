@@ -1,3 +1,39 @@
+# ThystTV 1.9.2
+
+VoD playback mitigates 30-second playlist cutoffs, recovers more cleanly across PiP, Recents and brief dropouts, and adds press-and-hold for 2× speed. This release also adds an optional scrolling Danmaku chat overlay, custom chat highlights, a Continue watching row on phones and tablets, channel-page pinning, and a What's new guide in Settings.
+
+## Player and playback
+
+- **30-second VoD cutoff mitigation:** When Twitch serves a master VoD playlist with `weaver_cluster` / `elastic-weaver` markers, ThystTV probes alternate access-token/playlist candidates and falls back when a non-Weaver candidate is available (returning the original candidate if probes are inconclusive).
+- **Hold for 2× speed:** Press and hold on a VoD, clip, download or rewound live stream to play at 2× speed until you let go, restoring your previous speed on release (**Settings → Player → Gestures → Hold for 2× speed**, on by default).
+- **PiP and Recents lifecycle:** Closing Picture-in-Picture (via × or dragging away) closes the player and stops playback cleanly unless **Background audio when PiP is closed** is on, while keeping explicit PiP **Audio only**, active Cast, screen lock in PiP and returning to fullscreen intact. Swiping the app from Recents or resuming after an OS background process kill no longer restores a stale paused player when no playback session is active.
+- **VoD reconnect recovery:** Online VoDs and clips use bounded automatic reconnect retries at the same position after transient connection drops, without unpausing paused VoDs or looping on permanent errors or exhausted retries (while keeping the one-time access-token fallback).
+- **Auto-return to live:** Skipping forward, scrubbing to the live edge, or catching up at faster speed during live rewind returns to live automatically.
+- **Hide player during ads:** Hardened stream switches, surface resumes and network quality updates so hidden-ad state does not leak or get cleared mid-ad (including upstream Xtra `3ebc23a0`).
+- **Android TV Screen off:** **More → Screen off** on Android TV turns the screen black and disables video decoding while audio keeps playing. Volume keys adjust sound silently; any other remote key wakes the screen without triggering another action.
+- **Channel Points without open chat:** Signed-in live playback with automatic Channel Points collection enabled also claims bonus chests while chat is hidden, collapsed, disabled or disconnected (with optional claim toast), and deduplicates bonus claims and watched-minute reports between chat and player.
+
+## Chat and Danmaku
+
+- **Scrolling Danmaku overlay (opt-in):** Turn on **Settings → Chat → Danmaku overlay → Scrolling Danmaku overlay** (off by default) to scroll live, VoD, offline download and live-rewind chat across the video with inline Twitch, 7TV, BTTV and FFZ emotes, lane collision avoidance, and configurable speed, opacity, area, lanes, text size and usernames. Toggle it quickly from **Player → More** or an optional player bar button. It respects blocked users and phrases, pauses and scales with playback speed, clears on seeks and stream switches, hides under Spoiler Shield and PiP, avoids chat message listeners, frame callbacks and emote/bitmap cache allocations while off, and releases its caches when toggled off.
+- **Chat highlights:** **Settings → Chat → Messages** adds **Highlight chat from users** and **Highlight chat by word or phrase** (both start empty). Matching messages in live chat and replay get a subtle accent tint and start-edge bar while mentions, first messages, rewards and notices keep their own colors.
+- **Chat performance and memory:** Animated emotes stop animating once scrolled off screen or replaced in a recycled row, and closed chat and channel views release their adapters and pager lifecycles cleanly instead of staying in memory.
+
+## Following, settings and backups
+
+- **Continue watching (opt-in):** Turn on **Settings → UI → Following → Continue watching** (off by default on phones and tablets) to show a horizontal row of unfinished VoDs at the top of **Following → Videos**, most recently opened first, with progress, time left and **Remove and clear position** under ⋮. Ownership is tracked per account on-device, and the row respects Spoiler Shield and Spoiler-free VoDs. Android TV keeps its Resume shortcut instead.
+- **Pin from channel pages:** Live and offline channel pages now have a toolbar pin button that syncs with per-account pins in **Following → Channels**, even for channels you do not follow.
+- **What's new and "New" pills:** **Settings → What's new** sits at the top of Settings, grouping recently added settings by version and jumping straight to each setting or the changelog. Settings added in the current or previous minor version also show a small **New** label beside their title.
+- **Safer backups and restores:** Backing up settings and the database validates both sources and snapshots readable existing SAF targets before overwriting (attempting best-effort rollback on write failure, aborting if an existing target cannot be read, and supporting opaque document-provider IDs) and truncates overwritten files cleanly. Restoring stages and validates the selected preferences XML and Room database compatibility before replacing live data (closing the database before snapshotting into a unique recovery copy, and rolling back and restarting if a failure happens after close), and shows an error message instead of crashing on failure.
+
+## Upgrading
+
+Version 1.9.2 uses version code 27 and database version 36, unchanged from 1.9.1. Install the signed full APK over the official 1.9.1 release to keep your data. Debug builds install separately.
+
+The GitHub release includes Google Cast, chat translation and the in-app updater. The separate FOSS build for F-Droid leaves out Google libraries and the updater. New text may appear in English until translations are available.
+
+See the [APK verification guide](https://github.com/tzii/ThystTV/blob/master/docs/APK_VERIFICATION.md) for checksum and signing certificate verification.
+
 # ThystTV 1.9.1
 
 Opening a chat does much less work on the main thread, so it should stutter less, most of all if you have many emotes. ThystTV also has a new logo. The rest of this update removes unused code, with no new features or settings.

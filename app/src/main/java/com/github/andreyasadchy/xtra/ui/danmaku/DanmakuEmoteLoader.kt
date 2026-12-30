@@ -13,12 +13,20 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.size.Scale
 import com.github.andreyasadchy.xtra.BuildConfig
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
  * Loads Danmaku emotes through ThystTV's shared Coil 3 [coil3.ImageLoader] (and offline local
- * emote bytes when replaying downloaded VOD chat), rasterizing each emote once into a compact
- * software [Bitmap] stored in [DanmakuEmoteCache].
+ * emote bytes decoded off the UI thread when replaying downloaded VOD chat), rasterizing each
+ * emote once into a compact software [Bitmap] stored in [DanmakuEmoteCache].
  *
  * Works identically across both `full` and `foss` flavors and cancels all in-flight requests
  * cleanly on [cancelAll].
@@ -27,11 +35,32 @@ internal class DanmakuEmoteLoader(
     context: Context,
     private val cache: DanmakuEmoteCache,
     private val getLocalEmoteBytes: ((String, Pair<Long, Int>) -> ByteArray?)? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val enqueueRequest: ((ImageRequest) -> Disposable)? = null,
 ) {
+    private class InFlightHandle {
+        var job: Job? = null
+        var disposable: Disposable? = null
+        var cancelled: Boolean = false
+
+        fun cancel() {
+            cancelled = true
+            job?.cancel()
+            job = null
+            disposable?.dispose()
+            disposable = null
+        }
+    }
+
     private val appContext = context.applicationContext
-    private val inFlight = LinkedHashMap<String, Disposable>()
-    private val waiters = HashMap<String, MutableList<() -> Unit>>()
+    private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private val inFlight = LinkedHashMap<String, InFlightHandle>()
+    private val waiters = HashMap<String, () -> Unit>()
     private var released = false
+
+    internal val inFlightCount: Int get() = inFlight.size
+    internal val waiterKeyCount: Int get() = waiters.size
 
     fun getOrLoad(
         ref: DanmakuEmoteRef,
@@ -41,21 +70,58 @@ internal class DanmakuEmoteLoader(
         if (released || targetHeightPx <= 0) return null
         cache.get(ref.key)?.let { return it }
 
-        val data: Any = when {
-            ref.localData != null && !ref.localChatUrl.isNullOrBlank() && getLocalEmoteBytes != null -> {
-                getLocalEmoteBytes.invoke(ref.localChatUrl, ref.localData) ?: ref.url ?: return null
-            }
-            !ref.url.isNullOrBlank() -> ref.url
-            else -> return null
-        }
+        val localChatUrl = ref.localChatUrl
+        val localData = ref.localData
+        val hasLocal = localData != null && !localChatUrl.isNullOrBlank() && getLocalEmoteBytes != null
+        val remoteUrl = ref.url?.takeIf { it.isNotBlank() }
+        if (!hasLocal && remoteUrl == null) return null
 
-        val list = waiters.getOrPut(ref.key) { mutableListOf() }
-        if (list.size < MAX_WAITERS_PER_KEY) {
-            list.add(onLoaded)
+        // Deduplicate against already in-flight loads before admitting new keys or reading local files.
+        // Coalesce callbacks per emote key so multiple comments sharing an emote trigger one overlay
+        // re-rasterization pass instead of fanning out per waiter.
+        if (inFlight.containsKey(ref.key)) {
+            if (!waiters.containsKey(ref.key)) {
+                waiters[ref.key] = onLoaded
+            }
+            return null
         }
-        if (inFlight.containsKey(ref.key)) return null
+        // Strictly bound both concurrent requests and waiter map keys to MAX_CONCURRENT_LOADS.
         if (inFlight.size >= MAX_CONCURRENT_LOADS) return null
 
+        val handle = InFlightHandle()
+        inFlight[ref.key] = handle
+        waiters[ref.key] = onLoaded
+
+        if (hasLocal) {
+            val localReader = getLocalEmoteBytes
+            handle.job = scope.launch(ioDispatcher) {
+                val bytes = runCatching {
+                    localReader.invoke(localChatUrl, localData)
+                }.getOrNull()
+                withContext(mainDispatcher) {
+                    if (released || handle.cancelled || inFlight[ref.key] !== handle) return@withContext
+                    val data: Any? = bytes ?: remoteUrl
+                    if (data == null) {
+                        inFlight.remove(ref.key)
+                        waiters.remove(ref.key)
+                        return@withContext
+                    }
+                    startImageRequest(ref, data, targetHeightPx, handle)
+                }
+            }
+            return null
+        }
+
+        startImageRequest(ref, remoteUrl!!, targetHeightPx, handle)
+        return cache.get(ref.key)
+    }
+
+    private fun startImageRequest(
+        ref: DanmakuEmoteRef,
+        data: Any,
+        targetHeightPx: Int,
+        handle: InFlightHandle,
+    ) {
         val maxWidthPx = (targetHeightPx * MAX_EMOTE_ASPECT_RATIO).roundToInt().coerceAtLeast(targetHeightPx)
         var completedSynchronously = false
         val request = ImageRequest.Builder(appContext)
@@ -75,32 +141,36 @@ internal class DanmakuEmoteLoader(
             .target(
                 onSuccess = { image ->
                     completedSynchronously = true
-                    inFlight.remove(ref.key)
-                    val callbacks = waiters.remove(ref.key)
-                    if (released) return@target
+                    if (inFlight[ref.key] === handle) inFlight.remove(ref.key)
+                    val callback = waiters.remove(ref.key)
+                    if (released || handle.cancelled) return@target
                     val bitmap = rasterizeStaticEmote(image.asDrawable(appContext.resources), targetHeightPx, maxWidthPx)
                     if (bitmap != null && cache.put(ref.key, bitmap)) {
-                        callbacks?.forEach { it.invoke() }
+                        callback?.invoke()
                     }
                 },
                 onError = {
                     completedSynchronously = true
-                    inFlight.remove(ref.key)
+                    if (inFlight[ref.key] === handle) inFlight.remove(ref.key)
                     waiters.remove(ref.key)
                 },
             )
             .build()
 
-        val disposable = appContext.imageLoader.enqueue(request)
-        if (!completedSynchronously && !disposable.isDisposed && !released) {
-            inFlight[ref.key] = disposable
+        val disposable = enqueueRequest?.invoke(request) ?: appContext.imageLoader.enqueue(request)
+        if (completedSynchronously || disposable.isDisposed || released || handle.cancelled) {
+            if (inFlight[ref.key] === handle) {
+                inFlight.remove(ref.key)
+                waiters.remove(ref.key)
+            }
+        } else {
+            handle.disposable = disposable
         }
-        return cache.get(ref.key)
     }
 
     fun cancelAll() {
-        for (disposable in inFlight.values) {
-            disposable.dispose()
+        for (handle in inFlight.values) {
+            handle.cancel()
         }
         inFlight.clear()
         waiters.clear()
@@ -109,6 +179,7 @@ internal class DanmakuEmoteLoader(
     fun release() {
         released = true
         cancelAll()
+        scope.cancel()
         cache.clear()
     }
 
@@ -140,7 +211,6 @@ internal class DanmakuEmoteLoader(
     companion object {
         private const val MAX_EMOTE_ASPECT_RATIO = 4.0f
         private const val MAX_EMOTE_HEIGHT_PX = 160
-        private const val MAX_CONCURRENT_LOADS = 48
-        private const val MAX_WAITERS_PER_KEY = 16
+        internal const val MAX_CONCURRENT_LOADS = 48
     }
 }

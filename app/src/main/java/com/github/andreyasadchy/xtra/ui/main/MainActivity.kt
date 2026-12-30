@@ -574,6 +574,7 @@ class MainActivity : AppCompatActivity() {
         if (!isTelevision() || tvScreenOffActive || isFinishing || isDestroyed) return
         val player = playerFragment ?: return
         if (player.isRemotePlayback()) return
+        val contentRoot = this@MainActivity.findViewById<ViewGroup>(android.R.id.content) ?: return
         tvScreenOffActive = true
         tvScreenOffWakeKeyCode = 0
         player.hideControllerImmediateForScreenOff()
@@ -586,11 +587,17 @@ class MainActivity : AppCompatActivity() {
             elevation = 10_000f
             alpha = 0f
             visibility = View.GONE
-            findViewById<ViewGroup>(android.R.id.content)?.addView(
+            contentRoot.addView(
                 this,
                 ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
             )
             tvScreenOffView = this
+        }
+        if (overlay.parent == null) {
+            contentRoot.addView(
+                overlay,
+                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+            )
         }
         overlay.animate().cancel()
         overlay.bringToFront()

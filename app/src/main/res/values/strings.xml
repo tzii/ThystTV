@@ -654,6 +654,7 @@
     <string name="settings_changelog_summary" tools:ignore="MissingTranslation">What changed in each version</string>
     <string name="settings_backup_summary" tools:ignore="MissingTranslation">Save settings and app data to a folder</string>
     <string name="settings_backup_failed" tools:ignore="MissingTranslation">Couldn’t save the backup. Try again or choose another folder.</string>
+    <string name="settings_restore_failed" tools:ignore="MissingTranslation">Couldn’t restore the backup. The selected files couldn’t be read or aren’t valid.</string>
     <string name="settings_restore_summary" tools:ignore="MissingTranslation">Load settings from a backup</string>
     <string name="settings_debug_summary" tools:ignore="MissingTranslation">Developer and API options</string>
     <string name="check_updates">Check for updates</string>

@@ -102,7 +102,7 @@ class DanmakuOverlayView @JvmOverloads constructor(
         val needsRasterRefresh = prevTextSize != newSettings.textSize || prevShowEmotes != newSettings.showEmotes
         updateViewportConfig()
         if (needsRasterRefresh) {
-            rerasterizeAllActive()
+            rerasterizeAll()
         }
         invalidate()
     }
@@ -215,8 +215,33 @@ class DanmakuOverlayView @JvmOverloads constructor(
     internal val activeCommentCount: Int
         get() = scheduler?.activeCount ?: 0
 
+    internal val pendingCommentCount: Int
+        get() = scheduler?.pendingCount ?: 0
+
     internal val commentBitmapUsedBytes: Int
         get() = bitmapBudget?.usedBytes ?: 0
+
+    internal val emoteCacheBytes: Int
+        get() = emoteCache?.currentBytes ?: 0
+
+    internal val isOverlayInitialized: Boolean
+        get() = scheduler != null
+
+    internal fun putCachedEmoteForTest(key: String, bitmap: Bitmap): Boolean {
+        val cache = emoteCache ?: return false
+        return cache.put(key, bitmap)
+    }
+
+    internal fun notifyEmoteLoadedForTest(key: String) {
+        onEmoteLoaded(key)
+    }
+
+    internal fun pendingBitmapsForTest(): List<Bitmap?> {
+        val sched = scheduler ?: return emptyList()
+        val list = ArrayList<Bitmap?>()
+        sched.forEachPending { list.add(it.payload.bitmap) }
+        return list
+    }
 
     internal fun advanceForTest(deltaMs: Long) {
         val sched = scheduler ?: return
@@ -239,7 +264,7 @@ class DanmakuOverlayView @JvmOverloads constructor(
         if (scheduler != null && w > 0 && h > 0) {
             updateViewportConfig()
             if (oldh != h && oldh > 0) {
-                rerasterizeAllActive()
+                rerasterizeAll()
             }
         }
     }
@@ -346,10 +371,23 @@ class DanmakuOverlayView @JvmOverloads constructor(
                 updated = true
             }
         }
+        sched.forEachPending { pending ->
+            val payload = pending.payload
+            if (key in payload.emoteKeys) {
+                releaseItemBitmap(payload)
+                val measured = rast.measure(payload.message, cache)
+                val newBmp = rast.rasterize(payload.message, measured, cache, budget)
+                payload.bitmap = newBmp
+                payload.bitmapBytes = newBmp?.allocationByteCount ?: 0
+                pending.widthPx = measured.widthPx
+                pending.heightPx = measured.heightPx
+                updated = true
+            }
+        }
         if (updated) invalidate()
     }
 
-    private fun rerasterizeAllActive() {
+    private fun rerasterizeAll() {
         val sched = scheduler ?: return
         val rast = rasterizer ?: return
         val cache = emoteCache ?: return
@@ -361,6 +399,16 @@ class DanmakuOverlayView @JvmOverloads constructor(
             val newBmp = rast.rasterize(payload.message, measured, cache, budget)
             payload.bitmap = newBmp
             payload.bitmapBytes = newBmp?.allocationByteCount ?: 0
+        }
+        sched.forEachPending { pending ->
+            val payload = pending.payload
+            releaseItemBitmap(payload)
+            val measured = rast.measure(payload.message, cache)
+            val newBmp = rast.rasterize(payload.message, measured, cache, budget)
+            payload.bitmap = newBmp
+            payload.bitmapBytes = newBmp?.allocationByteCount ?: 0
+            pending.widthPx = measured.widthPx
+            pending.heightPx = measured.heightPx
         }
     }
 
