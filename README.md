@@ -31,7 +31,7 @@
 
 **ThystTV** is a third-party Twitch client for Android. It is based on [Xtra](https://github.com/crackededed/Xtra), with ThystTV-specific work aimed at making the viewing experience cleaner, faster, and more comfortable on phones, tablets, and large displays.
 
-**[ThystTV 1.9.1](docs/release-notes/1.9.1.md)** speeds up emote loading when a chat opens, refreshes the ThystTV logo, and builds on 1.9's live rewind with synced chat, Twitch Drops tracking, pinned channels, and chat filters. [Download the latest official signed APK](https://github.com/tzii/ThystTV/releases/latest).
+**[ThystTV 1.9.2](docs/release-notes/1.9.2.md)** mitigates 30-second VoD cutoffs, adds press-and-hold for 2× speed, cleaner PiP/Recents recovery, an optional scrolling Danmaku chat overlay, custom chat highlights, an opt-in Continue watching row, channel-page pinning, Settings → What's new, and safer validated backups. [Download the latest official signed APK](https://github.com/tzii/ThystTV/releases/latest).
 
 > ThystTV is a fork of Xtra. A lot of credit goes to the Xtra project for the foundation this app builds on.
 
