@@ -2,6 +2,7 @@ package com.github.andreyasadchy.xtra.ui.player
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.Looper
@@ -18,6 +19,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.appcompat.app.AppCompatActivity
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.session.MediaController
 import androidx.test.platform.app.InstrumentationRegistry
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.databinding.DialogChatMessageClickBinding
@@ -38,6 +41,7 @@ import com.github.andreyasadchy.xtra.ui.main.TvResumeStore
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
+import com.google.common.util.concurrent.Futures
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.*
@@ -573,6 +577,67 @@ class PlayerTvRemoteTest {
         assertEquals(1, forwards)
     }
 
+    private fun chapterPlayer(controller: MediaController): Pair<PlayerFragment, FragmentPlayerBinding> {
+        val (fragment, binding) = player(Media3Fragment::class.java)
+        fragment.requireArguments().putString("gameName", "Original")
+        ReflectionHelpers.setField(fragment, "videoType", PlayerFragment.VIDEO)
+        val model = Mockito.mock(PlayerViewModel::class.java)
+        val chapters = listOf(Game(name = "First", vodPosition = 0), Game(name = "Second", vodPosition = 10_000))
+        Mockito.doReturn(MutableStateFlow(chapters)).`when`(model).gamesList
+        ReflectionHelpers.setField(fragment, "viewModel\$delegate", lazyOf(model))
+        ReflectionHelpers.setField(fragment, "controllerFuture", Futures.immediateFuture(controller))
+        return fragment to binding
+    }
+
+    @Test fun `TV and animated reveals refresh chapters and restart visible progress`() {
+        val controller = Mockito.mock(MediaController::class.java)
+        val (fragment, binding) = chapterPlayer(controller)
+        val controls = binding.playerControls
+        reveal(fragment)
+        assertEquals("First", controls.category.text.toString())
+        idle(3400)
+        assertEquals(View.GONE, controls.root.visibility)
+        Mockito.doReturn(12_000L).`when`(controller).currentPosition
+        Mockito.doReturn(true).`when`(controller).isPlaying
+        Mockito.doReturn(PlaybackParameters.DEFAULT).`when`(controller).playbackParameters
+        reveal(fragment)
+        assertEquals("Second", controls.category.text.toString())
+        Mockito.doReturn(2_000L).`when`(controller).currentPosition
+        idle(1100)
+        assertEquals("First", controls.category.text.toString())
+        idle(2400)
+        assertEquals(View.GONE, controls.root.visibility)
+        Mockito.doReturn(false).`when`(controller).isPlaying
+        Mockito.doReturn(12_000L).`when`(controller).currentPosition
+        fragment.showController()
+        idle(300)
+        assertEquals("Second", controls.category.text.toString())
+    }
+
+    @Test fun `spoiler changes while stopped clear the chapter before the clock reconnects`() {
+        val controller = Mockito.mock(MediaController::class.java)
+        Mockito.doReturn(12_000L).`when`(controller).currentPosition
+        val (fragment, binding) = chapterPlayer(controller)
+        val controls = binding.playerControls
+        controls.root.visibility = View.VISIBLE
+        fragment.updateProgress()
+        assertEquals("Second", controls.category.text.toString())
+        PlayerFragment::class.java.getDeclaredMethod("watchPlayerPresentation", View::class.java)
+            .apply { isAccessible = true }.invoke(fragment, binding.root)
+        val listener = ReflectionHelpers.getField<SharedPreferences.OnSharedPreferenceChangeListener>(fragment, "presentationPreferenceListener")
+        try {
+            ReflectionHelpers.setField(fragment, "controllerFuture", null)
+            context.prefs().edit { putBoolean(C.PLAYER_SPOILER_FREE_VODS, true) }
+            assertEquals("Original", controls.category.text.toString())
+            context.prefs().edit { putBoolean(C.PLAYER_SPOILER_FREE_VODS, false) }
+            ReflectionHelpers.setField(fragment, "controllerFuture", Futures.immediateFuture(controller))
+            fragment.updateProgress()
+            assertEquals("Second", controls.category.text.toString())
+        } finally {
+            context.prefs().unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
+
     @Test fun `TV Stop closes the foreground player once even when controls are hidden`() {
         val (fragment, binding) = player()
         val mainActivity = Mockito.mock(MainActivity::class.java)
@@ -787,9 +852,9 @@ class PlayerTvRemoteTest {
         binder.dispose()
     }
 
-    private fun player(): Pair<PlayerFragment, FragmentPlayerBinding> {
+    private fun player(type: Class<out PlayerFragment> = PlayerFragment::class.java): Pair<PlayerFragment, FragmentPlayerBinding> {
         val binding = FragmentPlayerBinding.inflate(LayoutInflater.from(context))
-        val fragment = Mockito.mock(PlayerFragment::class.java, Mockito.withSettings().useConstructor().defaultAnswer(Mockito.CALLS_REAL_METHODS))
+        val fragment = Mockito.mock(type, Mockito.withSettings().useConstructor().defaultAnswer(Mockito.CALLS_REAL_METHODS))
         Mockito.doReturn(context).`when`(fragment).context
         Mockito.doReturn(activity.get()).`when`(fragment).activity
         Mockito.doReturn(binding.root).`when`(fragment).view

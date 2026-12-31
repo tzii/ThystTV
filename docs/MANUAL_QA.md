@@ -28,6 +28,10 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
   have focus without pressing Down. Jump to the second game while paused and
   back across the boundary. The category and its destination should follow the
   new game. Check that the original title stays protected with Spoiler Shield.
+- [ ] Let playback cross a chapter boundary with controls hidden. Reveal them
+  with Info, a tap or Pause and follow the category link. Minimize, turn on
+  spoiler-free VoDs in Settings and restore within that chapter. Only the
+  original category should appear.
 
 ### 1.9.2 signed upgrade
 

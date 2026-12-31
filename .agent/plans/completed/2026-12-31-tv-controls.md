@@ -31,6 +31,8 @@ The scoped changes reuse the existing close action and position updates.
 - 2026-12-31 — The pre-rebase Google TV walkthrough identified an unhandled Stop key, a stale chapter destination and an extra D-pad press in the picker.
 - 2026-12-31 — Rebased the scoped fixes onto the playback recovery and TV video changes. Retained all three backends’ existing video suppression and recovery paths.
 
+- 2026-12-31 — Refresh progress when the controls become visible, and clear the category cache on protection changes even if the controller is disconnected. Exercise both cases with a Media3 controller in the TV fixture.
+
 ## Decisions
 Use the original category for gaps and hidden chapters. Preserve the subject used for title protection.
 

@@ -1403,9 +1403,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         controllerAnimation?.cancel()
         controllerIsAnimating = false
         binding.playerControls.root.alpha = 1f
-        binding.playerControls.root.visibility = View.VISIBLE
+        revealPlayerControls()
         notifyFloatingChatControls(visible = true)
-        updateChatButtonIcon()
         showController(force = true)
         focusTvController()
     }
@@ -4084,11 +4083,11 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     }
 
     /** A chapter changes the category link, never the subject protecting the original video title. */
-    protected fun updateVodCategory(position: Long, force: Boolean = false) {
+    protected fun updateVodCategory(position: Long) {
         if (videoType != VIDEO) return
         val games = viewModel.gamesList.value ?: return
         val chapter = vodChapterAt(games, position)
-        if (!force && chapter === displayedChapter) return
+        if (chapter === displayedChapter) return
         displayedChapter = chapter
         if (chapter == null || isVodSpoilerHidden() ||
             SpoilerShield.hidesTitle(requireContext().prefs(), playerSpoilerSubject(chapter.id, chapter.name))
@@ -4278,6 +4277,13 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         danmakuController?.setRemotePlayback(isRemotePlayback())
     }
 
+    private fun revealPlayerControls() {
+        binding.playerControls.root.visibility = View.VISIBLE
+        updateChatButtonIcon()
+        // The progress loop stops while hidden. Restart it only after the view is visible.
+        updateProgress()
+    }
+
     protected fun showController(force: Boolean = false) {
         // Don't show controls while a swipe gesture (seek/volume/brightness/speed) is in progress
         if (!force && isSwipeGestureInProgress) return
@@ -4292,8 +4298,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             override fun onAnimationStart(animation: Animator) {
                                 controllerIsAnimating = true
                                 if (view != null) {
-                                    binding.playerControls.root.visibility = View.VISIBLE
-                                    updateChatButtonIcon()
+                                    revealPlayerControls()
                                     // A hardware Pause key can reveal controls without a D-pad event.
                                     if (isMaximized && context?.isTelevision() == true && activePlayerPopup == null &&
                                         binding.root.findFocus()?.onCheckIsTextEditor() != true &&
@@ -4325,8 +4330,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 controllerAnimation?.cancel()
                 binding.playerControls.root.removeCallbacks(controllerHideAction)
                 binding.playerControls.root.alpha = 1f
-                binding.playerControls.root.visibility = View.VISIBLE
-                updateChatButtonIcon()
+                revealPlayerControls()
                 notifyFloatingChatControls(visible = true)
                 if (controllerAutoHide && controllerHideOnTouch && !binding.playerControls.progressBar.isPressed) {
                     binding.playerControls.root.postDelayed(controllerHideAction, 3000)
@@ -4560,7 +4564,12 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             }
             if (videoType == VIDEO && (key == null || key == C.SPOILER_SHIELD_RULES ||
                     key == C.SPOILER_SHIELD_HIDE_TITLES || key == C.PLAYER_SPOILER_FREE_VODS || key == C.PLAYER_CATEGORY)
-            ) getCurrentPosition()?.let { updateVodCategory(it, force = true) }
+            ) {
+                // Media3 releases its controller while Settings is in front of the player.
+                displayedChapter = null
+                bindOriginalCategory()
+                getCurrentPosition()?.let { updateVodCategory(it) }
+            }
             if (key in FLOATING_CHAT_APPEARANCE_KEYS || key == null) {
                 applyFloatingChatAppearance()
             }

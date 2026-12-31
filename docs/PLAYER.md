@@ -411,7 +411,9 @@ and floating-chat behavior remain the player regression checklist.
 ### Chapter categories
 
 - When chapters are available, all three players update the category and its
-  navigation target as visible progress crosses a chapter boundary. The original
+  navigation target on reveal and as visible progress crosses a chapter boundary.
+  Changing spoiler settings while disconnected restores the original category
+  until the player can check the current chapter again. The original
   category remains the fallback for gaps and spoiler-protected playback. The
   original title keeps its own protection rules throughout.
 
