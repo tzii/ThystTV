@@ -96,8 +96,6 @@ class TwitchVodResumeSync internal constructor(
         val mutex = Mutex()
         // Guarded by mutex. A lost response can hide a committed write, but is not an acknowledgement.
         val uncertainSecondsByAccount = mutableMapOf<String, Long>()
-        // A viewing session can stay open while the same viewer advances on another device.
-        val lastReadMsByAccount = mutableMapOf<String, Long>()
         val slotLock = Any()
         var writeInFlight = false
         var latestPending: WriteRequest? = null
@@ -228,7 +226,6 @@ class TwitchVodResumeSync internal constructor(
                         TwitchVodResumeRepository.ResumeException(TwitchVodResumeRepository.Failure.SESSION_CHANGED),
                     )
                 }
-                videoState.lastReadMsByAccount[account.id] = clockMs()
                 position.seconds?.let { recordBaseline(account.id, videoId, it) }
                 videoState.uncertainSecondsByAccount.remove(account.id)
                 Result.success(position)
@@ -276,11 +273,9 @@ class TwitchVodResumeSync internal constructor(
     }
 
     /** Called under the video mutex. readPosition would wait for our own write to drain. */
-    private suspend fun refreshStalePosition(state: VideoChannelState, request: WriteRequest): Boolean {
+    private suspend fun checkRemoteProgress(request: WriteRequest): Boolean {
+        // Another device can seek forward immediately after the player opens.
         val account = request.account
-        // The player requires a successful initial read. Reuse it for a quick pause or close.
-        val lastRead = state.lastReadMsByAccount[account.id] ?: return true
-        if (clockMs() - lastRead in 0 until VodResumePolicy.PAUSE_WRITE_MIN_INTERVAL_MS) return true
         fun current() = isWriteSessionCurrent(account) &&
             !isBlockedForAccount(account.id)
         val position = try {
@@ -292,8 +287,7 @@ class TwitchVodResumeSync internal constructor(
             recordFailure(account, error.failure)
             return false
         }
-        if (!current()) return false
-        state.lastReadMsByAccount[account.id] = clockMs()
+        if (!current() || position.videoId != request.videoId) return false
         val remote = position.seconds ?: return true
         recordBaseline(account.id, request.videoId, remote)
         return request.seconds - remote >= VodResumePolicy.WRITE_DELTA_MIN_SECONDS
@@ -323,7 +317,7 @@ class TwitchVodResumeSync internal constructor(
                                 val stillValidForward = baseline == null ||
                                     (request.seconds >= baseline &&
                                         request.seconds - baseline >= VodResumePolicy.WRITE_DELTA_MIN_SECONDS)
-                                if (stillValidForward && refreshStalePosition(videoState, request)) {
+                                if (stillValidForward && checkRemoteProgress(request)) {
                                     try {
                                         val accepted = withTimeout(writeTimeoutMs) {
                                             writeOp(request.account, request.videoId, request.seconds) {

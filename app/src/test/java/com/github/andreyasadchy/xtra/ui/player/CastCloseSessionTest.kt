@@ -9,6 +9,10 @@ import androidx.fragment.app.FragmentManager
 import androidx.core.content.edit
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.prefs
+import com.github.andreyasadchy.xtra.util.tokenPrefs
+import com.github.andreyasadchy.xtra.repository.TwitchVodResumeRepository
+import com.github.andreyasadchy.xtra.repository.TwitchVodResumeSync
+import com.github.andreyasadchy.xtra.ui.main.TvResumeStore
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -93,6 +97,67 @@ class CastCloseSessionTest {
         org.junit.Assert.assertNull(fragment.twitchHandoffPosition())
         ReflectionHelpers.setField(fragment, "acceptedStart", true)
         org.junit.Assert.assertEquals(12_000L, fragment.twitchHandoffPosition())
+    }
+
+    @Test fun `pause uploads require the accepted item and a start attributable to this viewer`() {
+        val accounts = RuntimeEnvironment.getApplication().tokenPrefs()
+        accounts.edit {
+            putString(C.USER_ID, "42")
+            putString(C.PLAYER_TWITCH_VOD_RESUME, "42")
+            putBoolean(C.PLAYER_TWITCH_VOD_RESUME_WRITE, true)
+        }
+        try {
+            val controller = mock<MediaController>()
+            val (fragment, model) = currentFragment(controller)
+            val args = Bundle().apply {
+                putString("videoId", "12")
+                putString(TvResumeStore.ARG_OWNER, "42")
+            }
+            VodResumePolicy.resolveAndPersistEligibility(args, true, false, true, false, -1L, "12")
+            VodResumePolicy.beginLookup(args, sync = true)
+            VodResumePolicy.recordStart(args, 0L)
+            doReturn(args).whenever(fragment).arguments
+            ReflectionHelpers.setField(fragment, "videoType", PlayerFragment.VIDEO)
+            val account = TwitchVodResumeRepository.Account("42", emptyMap())
+            val sync = mock<TwitchVodResumeSync>()
+            whenever(sync.snapshotAccount()).thenReturn(account)
+            ReflectionHelpers.setField(fragment, "twitchVodResumeSync", sync)
+            whenever(model.vodResumeReadState).thenReturn(MutableStateFlow<PlayerViewModel.VodResumeReadState>(
+                PlayerViewModel.VodResumeReadState.Succeeded("12", account.id, 20L),
+            ))
+            whenever(controller.playbackState).thenReturn(Player.STATE_READY)
+            whenever(controller.currentPosition).thenReturn(930_000L)
+            whenever(controller.currentMediaItem).thenReturn(MediaItem.Builder().setMediaId("video:12").build())
+            val pause = PlayerFragment::class.java.getDeclaredMethod("onUserPausedVoD").apply { isAccessible = true }
+            pause.invoke(fragment) // Same ID, but the service has not accepted this screen's start.
+            ReflectionHelpers.setField(fragment, "acceptedStart", true)
+            whenever(controller.currentMediaItem).thenReturn(MediaItem.Builder().setMediaId("video:99").build())
+            pause.invoke(fragment)
+            verify(sync, never()).enqueueWrite(any())
+
+            whenever(controller.currentMediaItem).thenReturn(MediaItem.Builder().setMediaId("video:12").build())
+            VodResumePolicy.beginLookup(args, sync = true)
+            VodResumePolicy.recordStart(args, 900_000L) // Shared row ahead of this account's history.
+            pause.invoke(fragment)
+            VodResumePolicy.recordStart(args, 0L) // A source retry cannot relabel the start.
+            pause.invoke(fragment)
+            verify(sync, never()).enqueueWrite(any())
+
+            VodResumePolicy.beginLookup(args, sync = true)
+            VodResumePolicy.recordStart(args, 0L)
+            args.putString(TvResumeStore.ARG_OWNER, "99")
+            pause.invoke(fragment)
+            verify(sync, never()).enqueueWrite(any())
+            args.putString(TvResumeStore.ARG_OWNER, "42")
+            pause.invoke(fragment)
+            verify(sync).enqueueWrite(TwitchVodResumeSync.WriteRequest(account, "12", 930L))
+        } finally {
+            accounts.edit {
+                remove(C.USER_ID)
+                remove(C.PLAYER_TWITCH_VOD_RESUME)
+                remove(C.PLAYER_TWITCH_VOD_RESUME_WRITE)
+            }
+        }
     }
 
     @Test fun `explicit close stops media and ends the receiver session`() {

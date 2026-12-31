@@ -1174,11 +1174,19 @@ with Twitch's private GraphQL endpoints (`queryUserViewedVideo` / `updateUserVie
   death must read again before uploading: the saved baseline is a lower bound,
   not proof the last write was confirmed. A failed read leaves playback local.
 - A pause or close can arrive long after the website or another device has advanced.
-  Before an otherwise eligible write, the coordinator refreshes a read aged 15 seconds
-  or more, or one from before a clock rollback. It holds the same per-video mutex and
-  rechecks the account, token and ten-second forward margin. A failed or timed-out
+  Before every eligible write, even on immediate close, the coordinator reads Twitch
+  under the same per-video mutex and rechecks the account, token and ten-second
+  forward margin. The transport checks consent and session again after connection
+  setup, just before sending any request headers. A failed or timed-out
   refresh skips this write without suppressing local resume. A successful read and
   write are separate Twitch requests. Another client may still advance between them.
+- Local playback still uses the shared video position. A start ahead of this
+  account's Twitch history stays local unless the exact position was saved by
+  a verified session for this account and recording. A zero start or a start
+  already covered by this viewer's Twitch history is safe. Account storage keeps
+  up to 200 recent verified saves. Dismissing a video drops its checkpoint.
+  Clearing positions or disabling sync removes all of them. Media3 also checks the accepted source and video ID before
+  using the clock for Twitch and cannot inherit an unrelated retained source.
 - **More → Continue on Twitch** constructs a public channel link or a VoD link at
   the current whole second, including zero. TV renders the link as a QR code locally.
   A phone can share it or open a chooser on Android 7+. Shielded VoDs, downloaded

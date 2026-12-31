@@ -1690,9 +1690,16 @@ bright and dark video. Repeat the core rows with an RTL language.
 - [ ] On a phone, share and open a timed link, including in the official app if
   installed. Check the receiving account separately. No account data travels in the URL.
 - [ ] With consent enabled, advance a recording on Twitch while the older Android
-  player remains open for at least 15 seconds. Pause the older player. Check the
+  player remains open. Close immediately and repeat after 15 seconds. Check the
   newer Twitch position survives, then advance Android by over ten seconds beyond
   it and verify an eligible pause saves. Repeat offline and after an account switch.
+- [ ] Leave a shared local position ahead of another viewer's Twitch history.
+  Switch accounts, opt in separately, open the same video and close. Check
+  that Twitch keeps the second viewer's position. Repeat with an older save
+  of unknown origin. Check that a verified new start can still upload.
+- [ ] Pause while a previous source is still attached, then after the new
+  video starts. Only the accepted video should sync. Revoke consent before
+  a queued upload sends and verify Twitch does not change.
 - [ ] Compare an already shared streak and Cheer in live chat on the same account
   and channel. No purchase is required. Confirm a different room, another account
   and historical messages cannot supply the viewer's personal summary. Local day

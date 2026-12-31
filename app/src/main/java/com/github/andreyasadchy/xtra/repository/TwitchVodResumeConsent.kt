@@ -15,10 +15,37 @@ internal class TwitchVodResumeConsent(private val accounts: SharedPreferences) {
     fun canWrite(accountId: String): Boolean =
         canRead(accountId) && accounts.getBoolean(C.PLAYER_TWITCH_VOD_RESUME_WRITE, false)
 
+    /**
+     * Room's position is shared by all viewers. A session starting ahead of Twitch must
+     * have a matching local save from this account. Never grant ownership just by opening
+     * a video. Positions already covered by this viewer's read cannot be uploaded again.
+     */
+    fun ownsStart(accountId: String, videoId: String, startMs: Long?, remoteSeconds: Long?): Boolean {
+        if (startMs == null || startMs < 0 || !canRead(accountId)) return false
+        if (startMs == 0L || (remoteSeconds != null && startMs / 1000L <= remoteSeconds)) return true
+        return "$accountId:$videoId:$startMs" in checkpoints()
+    }
+
+    /** Only a session with a verified start can vouch for a later local save. */
+    fun rememberSave(accountId: String, videoId: String, positionMs: Long) {
+        if (!canWrite(accountId) || positionMs <= 0L) return
+        val prefix = "$accountId:$videoId:"
+        val recent = checkpoints().filterNot { it.startsWith(prefix) }.takeLast(ContinueWatchingStore.MAX_ENTRIES - 1)
+        accounts.edit { putString(CHECKPOINTS, (recent + "$prefix$positionMs").joinToString("\n")) }
+    }
+
+    fun forgetSave(accountId: String, videoId: String) {
+        val remaining = checkpoints().filterNot { it.startsWith("$accountId:$videoId:") }
+        accounts.edit { putString(CHECKPOINTS, remaining.takeIf { it.isNotEmpty() }?.joinToString("\n")) }
+    }
+
+    private fun checkpoints() = accounts.getString(CHECKPOINTS, null)?.lines().orEmpty()
+
     fun setSync(accountId: String, enabled: Boolean): Boolean {
         if (!isCurrent(accountId)) return false
         accounts.edit {
             putString(C.PLAYER_TWITCH_VOD_RESUME, accountId.takeIf { enabled })
+            remove(CHECKPOINTS)
             // Each acceptance of the dialog grants read access only.
             remove(C.PLAYER_TWITCH_VOD_RESUME_WRITE)
         }
@@ -29,5 +56,9 @@ internal class TwitchVodResumeConsent(private val accounts: SharedPreferences) {
         if (!canRead(accountId)) return false
         accounts.edit { putBoolean(C.PLAYER_TWITCH_VOD_RESUME_WRITE, enabled) }
         return true
+    }
+
+    companion object {
+        const val CHECKPOINTS = "twitch_vod_resume_checkpoints"
     }
 }

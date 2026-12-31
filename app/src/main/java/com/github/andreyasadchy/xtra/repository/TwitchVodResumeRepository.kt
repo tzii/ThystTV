@@ -86,10 +86,19 @@ class TwitchVodResumeRepository internal constructor(
     // In-memory validation cache per process run (max 1 hour); never persists to disk.
     private val validationCache = ConcurrentHashMap<ValidationCacheKey, Long>()
 
+    private class RequestSession(val isCurrent: () -> Boolean)
+    private class SessionChanged : IOException()
+
     // Existing app transport, with request-local credentials and no raw authenticated logging.
     private val client = okHttpClient.newBuilder().apply {
         interceptors().removeAll { it is HttpLoggingInterceptor }
         networkInterceptors().removeAll { it is HttpLoggingInterceptor }
+        // Dispatch and connection setup can outlive consent. Check before writing even the headers.
+        addNetworkInterceptor { chain ->
+            val request = chain.request()
+            if (request.tag(RequestSession::class.java)?.isCurrent?.invoke() != true) throw SessionChanged()
+            chain.proceed(request)
+        }
     }.callTimeout(10, TimeUnit.SECONDS)
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
@@ -286,7 +295,11 @@ class TwitchVodResumeRepository internal constructor(
     ): JsonElement {
         checkCurrent(isCurrent)
         val body = try {
-            readBody(request, onEnqueued, onRefused)
+            val guarded = request.newBuilder().tag(RequestSession::class.java, RequestSession(isCurrent)).build()
+            readBody(guarded, onEnqueued, onRefused)
+        } catch (_: SessionChanged) {
+            onRefused?.invoke()
+            fail(Failure.SESSION_CHANGED)
         } catch (error: CancellationException) {
             throw error
         } catch (_: IOException) {

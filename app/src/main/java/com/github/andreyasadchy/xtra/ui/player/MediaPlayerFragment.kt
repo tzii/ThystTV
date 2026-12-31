@@ -212,8 +212,11 @@ class MediaPlayerFragment : PlayerFragment() {
         super.initialize()
     }
 
+    override fun ownsVodSource(): Boolean =
+        playbackService?.videoId?.toString() == arguments?.getString(KEY_VIDEO_ID)
+
     override fun isLiveRewindPlaybackReady(): Boolean =
-        playbackService?.videoId?.toString() == arguments?.getString(KEY_VIDEO_ID) &&
+        ownsVodSource() &&
             runCatching { player?.duration?.let { it > 0 } == true }.getOrDefault(false)
 
     override fun startStream(url: String?) {
@@ -320,6 +323,7 @@ class MediaPlayerFragment : PlayerFragment() {
                         } else {
                             playbackPosition ?: 0
                         }
+                        VodResumePolicy.recordStart(requireArguments(), position)
                         playbackService?.videoId = newId
                         playbackService?.offlineVideoId = null
                         playbackService?.title = playbackTitle()
@@ -457,6 +461,7 @@ class MediaPlayerFragment : PlayerFragment() {
                     } else {
                         playbackPosition ?: 0
                     }
+                    VodResumePolicy.recordStart(requireArguments(), position)
                     playbackService?.videoId = newId
                     playbackService?.offlineVideoId = null
                     playbackService?.title = playbackTitle()

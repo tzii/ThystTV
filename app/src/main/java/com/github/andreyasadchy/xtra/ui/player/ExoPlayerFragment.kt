@@ -437,9 +437,11 @@ class ExoPlayerFragment : PlayerFragment() {
         super.initialize()
     }
 
+    override fun ownsVodSource(): Boolean =
+        playbackService?.videoId?.toString() == arguments?.getString(KEY_VIDEO_ID)
+
     override fun isLiveRewindPlaybackReady(): Boolean =
-        player?.playbackState == Player.STATE_READY &&
-            playbackService?.videoId?.toString() == arguments?.getString(KEY_VIDEO_ID)
+        player?.playbackState == Player.STATE_READY && ownsVodSource()
 
     private fun startAdProxy(playlistUrl: String?): Boolean {
         val url = playlistUrl?.takeIf { it.isNotBlank() } ?: return false
@@ -541,6 +543,7 @@ class ExoPlayerFragment : PlayerFragment() {
             } else {
                 playbackPosition ?: 0
             }
+            VodResumePolicy.recordStart(requireArguments(), position)
             playbackService?.videoId = newId
             playbackService?.offlineVideoId = null
             player.setMediaSource(

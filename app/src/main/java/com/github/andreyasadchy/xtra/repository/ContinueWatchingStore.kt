@@ -101,6 +101,7 @@ internal class ContinueWatchingStore(private val accounts: SharedPreferences) {
         val own = entries.find { it.videoId == videoId && it.owner == owner } ?: return false
         bumpGenerationLocked(videoId)
         write(entries - own)
+        TwitchVodResumeConsent(accounts).forgetSave(owner, videoId.toString())
         true
     }
 
@@ -109,7 +110,10 @@ internal class ContinueWatchingStore(private val accounts: SharedPreferences) {
         val maxKnown = generations.values.maxOrNull() ?: clearGeneration
         clearGeneration = maxOf(clearGeneration, maxKnown) + 1L
         generations.clear()
-        accounts.edit(commit = now) { remove(KEY) }
+        accounts.edit(commit = now) {
+            remove(KEY)
+            remove(TwitchVodResumeConsent.CHECKPOINTS)
+        }
     }
 
     private fun write(entries: List<ContinueWatchingEntry>) {

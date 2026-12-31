@@ -15,6 +15,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.ArrayDeque
 
 class TwitchVodResumeRepositoryTest {
@@ -120,6 +123,38 @@ class TwitchVodResumeRepositoryTest {
         assertEquals(TwitchVodResumeRepository.Failure.SESSION_CHANGED, error.failure)
         assertFalse(error.mutationUncertain)
         assertEquals(listOf("/oauth2/validate"), recordedRequests.map { it.url.encodedPath })
+    }
+
+    @Test fun `revocation after dispatch prevents sending mutation headers or body`() = runBlocking {
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            val allowed = AtomicBoolean(true)
+            val client = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    val request = chain.request()
+                    if (request.url.encodedPath == "/validate") {
+                        Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                            .body("""{"user_id":"42","client_id":"client-1"}""".toResponseBody()).build()
+                    } else chain.proceed(request)
+                }
+                .addNetworkInterceptor { chain ->
+                    // Connection acquired. The mutation already passed the check before enqueue.
+                    allowed.set(false)
+                    chain.proceed(chain.request())
+                }.build()
+            val base = "http://127.0.0.1:${server.localPort}"
+            val gated = TwitchVodResumeRepository(client, Json, { nowMs }, "$base/validate", "$base/gql")
+            val error = runCatching { gated.write(account, "1001", 321L, allowed::get) }
+                .exceptionOrNull() as TwitchVodResumeRepository.ResumeException
+            assertFalse(allowed.get())
+            assertEquals(TwitchVodResumeRepository.Failure.SESSION_CHANGED, error.failure)
+            assertFalse(error.mutationUncertain)
+            client.connectionPool.evictAll()
+            server.soTimeout = 2_000
+            server.accept().use { socket ->
+                socket.soTimeout = 2_000
+                assertEquals(-1, socket.getInputStream().read())
+            }
+        }
     }
 
     @Test fun `an offline validation never reaches GraphQL and a later open can recover`() = runBlocking {

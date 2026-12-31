@@ -600,7 +600,9 @@ class PlaybackService : MediaSessionService() {
                                 val continuesCurrent = if (isLocalReplay) {
                                     session.player.currentMediaItem?.localConfiguration?.uri?.toString() == uri
                                 } else {
-                                    videoId == newId && session.player.currentMediaItem != null
+                                    videoId == newId && session.player.currentMediaItem != null &&
+                                        (!extras.containsKey(TvResumeStore.ARG_PREVIOUS_SOURCE) ||
+                                            !mustReseedTvSource(extras.getString(TvResumeStore.ARG_PREVIOUS_SOURCE), sourceRequest))
                                 }
                                 // Matching a video ID alone does not identify a retained source's owner.
                                 val position = videoSourceStartPosition(tvCheckpointPosition, continuesCurrent,

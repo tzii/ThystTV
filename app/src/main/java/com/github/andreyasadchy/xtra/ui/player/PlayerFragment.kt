@@ -1710,9 +1710,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     override fun onCreate(savedInstanceState: Bundle?) {
         videoType = requireArguments().getString(KEY_TYPE)
         // Keep the original account across recreation; never re-label a late save after sign-out.
-        if (videoType == VIDEO && requireContext().isTelevision() &&
-            !requireArguments().containsKey(TvResumeStore.ARG_OWNER)
-        ) {
+        if (videoType == VIDEO && !requireArguments().containsKey(TvResumeStore.ARG_OWNER)) {
             requireArguments().putString(TvResumeStore.ARG_OWNER, TvResumeStore(requireContext().tokenPrefs()).owner)
         }
         if (videoType == OFFLINE_VIDEO) {
@@ -4853,11 +4851,11 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 val currentAccountId = twitchVodResumeSync.snapshotAccount()?.id
                 // The ViewModel deduplicates reads across rotation. After process death its
                 // accepted/uncertain write history is gone, so refresh before allowing uploads.
-                if (vodResumeEligible && usePositions &&
-                    videoIdStr != null &&
-                    currentAccountId != null &&
+                val sync = vodResumeEligible && usePositions && currentAccountId != null &&
+                    args.getString(TvResumeStore.ARG_OWNER) == currentAccountId &&
                     TwitchVodResumeConsent(requireContext().tokenPrefs()).canRead(currentAccountId)
-                ) {
+                VodResumePolicy.beginLookup(args, sync)
+                if (sync && videoIdStr != null) {
                     viewModel.startTwitchVodResumeRead(twitchVodResumeSync, videoIdStr)
                 }
                 if (tvPosition != null) {
@@ -5153,9 +5151,11 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         binding.playerControls.root.removeCallbacks(controllerHideAction)
     }
 
+    protected open fun ownsVodSource(): Boolean = true
+
     protected fun onUserPausedVoD() {
         if (!isAdded || videoType != VIDEO || suppressRemoteResumeOnClose) return
-        val position = getCurrentPosition() ?: return
+        val position = twitchHandoffPosition() ?: return
         maybeWriteTwitchVodResume(position, VodResumeWriteTrigger.USER_PAUSE)
     }
 
@@ -5182,7 +5182,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                                     durationSeconds, position, VodResumePolicy.isEligible(args),
                                 )
                             }
-                            if (!suppressRemoteResumeOnClose) {
+                            if (!suppressRemoteResumeOnClose && ownsVodSource()) {
                                 maybeWriteTwitchVodResume(position, VodResumeWriteTrigger.CLOSE_OR_STOP)
                             }
                         }
@@ -5384,15 +5384,21 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         if (!isAdded || videoType != VIDEO) return
         val prefs = requireContext().prefs()
         if (!prefs.getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)) return
-        if (!VodResumePolicy.isEligible(args)) return
+        if (!VodResumePolicy.isEligible(args) || !VodResumePolicy.syncStart(args)) return
         val videoId = args.getString(KEY_VIDEO_ID) ?: return
         val account = twitchVodResumeSync.snapshotAccount() ?: return
-        if (args.getBoolean(TvResumeStore.ARG_USE_CHECKPOINT) &&
-            args.getString(TvResumeStore.ARG_OWNER) != account.id
-        ) return
-        if (!TwitchVodResumeConsent(requireContext().tokenPrefs()).canWrite(account.id)) return
+        if (args.getString(TvResumeStore.ARG_OWNER) != account.id) return
+        val consent = TwitchVodResumeConsent(requireContext().tokenPrefs())
+        if (!consent.canWrite(account.id)) return
         val succeededRead = (viewModel.vodResumeReadState.value as? PlayerViewModel.VodResumeReadState.Succeeded)
             ?.takeIf { it.videoId == videoId && it.accountId == account.id }
+        val verified = VodResumePolicy.verifiedStart(args, account.id) { start ->
+            consent.ownsStart(account.id, videoId, start, succeededRead?.remoteSeconds)
+        }
+        if (!verified) return
+        if (trigger == VodResumeWriteTrigger.CLOSE_OR_STOP && viewModel.loaded.value) {
+            consent.rememberSave(account.id, videoId, positionMs)
+        }
         val durationMs = vodDurationMs(args)
         val isProcessing = VodResumePolicy.isProcessingVoD(args.getString(KEY_THUMBNAIL))
         val targetSeconds = VodResumePolicy.normalizeWriteSeconds(positionMs, durationMs, isProcessing)

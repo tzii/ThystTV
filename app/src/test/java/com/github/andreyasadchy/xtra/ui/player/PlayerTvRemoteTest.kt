@@ -411,6 +411,9 @@ class PlayerTvRemoteTest {
                 videoId = "2959811934",
             )
             VodResumePolicy.markReadSucceeded(args, "42")
+            args.putString(TvResumeStore.ARG_OWNER, "42")
+            VodResumePolicy.beginLookup(args, sync = true)
+            VodResumePolicy.recordStart(args, 0L)
             Mockito.doReturn(args).`when`(fragment).arguments
             Mockito.doReturn(LayoutInflater.from(context)).`when`(fragment).layoutInflater
             Mockito.doReturn(activity.get().lifecycle).`when`(fragment).lifecycle
