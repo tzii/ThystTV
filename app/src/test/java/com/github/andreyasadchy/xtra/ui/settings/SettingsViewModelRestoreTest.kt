@@ -1,12 +1,20 @@
 package com.github.andreyasadchy.xtra.ui.settings
 
+import android.app.Activity
 import android.app.Application
+import android.os.Looper
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.github.andreyasadchy.xtra.db.AppDatabase
 import com.github.andreyasadchy.xtra.model.ShownNotification
+import com.github.andreyasadchy.xtra.model.id.ValidationResponse
+import com.github.andreyasadchy.xtra.repository.AuthRepository
+import com.github.andreyasadchy.xtra.ui.main.MainViewModel
+import com.github.andreyasadchy.xtra.util.C
+import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.prefs
+import com.github.andreyasadchy.xtra.util.tokenPrefs
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -20,6 +28,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -28,7 +37,11 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowToast
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
@@ -40,6 +53,7 @@ class SettingsViewModelRestoreTest {
     private val validPrefsXml = """
         <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
         <map>
+            <int name="landscape_chat_width" value="320" />
             <string name="ui_language">de</string>
             <int name="chat_limit" value="250" />
         </map>
@@ -147,6 +161,91 @@ class SettingsViewModelRestoreTest {
                 cursor.getString(0)
             }
         }
+
+    @Test
+    fun `cold startup validates all original tokens after foreign and omitted client settings`() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val account = context.tokenPrefs()
+        account.edit().clear().putString(C.USER_ID, "42").putString(C.USERNAME, "viewer")
+            .putString(C.TOKEN, "helix").putString(C.GQL_TOKEN2, "gql").putString(C.GQL_TOKEN_WEB, "web").commit()
+        val originalAccount = account.all
+        val prefs = context.prefs()
+        prefs.edit().putString(C.HELIX_CLIENT_ID, "local-helix").putString(C.HELIX_REDIRECT, "local-redirect")
+            .putString(C.GQL_CLIENT_ID2, "local-gql").putString(C.GQL_CLIENT_ID_WEB, "local-web").commit()
+        val originalClients = prefs.all.filterKeys { it in BackupSettingsSchema.clientKeys }
+        val foreign = validPrefsXml.replace("</map>", """
+            <int name="settings_version" value="12" />
+            <string name="helix_client_id">other-helix</string>
+            <string name="gql_client_id2">other-gql</string>
+            <string name="gql_client_id_web">other-web</string>
+            <string name="gql_redirect2">other-redirect</string>
+            <boolean name="enable_integrity" value="true" />
+            </map>""")
+        for (xml in listOf(foreign, validPrefsXml)) {
+            viewModel.executeRestore(
+                inputs = listOf({ xml.byteInputStream() }),
+                networkLibrary = null, gqlHeaders = emptyMap(), helixHeaders = emptyMap(),
+                stagingDir = stagingDir, applyPostRestore = {},
+                showErrorToast = { throw AssertionError("Unexpected restore failure") },
+            )
+            assertEquals("de", prefs.getString(C.UI_LANGUAGE, null))
+            assertEquals(originalClients, prefs.all.filterKeys { it in BackupSettingsSchema.clientKeys })
+
+            // A fresh Activity and MainViewModel rebuild the headers from persistent preferences.
+            val auth = mock<AuthRepository>()
+            whenever(auth.validate(null, "Bearer helix")).thenReturn(ValidationResponse("local-helix"))
+            whenever(auth.validate(null, "OAuth gql")).thenReturn(ValidationResponse("local-gql"))
+            whenever(auth.validate(null, "OAuth web")).thenReturn(ValidationResponse("local-web"))
+            val startup = MainViewModel(context, mock(), mock(), mock(), auth, null, null, mock(), mock(), mock(), Json)
+            val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+            startup.validate(
+                null, TwitchApiHelper.getGQLHeaders(activity, true), activity.prefs().getString(C.GQL_CLIENT_ID_WEB, null),
+                TwitchApiHelper.addTokenPrefixGQL(requireNotNull(activity.tokenPrefs().getString(C.GQL_TOKEN_WEB, null))),
+                TwitchApiHelper.getHelixHeaders(activity), "42", "viewer", activity,
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+            verify(auth).validate(null, "Bearer helix")
+            verify(auth).validate(null, "OAuth gql")
+            verify(auth).validate(null, "OAuth web")
+            assertNull(ShadowToast.getLatestToast())
+            assertEquals(originalAccount, account.all)
+        }
+    }
+
+    @Test
+    fun `incompatible settings paired with a valid database fail before either live store changes`() = runBlocking {
+        val prefs = RuntimeEnvironment.getApplication().prefs()
+        prefs.edit().putInt("settings_version", 12).commit()
+        val original = prefs.all
+        val rejected = AtomicInteger()
+        val wrongVersionType = validPrefsXml.replace("</map>", """<string name="settings_version">12</string></map>""")
+        val invalid = listOf(
+            "<map/>", """<map><string name="unrelated">x</string></map>""", wrongVersionType,
+            """<map><int name="settings_version" value="12"/><string name="columnsPortrait">broken</string></map>""",
+            """<map><string name="theme">dark</string><string name="ui_language">en</string></map>""",
+            validPrefsXml.replace("</map>", """<string name="columnsLandscape">broken</string></map>"""),
+        )
+        for (xml in invalid) {
+            viewModel.executeRestore(
+                inputs = listOf({ backupDbFile.inputStream() }, { xml.byteInputStream() }),
+                networkLibrary = null,
+                gqlHeaders = emptyMap(),
+                helixHeaders = emptyMap(),
+                liveDatabase = liveDb,
+                stagingDir = stagingDir,
+                applyPostRestore = { throw AssertionError("Unexpected post-restore hook") },
+                clearContinueWatchingOwnership = { throw AssertionError("Unexpected ownership reset") },
+                showErrorToast = { rejected.incrementAndGet() },
+                restartApp = { throw AssertionError("Unexpected restart") },
+            )
+            assertEquals(original, prefs.all)
+            assertEquals(12, prefs.getInt("settings_version", 0))
+            assertEquals("live-original", readMarker(liveDb))
+            assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+        }
+        verify(appDatabase, never()).close()
+        assertEquals(invalid.size, rejected.get())
+    }
 
     @Test
     fun `staging failure never closes Room database or restarts app`() = runBlocking {

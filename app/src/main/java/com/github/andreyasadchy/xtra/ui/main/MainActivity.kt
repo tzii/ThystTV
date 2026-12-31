@@ -97,6 +97,7 @@ import com.github.andreyasadchy.xtra.ui.player.PlaybackSessionOwner
 import com.github.andreyasadchy.xtra.ui.player.TvScreenOffPolicy
 import com.github.andreyasadchy.xtra.ui.player.CastSdk
 import com.github.andreyasadchy.xtra.ui.player.CastStrip
+import com.github.andreyasadchy.xtra.ui.settings.BackupSettingsSchema
 import com.github.andreyasadchy.xtra.ui.team.TeamFragmentDirections
 import com.github.andreyasadchy.xtra.ui.top.TopStreamsFragmentDirections
 import com.github.andreyasadchy.xtra.util.BuildFeatures
@@ -1407,7 +1408,7 @@ class MainActivity : AppCompatActivity() {
                 AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(langPref))
             }
         }
-        if (version < 4) {
+        if (version < 4 && !BackupSettingsSchema.hasActiveAccount(tokenPrefs())) {
             prefs.edit {
                 if (prefs().getString(C.GQL_CLIENT_ID2, "kd1unb4b3q4t58fwlpcbzcbnm76a8fp") == "kd1unb4b3q4t58fwlpcbzcbnm76a8fp" && prefs().getString(C.GQL_TOKEN2, null).isNullOrBlank()) {
                     putString(C.GQL_CLIENT_ID2, "ue6666qo983tsx6so1t0vnawi233wa")
@@ -1442,13 +1443,17 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (version < 8) {
-            tokenPrefs().edit {
-                putString(C.USER_ID, prefs.getString(C.USER_ID, null))
-                putString(C.USERNAME, prefs.getString(C.USERNAME, null))
-                putString(C.TOKEN, prefs.getString(C.TOKEN, null))
-                putString(C.GQL_TOKEN2, prefs.getString(C.GQL_TOKEN2, null))
-                putString(C.GQL_HEADERS, prefs.getString(C.GQL_HEADERS, null))
-                putLong(C.INTEGRITY_EXPIRATION, prefs.getLong(C.INTEGRITY_EXPIRATION, 0))
+            // A settings-only legacy restore has no login to migrate. Writing nulls here
+            // would erase the active account in the separate token store on next launch.
+            if (BackupSettingsSchema.hasLegacyAccount(prefs)) {
+                tokenPrefs().edit {
+                    putString(C.USER_ID, prefs.getString(C.USER_ID, null))
+                    putString(C.USERNAME, prefs.getString(C.USERNAME, null))
+                    putString(C.TOKEN, prefs.getString(C.TOKEN, null))
+                    putString(C.GQL_TOKEN2, prefs.getString(C.GQL_TOKEN2, null))
+                    putString(C.GQL_HEADERS, prefs.getString(C.GQL_HEADERS, null))
+                    putLong(C.INTEGRITY_EXPIRATION, prefs.getLong(C.INTEGRITY_EXPIRATION, 0))
+                }
             }
             prefs.edit {
                 remove(C.USER_ID)

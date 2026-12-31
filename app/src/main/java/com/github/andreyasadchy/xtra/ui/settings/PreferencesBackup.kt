@@ -3,6 +3,7 @@ package com.github.andreyasadchy.xtra.ui.settings
 import android.content.ContentResolver
 import android.content.Context
 import android.content.SharedPreferences
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.net.Uri
@@ -10,9 +11,11 @@ import android.os.Build
 import android.provider.DocumentsContract
 import android.util.Xml
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.github.andreyasadchy.xtra.db.AppDatabase
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
+import java.io.DataInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -37,6 +40,9 @@ internal interface BackupFileSlot {
      */
     fun openInput(): InputStream?
 
+    /** Length from the original directory entry, if the provider reported it. */
+    val originalSize: Long? get() = null
+
     /** Opens the destination file for writing, truncating any existing contents. */
     fun openOutput(): OutputStream
 
@@ -49,28 +55,38 @@ internal interface BackupFileSlot {
  * (works for both ExternalStorageProvider and opaque document-provider IDs).
  */
 internal object SafBackupResolver {
-    fun findChildDocumentUri(resolver: ContentResolver, treeUri: Uri, name: String): Uri? {
+    data class Document(val uri: Uri, val size: Long?)
+
+    fun findChild(resolver: ContentResolver, treeUri: Uri, name: String): Document? {
         val parentId = DocumentsContract.getTreeDocumentId(treeUri)
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
         val projection = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_SIZE,
         )
-        resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+        val listing = resolver.query(childrenUri, projection, null, null, null)
+            ?: throw IOException("Couldn't list the backup folder")
+        listing.use { cursor ->
             val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
             val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-            if (idCol >= 0 && nameCol >= 0) {
-                while (cursor.moveToNext()) {
-                    if (cursor.getString(nameCol) == name) {
-                        val docId = cursor.getString(idCol)
-                        if (!docId.isNullOrBlank()) {
-                            return DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
-                        }
-                    }
-                }
+            if (idCol < 0 || nameCol < 0 || cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING) ||
+                cursor.extras.containsKey(DocumentsContract.EXTRA_ERROR)
+            ) {
+                throw IOException("Incomplete backup folder listing")
             }
+            val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+            var found: Document? = null
+            while (cursor.moveToNext()) {
+                val displayName = cursor.getString(nameCol) ?: throw IOException("Missing document name")
+                if (displayName != name) continue
+                val docId = cursor.getString(idCol)
+                if (docId.isNullOrBlank() || found != null) throw IOException("Ambiguous backup document: $name")
+                val size = if (sizeCol < 0 || cursor.isNull(sizeCol)) null else cursor.getLong(sizeCol).takeIf { it >= 0L }
+                found = Document(DocumentsContract.buildDocumentUriUsingTree(treeUri, docId), size)
+            }
+            return found
         }
-        return null
     }
 
     fun createChildDocumentUri(
@@ -106,16 +122,20 @@ internal class SafBackupSlot(
 ) : BackupFileSlot {
     private var resolvedUri: Uri? = null
     private var createdByUs = false
-
-    private fun existingUri(): Uri? {
-        resolvedUri?.let { return it }
-        return SafBackupResolver.findChildDocumentUri(resolver, treeUri, displayName)?.also {
-            resolvedUri = it
-        }
-    }
+    private var lookupComplete = false
+    override var originalSize: Long? = null
+        private set
 
     override fun openInput(): InputStream? {
-        val uri = existingUri() ?: return null
+        // Bind even a confirmed absence to this snapshot. A second lookup during openOutput
+        // could otherwise truncate a document that wasn't included in the rollback snapshot.
+        if (!lookupComplete) {
+            val child = SafBackupResolver.findChild(resolver, treeUri, displayName)
+            resolvedUri = child?.uri
+            originalSize = child?.size
+            lookupComplete = true
+        }
+        val uri = resolvedUri ?: return null
         val stream = try {
             resolver.openInputStream(uri)
         } catch (e: IOException) {
@@ -128,7 +148,8 @@ internal class SafBackupSlot(
 
     /** Empties the file if it exists: "w" alone can leave the end of a longer, older backup in place. */
     override fun openOutput(): OutputStream {
-        val uri = existingUri() ?: SafBackupResolver.createChildDocumentUri(
+        check(lookupComplete) { "Backup target must be resolved before writing" }
+        val uri = resolvedUri ?: SafBackupResolver.createChildDocumentUri(
             resolver = resolver,
             treeUri = treeUri,
             name = displayName,
@@ -144,7 +165,7 @@ internal class SafBackupSlot(
     override fun deleteIfPossible() {
         val uri = resolvedUri ?: return
         if (!createdByUs) return
-        runCatching { DocumentsContract.deleteDocument(resolver, uri) }
+        if (!DocumentsContract.deleteDocument(resolver, uri)) throw IOException("Couldn't remove partial backup")
         resolvedUri = null
         createdByUs = false
     }
@@ -184,6 +205,7 @@ internal class StagedRestore(
 internal object PreferencesBackup {
     private val SQLITE_HEADER = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
     private const val SQLITE_HEADER_MIN_BYTES = 100L
+    private const val MAX_SNAPSHOT_ATTEMPTS = 3
     private const val ROOM_MASTER_TABLE = "room_master_table"
 
     /**
@@ -194,7 +216,7 @@ internal object PreferencesBackup {
     fun export(
         context: Context,
         preferences: File,
-        database: File,
+        database: SupportSQLiteDatabase,
         stagingDir: File,
         preferencesSlot: BackupFileSlot,
         databaseSlot: BackupFileSlot,
@@ -224,6 +246,8 @@ internal object PreferencesBackup {
                 stagedDb.inputStream().use { input -> input.copyTo(out) }
                 out.flush()
             }
+            settings.inputStream().use { verifyContents(preferencesSlot, it) }
+            stagedDb.inputStream().use { verifyContents(databaseSlot, it) }
         } catch (error: Throwable) {
             if (prefsTouched && !rollbackSlot(preferencesSlot, prevPrefsSnapshot, error)) {
                 keepPrefsSnapshot = true
@@ -278,7 +302,7 @@ internal object PreferencesBackup {
                             val values = temp.inputStream().use(::read)
                                 ?: throw IOException("Selected file is not a valid ThystTV backup")
                             if (parsedPreferences != null) throw IOException("Multiple preferences files selected")
-                            parsedPreferences = values
+                            parsedPreferences = values - BackupSettingsSchema.accountKeys
                         }
                     }
                 } finally {
@@ -432,9 +456,17 @@ internal object PreferencesBackup {
                 FileOutputStream(temp).use { out ->
                     stream.copyTo(out)
                     out.flush()
-                    runCatching { out.fd.sync() }
+                    out.fd.sync()
                 }
                 temp
+            }.also { temp ->
+                val expected = slot.originalSize
+                if (expected == null) {
+                    // A cloud stream can return an early EOF without reporting an error.
+                    temp.inputStream().use { verifyContents(slot, it) }
+                } else if (temp.length() != expected) {
+                    throw IOException("Incomplete backup snapshot")
+                }
             }
         } catch (e: Exception) {
             snapshot?.delete()
@@ -442,13 +474,31 @@ internal object PreferencesBackup {
         }
     }
 
+    private fun verifyContents(slot: BackupFileSlot, expected: InputStream) {
+        val input = slot.openInput() ?: throw IOException("Missing backup document")
+        DataInputStream(input).use { actual ->
+            val original = ByteArray(DEFAULT_BUFFER_SIZE)
+            val readBack = ByteArray(original.size)
+            while (true) {
+                val count = expected.read(original)
+                if (count < 0) break
+                actual.readFully(readBack, 0, count)
+                if ((0 until count).any { original[it] != readBack[it] }) throw IOException("Backup content mismatch")
+            }
+            if (actual.read() != -1) throw IOException("Unexpected trailing backup data")
+        }
+    }
+
     private fun rollbackSlot(slot: BackupFileSlot, snapshot: File?, cause: Throwable): Boolean {
         val result = runCatching {
-            if (snapshot != null && snapshot.exists()) {
-                slot.openOutput().use { out ->
-                    snapshot.inputStream().use { input -> input.copyTo(out) }
-                    out.flush()
+            if (snapshot != null) {
+                snapshot.inputStream().use { input ->
+                    slot.openOutput().use { out ->
+                        input.copyTo(out)
+                        out.flush()
+                    }
                 }
+                snapshot.inputStream().use { verifyContents(slot, it) }
             } else {
                 slot.deleteIfPossible()
             }
@@ -504,13 +554,50 @@ internal object PreferencesBackup {
 
     private fun prepareSettings(source: File): ByteArray {
         val settings = source.readBytes()
-        if (read(settings.inputStream()) == null) throw IOException("The settings file can't be restored")
+        val values = read(settings.inputStream()) ?: throw IOException("The settings file can't be restored")
+        if (values.keys.any { it in BackupSettingsSchema.accountKeys }) {
+            throw IOException("Account migration must finish before exporting settings")
+        }
         return settings
     }
 
-    private fun prepareDatabase(context: Context, source: File, staging: File) {
-        copyFileSynced(source, staging)
-        validateDatabase(context, staging)
+    // A blocked TRUNCATE checkpoint returns a result row even when committed pages are still
+    // in the WAL. A copy of the main file alone could pass quick_check but omit those rows.
+    private fun requireCompleteCheckpoint(cursor: Cursor) {
+        if (cursor.columnCount != 3 || !cursor.moveToFirst() ||
+            (0..2).any { cursor.getType(it) != Cursor.FIELD_TYPE_INTEGER }
+        ) {
+            throw IOException("Missing database checkpoint result")
+        }
+        val busy = cursor.getLong(0)
+        val pages = cursor.getLong(1)
+        val copied = cursor.getLong(2)
+        // SQLite reports two -1 counts when this database doesn't use WAL.
+        if (busy != 0L || pages !in -1L..0L || pages != copied) {
+            throw IOException("Incomplete database checkpoint")
+        }
+    }
+
+    private fun prepareDatabase(context: Context, database: SupportSQLiteDatabase, staging: File) {
+        val source = File(database.path ?: throw IOException("Missing database path"))
+        val wal = File("${source.path}-wal")
+        for (attempt in 1..MAX_SNAPSHOT_ATTEMPTS) {
+            database.query("PRAGMA main.wal_checkpoint(TRUNCATE)").use(::requireCompleteCheckpoint)
+            // A writer can commit between the checkpoint and BEGIN. Release the lock before
+            // retrying the checkpoint. Only an empty WAL rules out a concurrent page copy.
+            database.beginTransaction()
+            try {
+                if (wal.length() != 0L) continue
+                copyFileSynced(source, staging)
+                database.setTransactionSuccessful()
+            } finally {
+                database.endTransaction()
+            }
+            // Avoid holding the lock during Room validation and provider I/O.
+            validateDatabase(context, staging)
+            return
+        }
+        throw IOException("Database changed during backup")
     }
 
     internal fun startsWithSqliteHeader(file: File): Boolean {
@@ -594,9 +681,9 @@ internal object PreferencesBackup {
         }
     }
 
-    /** Reads the backup, or returns null when it is not a SharedPreferences file. */
+    /** Reject the entire file on any malformed entry, before opening a live editor or closing Room. */
     fun read(input: InputStream): Map<String, Any>? = try {
-        readMap(input)
+        readMap(input)?.takeIf(BackupSettingsSchema::accepts)
     } catch (e: XmlPullParserException) {
         null
     }
@@ -605,26 +692,38 @@ internal object PreferencesBackup {
         val parser = Xml.newPullParser()
         parser.setInput(input, null)
         val values = LinkedHashMap<String, Any>()
-        var sawMap = false
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            if (event == XmlPullParser.START_TAG) {
-                if (parser.depth == 1) {
-                    if (parser.name != "map") return null
-                    sawMap = true
-                } else if (parser.depth == 2) {
-                    readValue(parser)?.let { (name, value) -> values[name] = value }
-                }
+        val names = HashSet<String>()
+        if (parser.nextTag() != XmlPullParser.START_TAG || parser.name != "map") return null
+        while (parser.nextTag() == XmlPullParser.START_TAG) {
+            val name = parser.getAttributeValue(null, "name") ?: return null
+            if (name.isBlank() || !names.add(name)) return null
+            if (parser.name == "null") {
+                // Android's XML writer can encode an absent value explicitly.
+                if (parser.nextText().isNotEmpty()) return null
+                continue
             }
-            event = parser.next()
+            values[name] = readValue(parser) ?: return null
         }
-        return values.takeIf { sawMap }
+        if (parser.name != "map" || parser.depth != 1) return null
+        while (parser.next() != XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType != XmlPullParser.TEXT || !parser.isWhitespace) return null
+        }
+        return values
     }
 
-    /** Replaces every stored value with [values]; returns whether the write succeeded. */
-    fun restore(preferences: SharedPreferences, values: Map<String, Any>): Boolean {
+    /** Keep the device's OAuth client configuration paired with its separately stored tokens. */
+    fun restore(preferences: SharedPreferences, values: Map<String, Any>, account: SharedPreferences): Boolean {
+        if (!BackupSettingsSchema.accepts(values) || values.keys.any { it in BackupSettingsSchema.accountKeys }) {
+            return false
+        }
+        val settings = if (BackupSettingsSchema.hasActiveAccount(account)) {
+            val clients = BackupSettingsSchema.clientKeys
+            (values - clients) + preferences.all.filterKeys { it in clients }
+        } else {
+            values
+        }
         val editor = preferences.edit().clear()
-        values.forEach { (key, value) ->
+        settings.forEach { (key, value) ->
             @Suppress("UNCHECKED_CAST")
             when (value) {
                 is String -> editor.putString(key, value)
@@ -638,32 +737,27 @@ internal object PreferencesBackup {
         return editor.commit()
     }
 
-    private fun readValue(parser: XmlPullParser): Pair<String, Any>? {
+    private fun readValue(parser: XmlPullParser): Any? {
         val tag = parser.name
-        val name = parser.getAttributeValue(null, "name") ?: return null
-        val attribute = parser.getAttributeValue(null, "value")
-        val value: Any? = when (tag) {
-            "string" -> parser.nextText()
-            "boolean" -> attribute?.toBooleanStrictOrNull()
-            "int" -> attribute?.toIntOrNull()
-            "long" -> attribute?.toLongOrNull()
-            "float" -> attribute?.toFloatOrNull()
-            "set" -> readSet(parser)
+        if (tag == "string") return parser.nextText()
+        if (tag == "set") return readSet(parser)
+        val attribute = parser.getAttributeValue(null, "value") ?: return null
+        if (parser.nextText().isNotEmpty()) return null
+        return when (tag) {
+            "boolean" -> attribute.toBooleanStrictOrNull()
+            "int" -> attribute.toIntOrNull()
+            "long" -> attribute.toLongOrNull()
+            "float" -> attribute.toFloatOrNull()?.takeIf { it.isFinite() }
             else -> null
         }
-        return value?.let { name to it }
     }
 
-    private fun readSet(parser: XmlPullParser): Set<String> {
-        val depth = parser.depth
+    private fun readSet(parser: XmlPullParser): Set<String>? {
         val set = LinkedHashSet<String>()
-        while (true) {
-            val event = parser.next()
-            if (event == XmlPullParser.END_DOCUMENT || (event == XmlPullParser.END_TAG && parser.depth == depth)) break
-            if (event == XmlPullParser.START_TAG && parser.name == "string") {
-                set.add(parser.nextText())
-            }
+        while (parser.nextTag() == XmlPullParser.START_TAG) {
+            if (parser.name != "string") return null
+            set.add(parser.nextText())
         }
-        return set
+        return set.takeIf { parser.name == "set" }
     }
 }
