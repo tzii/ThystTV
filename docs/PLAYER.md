@@ -1185,8 +1185,13 @@ with Twitch's private GraphQL endpoints (`queryUserViewedVideo` / `updateUserVie
   a verified session for this account and recording. A zero start or a start
   already covered by this viewer's Twitch history is safe. Account storage keeps
   up to 200 recent verified saves. Dismissing a video drops its checkpoint.
-  Clearing positions or disabling sync removes all of them. Media3 also checks the accepted source and video ID before
-  using the clock for Twitch and cannot inherit an unrelated retained source.
+  Clearing positions or disabling sync removes all of them. Playback services
+  keep the verified viewer and recording through background playback, task
+  removal and sleep timers. Each successful local save records its exact
+  timestamp while read consent is active, even with uploads off. Media3
+  checks the accepted request and video ID. The platform player keeps the
+  previous ID until it installs the replacement and retries from the requested
+  recording's position.
 - **More → Continue on Twitch** constructs a public channel link or a VoD link at
   the current whole second, including zero. TV renders the link as a QR code locally.
   A phone can share it or open a chooser on Android 7+. Shielded VoDs, downloaded

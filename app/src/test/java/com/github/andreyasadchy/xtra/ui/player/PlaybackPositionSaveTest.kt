@@ -10,7 +10,11 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
+import com.github.andreyasadchy.xtra.db.VideoPositionsDao
 import com.github.andreyasadchy.xtra.model.VideoPosition
+import com.github.andreyasadchy.xtra.repository.TwitchVodResumeConsent
+import com.github.andreyasadchy.xtra.repository.VodPositionOwner
+import com.github.andreyasadchy.xtra.util.C as Prefs
 import com.github.andreyasadchy.xtra.repository.OfflineRepository
 import com.github.andreyasadchy.xtra.repository.PlayerRepository
 import com.github.andreyasadchy.xtra.util.prefs
@@ -39,6 +43,67 @@ import java.util.concurrent.TimeUnit
 @Config(application = Application::class, sdk = [23, 28])
 @ConscryptMode(ConscryptMode.Mode.OFF)
 class PlaybackPositionSaveTest {
+    @Test fun `background and exit save the exact verified position only for the accepted viewer and source`() {
+        val context = RuntimeEnvironment.getApplication()
+        val accounts = context.getSharedPreferences("accounts", 0)
+        accounts.edit().putString(Prefs.USER_ID, "7").apply()
+        val consent = TwitchVodResumeConsent(accounts)
+        consent.setSync("7", true)
+        consent.setWrite("7", true)
+        consent.rememberSave("7", "42", 35_000L)
+        val owner = VodPositionOwner("7", 42L, consent)
+        val positions = mock<VideoPositionsDao>()
+        val repository = PlayerRepository(null, null, mock(), mock(), kotlinx.serialization.json.Json, mock(), mock(), mock(), positions)
+        val player = mock<androidx.media3.common.Player>()
+        whenever(player.currentTracks).thenReturn(Tracks(listOf(Tracks.Group(
+            TrackGroup(Format.Builder().setSampleMimeType("video/avc").build()), false,
+            intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(true)))))
+        whenever(player.currentMediaItem).thenReturn(MediaItem.Builder().setMediaId("video:42").build())
+        val session = mock<MediaSession>()
+        whenever(session.player).thenReturn(player)
+        val service = mock<PlaybackService>(defaultAnswer = Mockito.CALLS_REAL_METHODS)
+        doReturn(context.packageName).whenever(service).packageName
+        doReturn(context.prefs()).whenever(service).getSharedPreferences(any(), any())
+        val executor = Executors.newSingleThreadExecutor()
+        val dispatcher = executor.asCoroutineDispatcher()
+        val scope = CoroutineScope(dispatcher + SupervisorJob())
+        ReflectionHelpers.setField(service, "statsScope", scope)
+        ReflectionHelpers.setField(service, "mediaSession", session)
+        ReflectionHelpers.setField(service, "sourceRequest", "accepted")
+        ReflectionHelpers.setField(service, "playerRepository", repository)
+        ReflectionHelpers.setField(service, "videoId", 42L)
+        fun save(method: String, ms: Long) {
+            whenever(player.currentPosition).thenReturn(ms)
+            ReflectionHelpers.callInstanceMethod<Unit>(service, method)
+            // Synchronize with the actual insert and checkpoint, including the IO dispatcher hop.
+            runBlocking { scope.coroutineContext[kotlinx.coroutines.Job]!!.children.toList().forEach { it.join() } }
+            verify(positions).insert(argThat { id == 42L && position == ms })
+        }
+        PlaybackSessionOwner.register(player, confirmVodOwner = service::confirmVodOwner)
+        try {
+            PlaybackSessionOwner.confirmVodOwner("stale", owner)
+            PlaybackSessionOwner.confirmVodOwner("accepted", VodPositionOwner("7", 43L, consent))
+            save("updateSavedPosition", 65_000L)
+            assertFalse(consent.ownsStart("7", "42", 65_000L, 35L))
+            PlaybackSessionOwner.confirmVodOwner("accepted", owner)
+            consent.setWrite("7", false)
+            save("updateSavedPosition", 95_137L)
+            assertTrue(consent.ownsStart("7", "42", 95_137L, 35L))
+            save("savePosition", 100_987L)
+            assertTrue(consent.ownsStart("7", "42", 100_987L, 35L))
+            assertFalse(consent.ownsStart("7", "42", 95_137L, 35L))
+            accounts.edit().putString(Prefs.USER_ID, "8").apply()
+            consent.setSync("8", true)
+            consent.setWrite("8", true)
+            save("savePosition", 120_000L)
+            assertFalse(consent.ownsStart("8", "42", 120_000L, 35L))
+        } finally {
+            PlaybackSessionOwner.unregister(player)
+            scope.cancel()
+            dispatcher.close()
+        }
+    }
+
     @Test fun `close captures loaded online and offline positions before IO and media clear`() {
         val context = RuntimeEnvironment.getApplication()
         for (offline in listOf(false, true)) {
@@ -60,7 +125,7 @@ class PlaybackPositionSaveTest {
             val offlineRepository = mock<OfflineRepository>()
             val saved = LinkedBlockingQueue<Pair<Long, Long>>()
             runBlocking {
-                whenever(onlineRepository.saveVideoPosition(any())).thenAnswer {
+                whenever(onlineRepository.saveVideoPosition(any(), anyOrNull())).thenAnswer {
                     val position = it.getArgument<VideoPosition>(0)
                     saved.add(position.id to position.position)
                     Unit

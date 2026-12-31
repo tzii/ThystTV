@@ -22,6 +22,7 @@ import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
+import com.github.andreyasadchy.xtra.repository.VodPositionOwner
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.util.isPortraitVariant
 import com.github.andreyasadchy.xtra.util.isSkippedUnavailableReason
@@ -210,6 +211,10 @@ class MediaPlayerFragment : PlayerFragment() {
             startPlayer()
         }
         super.initialize()
+    }
+
+    internal override fun confirmVodOwner(owner: VodPositionOwner) {
+        playbackService?.let { if (it.videoId == owner.videoId) it.vodOwner = owner }
     }
 
     override fun ownsVodSource(): Boolean =
@@ -472,6 +477,7 @@ class MediaPlayerFragment : PlayerFragment() {
         player.prepareAsync()
         VodResumePolicy.recordStart(requireArguments(), position)
         service.videoId = newId
+        verifiedVodOwner()?.let(::confirmVodOwner)
         service.title = playbackTitle()
         service.channelName = requireArguments().getString(KEY_CHANNEL_NAME)
         service.channelLogo = requireArguments().getString(KEY_CHANNEL_IMAGE)

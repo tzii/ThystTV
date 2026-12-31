@@ -84,6 +84,22 @@ class TwitchVodResumeConsentTest {
         assertFalse(consent.ownsStart("99", "12", 500_000L, null))
     }
 
+    @Test fun `a local checkpoint survives background playback while uploads are disabled`() {
+        accounts.edit().putString(C.USER_ID, "42").apply()
+        consent.setSync("42", true)
+        consent.setWrite("42", true)
+        consent.rememberSave("42", "12", 35_000L)
+        consent.setWrite("42", false)
+        consent.rememberSave("42", "12", 95_137L)
+        assertFalse(consent.canWrite("42"))
+        assertTrue(consent.ownsStart("42", "12", 95_137L, 35L))
+        assertFalse(consent.ownsStart("42", "12", 95_138L, 35L))
+        consent.setSync("42", false)
+        consent.rememberSave("42", "12", 100_000L)
+        consent.setSync("42", true)
+        assertFalse(consent.ownsStart("42", "12", 100_000L, 35L))
+    }
+
     @Test fun `importing enabled settings does not grant consent or check either switch`() {
         accounts.edit().putString(C.USER_ID, "42").apply()
         val keys = listOf(C.PLAYER_TWITCH_VOD_RESUME, C.PLAYER_TWITCH_VOD_RESUME_WRITE)

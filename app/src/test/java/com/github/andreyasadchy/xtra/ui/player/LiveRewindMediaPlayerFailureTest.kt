@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.media.MediaPlayer
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.view.ContextThemeWrapper
@@ -65,7 +66,9 @@ class LiveRewindMediaPlayerFailureTest {
         val capabilities = mock<NetworkCapabilities>()
         whenever(capabilities.hasCapability(any())).thenReturn(true)
         val network = mock<ConnectivityManager>()
-        whenever(network.getNetworkCapabilities(anyOrNull())).thenReturn(capabilities)
+        val active = mock<Network>()
+        whenever(network.activeNetwork).thenReturn(active)
+        whenever(network.getNetworkCapabilities(active)).thenReturn(capabilities)
         val context = object : ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.BaseDarkTheme) {
             override fun getSystemService(name: String): Any? =
                 if (name == Context.CONNECTIVITY_SERVICE) network else super.getSystemService(name)
@@ -88,7 +91,7 @@ class LiveRewindMediaPlayerFailureTest {
         verify(vm).loadPlaylist(url, "OkHttp")
         org.junit.Assert.assertEquals(1L, installed)
         ReflectionHelpers.callInstanceMethod<Unit>(fragment, "savePosition")
-        verify(vm, never()).saveVideoPosition(any(), any())
+        verify(vm, never()).saveVideoPosition(any(), any(), anyOrNull())
         playlist.complete(null to 403)
         runCurrent()
         verify(fragment).playVideo(true, 0L, null)

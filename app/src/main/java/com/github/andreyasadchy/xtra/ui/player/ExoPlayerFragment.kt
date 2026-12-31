@@ -44,6 +44,7 @@ import androidx.media3.exoplayer.hls.HlsManifest
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import com.github.andreyasadchy.xtra.repository.VodPositionOwner
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.model.VideoQuality
 import com.github.andreyasadchy.xtra.model.ui.Clip
@@ -437,6 +438,10 @@ class ExoPlayerFragment : PlayerFragment() {
         super.initialize()
     }
 
+    internal override fun confirmVodOwner(owner: VodPositionOwner) {
+        playbackService?.let { if (it.videoId == owner.videoId) it.vodOwner = owner }
+    }
+
     override fun ownsVodSource(): Boolean =
         playbackService?.videoId?.toString() == arguments?.getString(KEY_VIDEO_ID)
 
@@ -544,7 +549,7 @@ class ExoPlayerFragment : PlayerFragment() {
                 playbackPosition ?: 0
             }
             VodResumePolicy.recordStart(requireArguments(), position)
-            playbackService?.videoId = newId
+            playbackService?.videoId = null
             playbackService?.offlineVideoId = null
             player.setMediaSource(
                 HlsMediaSource.Factory(
@@ -572,6 +577,8 @@ class ExoPlayerFragment : PlayerFragment() {
             player.prepare()
             player.playWhenReady = true
             player.seekTo(position)
+            playbackService?.videoId = newId
+            verifiedVodOwner()?.let(::confirmVodOwner)
         }
     }
 

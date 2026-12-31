@@ -33,6 +33,7 @@ Use synthetic accounts for automated checks. Real account comparisons require th
 - 2026-12-31 — Separated the account and handoff work from the TV remote changes and rebased onto the missed mentions feature. Kept the two sync options disabled by default.
 
 - 2026-12-31 — Review follow-up covers a second device moving during a short session, revocation after queuing, retained media and local positions shared by accounts. Add regression cases for each boundary and check both flavors and lint in CI.
+- 2026-12-31 — Keep the installed platform recording's identity during playlist lookup. Carry verified account and recording ownership into service saves, including task removal and sleep timers. Verify the exact Room timestamp independently of upload permission.
 
 ## Decisions
 Display only events retained in chat. Keep local watch days separate. Read again before every otherwise eligible write. Twitch does not offer a single atomic read and update here.

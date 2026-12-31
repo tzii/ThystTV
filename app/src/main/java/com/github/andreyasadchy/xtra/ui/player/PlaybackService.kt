@@ -63,6 +63,7 @@ import com.github.andreyasadchy.xtra.player.lowlatency.OkHttpDataSource
 import com.github.andreyasadchy.xtra.repository.GraphQLRepository
 import com.github.andreyasadchy.xtra.repository.OfflineRepository
 import com.github.andreyasadchy.xtra.repository.PlayerRepository
+import com.github.andreyasadchy.xtra.repository.VodPositionOwner
 import com.github.andreyasadchy.xtra.ui.main.MainActivity
 import com.github.andreyasadchy.xtra.ui.main.TvResumeStore
 import com.github.andreyasadchy.xtra.util.BuildFeatures
@@ -149,7 +150,13 @@ class PlaybackService : MediaSessionService() {
     private var dynamicsProcessing: DynamicsProcessing? = null
     private var background = false
     private var proxyMediaPlaylist = false
+    private var vodOwner: VodPositionOwner? = null
     private var videoId: Long? = null
+        set(value) {
+            // Even the same recording can be reopened by a different account.
+            vodOwner = null
+            field = value
+        }
     private var offlineVideoId: Int? = null
     private var sleepTimer: Timer? = null
     private var sleepTimerEndTime = 0L
@@ -607,8 +614,6 @@ class PlaybackService : MediaSessionService() {
                                 // Matching a video ID alone does not identify a retained source's owner.
                                 val position = videoSourceStartPosition(tvCheckpointPosition, continuesCurrent,
                                     { session.player.currentPosition }, { extras.getLong(PLAYBACK_POSITION) })
-                                videoId = newId
-                                offlineVideoId = null
                                 val networkLibrary = prefs().getString(C.NETWORK_LIBRARY, "OkHttp")
                                 val accepted = bridge.handoff.setSource(player,
                                     HlsMediaSource.Factory(
@@ -644,6 +649,8 @@ class PlaybackService : MediaSessionService() {
                                     startPositionMs = position,
                                 )
                                 if (!accepted) return Futures.immediateFuture(SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED))
+                                videoId = newId
+                                offlineVideoId = null
                                 sourceRequest = customCommand.customExtras.getString(SOURCE_REQUEST)
                                 session.player.applyLocalPlaybackDefaults(prefs().getInt(C.PLAYER_VOLUME, 100) / 100f, prefs().getFloat(C.PLAYER_SPEED, 1f))
                                 session.player.prepare()
@@ -905,7 +912,7 @@ class PlaybackService : MediaSessionService() {
                 }
             )
         }.build()
-        mediaSession?.player?.let { PlaybackSessionOwner.register(it, bridge, ::stopCasting) }
+        mediaSession?.player?.let { PlaybackSessionOwner.register(it, bridge, ::stopCasting, ::confirmVodOwner) }
         // A service started while a receiver already plays gets no device change for that state.
         showStopCasting(player.deviceInfo.playbackType == androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE)
     }
@@ -1044,14 +1051,25 @@ class PlaybackService : MediaSessionService() {
         sleepTimerEndTime = 0L
     }
 
+    internal fun confirmVodOwner(request: String, owner: VodPositionOwner) {
+        if (request == sourceRequest && videoId == owner.videoId &&
+            mediaSession?.player?.currentMediaItem?.mediaId == "video:${owner.videoId}"
+        ) {
+            vodOwner = owner.currentFor(owner.videoId)
+        }
+    }
+
     private fun savePosition() {
         mediaSession?.player?.let { player ->
             if (!player.currentTracks.isEmpty && prefs().getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)) {
                 // Player getters are confined to its application thread, including during close.
                 val position = player.currentPosition
                 videoId?.let {
+                    val owner = vodOwner?.currentFor(it)?.takeIf { owner ->
+                        player.currentMediaItem?.mediaId == "video:${owner.videoId}"
+                    }
                     statsScope.launch {
-                        playerRepository.saveVideoPosition(VideoPosition(it, position))
+                        playerRepository.saveVideoPosition(VideoPosition(it, position), owner)
                     }
                 } ?:
                 offlineVideoId?.let {
@@ -1071,8 +1089,11 @@ class PlaybackService : MediaSessionService() {
                 if (savedPosition == null || currentPosition - savedPosition !in 0..2000) {
                     lastSavedPosition = currentPosition
                     videoId?.let {
+                        val owner = vodOwner?.currentFor(it)?.takeIf { owner ->
+                            player.currentMediaItem?.mediaId == "video:${owner.videoId}"
+                        }
                         statsScope.launch {
-                            playerRepository.saveVideoPosition(VideoPosition(it, currentPosition))
+                            playerRepository.saveVideoPosition(VideoPosition(it, currentPosition), owner)
                         }
                     } ?:
                     offlineVideoId?.let {

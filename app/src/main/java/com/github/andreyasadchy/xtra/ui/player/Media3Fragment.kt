@@ -40,6 +40,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
+import com.github.andreyasadchy.xtra.repository.VodPositionOwner
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.model.VideoQuality
 import com.github.andreyasadchy.xtra.model.ui.Clip
@@ -504,6 +505,10 @@ class Media3Fragment : PlayerFragment() {
 
     private fun matchesVodItem() = player?.currentMediaItem?.mediaId == "video:${arguments?.getString(KEY_VIDEO_ID)}"
 
+    internal override fun confirmVodOwner(owner: VodPositionOwner) {
+        if (acceptedStart) sourceRequest?.let { PlaybackSessionOwner.confirmVodOwner(it, owner) }
+    }
+
     override fun ownsVodSource(): Boolean = acceptedStart && matchesVodItem()
 
     override fun isLiveRewindPlaybackReady(): Boolean =
@@ -660,6 +665,7 @@ class Media3Fragment : PlayerFragment() {
 
     private fun acceptSourceStart() {
         acceptedStart = true
+        verifiedVodOwner()?.let(::confirmVodOwner)
         if (onlineVod) restorePlaybackQuality()
         applyPendingAudioOnly()
     }

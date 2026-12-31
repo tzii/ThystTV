@@ -4,6 +4,19 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.github.andreyasadchy.xtra.util.C
 
+/** A playback source can attest to local saves only for its original viewer and recording. */
+internal class VodPositionOwner(
+    val accountId: String,
+    val videoId: Long,
+    private val consent: TwitchVodResumeConsent,
+) {
+    fun currentFor(id: Long): VodPositionOwner? = takeIf { id == videoId && consent.canRead(accountId) }
+
+    fun remember(id: Long, positionMs: Long) {
+        if (id == videoId) consent.rememberSave(accountId, id.toString(), positionMs)
+    }
+}
+
 /** Store consent beside the account, outside the settings XML that users can import. */
 internal class TwitchVodResumeConsent(private val accounts: SharedPreferences) {
     private fun isCurrent(accountId: String): Boolean =
@@ -28,7 +41,8 @@ internal class TwitchVodResumeConsent(private val accounts: SharedPreferences) {
 
     /** Only a session with a verified start can vouch for a later local save. */
     fun rememberSave(accountId: String, videoId: String, positionMs: Long) {
-        if (!canWrite(accountId) || positionMs <= 0L) return
+        // This is local evidence only. Uploads still require separate write consent.
+        if (!canRead(accountId) || positionMs <= 0L) return
         val prefix = "$accountId:$videoId:"
         val recent = checkpoints().filterNot { it.startsWith(prefix) }.takeLast(ContinueWatchingStore.MAX_ENTRIES - 1)
         accounts.edit { putString(CHECKPOINTS, (recent + "$prefix$positionMs").joinToString("\n")) }

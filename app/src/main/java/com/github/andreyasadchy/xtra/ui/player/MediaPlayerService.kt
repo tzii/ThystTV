@@ -37,6 +37,7 @@ import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.model.VideoPosition
 import com.github.andreyasadchy.xtra.repository.OfflineRepository
 import com.github.andreyasadchy.xtra.repository.PlayerRepository
+import com.github.andreyasadchy.xtra.repository.VodPositionOwner
 import com.github.andreyasadchy.xtra.ui.main.MainActivity
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.prefs
@@ -82,7 +83,13 @@ class MediaPlayerService : Service() {
 
     private var dynamicsProcessing: DynamicsProcessing? = null
     private var background = false
+    internal var vodOwner: VodPositionOwner? = null
     var videoId: Long? = null
+        set(value) {
+            // Even the same recording can be reopened by a different account.
+            vodOwner = null
+            field = value
+        }
     var offlineVideoId: Int? = null
     var startOnPrepared: Boolean = true
     private var sleepTimer: Timer? = null
@@ -592,8 +599,9 @@ class MediaPlayerService : Service() {
         player?.let { player ->
             if (player.duration != -1 && prefs().getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)) {
                 videoId?.let {
+                    val owner = vodOwner?.currentFor(it)
                     runBlocking {
-                        playerRepository.saveVideoPosition(VideoPosition(it, player.currentPosition.toLong()))
+                        playerRepository.saveVideoPosition(VideoPosition(it, player.currentPosition.toLong()), owner)
                     }
                 } ?:
                 offlineVideoId?.let {
@@ -635,8 +643,9 @@ class MediaPlayerService : Service() {
                 if (savedPosition == null || currentPosition - savedPosition !in 0..2000) {
                     lastSavedPosition = currentPosition
                     videoId?.let {
+                        val owner = vodOwner?.currentFor(it)
                         runBlocking {
-                            playerRepository.saveVideoPosition(VideoPosition(it, currentPosition))
+                            playerRepository.saveVideoPosition(VideoPosition(it, currentPosition), owner)
                         }
                     } ?:
                     offlineVideoId?.let {

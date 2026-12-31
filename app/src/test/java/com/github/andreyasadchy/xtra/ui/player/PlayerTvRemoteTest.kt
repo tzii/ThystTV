@@ -491,7 +491,7 @@ class PlayerTvRemoteTest {
             ReflectionHelpers.setField(fragment, "videoType", PlayerFragment.VIDEO)
 
             invoke(fragment, "savePosition")
-            Mockito.verify(model, Mockito.never()).saveVideoPosition(Mockito.anyLong(), Mockito.anyLong())
+            Mockito.verify(model, Mockito.never()).saveVideoPosition(Mockito.anyLong(), Mockito.anyLong(), Mockito.any())
             assertEquals(50_000L, store.current()?.positionMs)
         } finally {
             accounts.edit {

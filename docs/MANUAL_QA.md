@@ -1700,6 +1700,14 @@ bright and dark video. Repeat the core rows with an RTL language.
 - [ ] Pause while a previous source is still attached, then after the new
   video starts. Only the accepted video should sync. Revoke consent before
   a queued upload sends and verify Twitch does not change.
+- [ ] On the platform player, leave recording A at ten minutes. Open an
+  unwatched B with a slow playlist, close during loading and repeat with a
+  retry. B must neither resume at ten minutes nor upload that position.
+- [ ] Background a verified recording for a minute, swipe the app away and
+  reopen. Watch 20 more seconds and pause. Check that Twitch advances.
+  Repeat with a sleep timer, then with uploads off and verify Twitch stays
+  unchanged. Switch accounts during playback and check neither account
+  inherits another viewer's position.
 - [ ] Compare an already shared streak and Cheer in live chat on the same account
   and channel. No purchase is required. Confirm a different room, another account
   and historical messages cannot supply the viewer's personal summary. Local day
