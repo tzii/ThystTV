@@ -620,10 +620,12 @@ class MediaPlayerFragment : PlayerFragment() {
         checkLiveRewindCatchUp()
         with(binding.playerControls) {
             if (root.isVisible && !progressBar.isPressed) {
-                val currentPosition = player?.currentPosition?.toLong() ?: 0
-                position.text = DateUtils.formatElapsedTime(currentPosition / 1000)
-                updateVodCategory(currentPosition)
-                progressBar.setPosition(currentPosition)
+                val currentPosition = player?.currentPosition?.toLong()
+                if (currentPosition != null) {
+                    position.text = DateUtils.formatElapsedTime(currentPosition / 1000)
+                    updateVodCategory(currentPosition)
+                }
+                progressBar.setPosition(currentPosition ?: 0L)
                 root.removeCallbacks(updateProgressAction)
                 player?.let { player ->
                     if (player.isPlaying) {

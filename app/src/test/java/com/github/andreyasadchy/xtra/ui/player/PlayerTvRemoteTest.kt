@@ -630,6 +630,9 @@ class PlayerTvRemoteTest {
             context.prefs().edit { putBoolean(C.PLAYER_SPOILER_FREE_VODS, true) }
             assertEquals("Original", controls.category.text.toString())
             context.prefs().edit { putBoolean(C.PLAYER_SPOILER_FREE_VODS, false) }
+            controls.root.visibility = View.GONE
+            reveal(fragment)
+            assertEquals("Original", controls.category.text.toString())
             ReflectionHelpers.setField(fragment, "controllerFuture", Futures.immediateFuture(controller))
             fragment.updateProgress()
             assertEquals("Second", controls.category.text.toString())
