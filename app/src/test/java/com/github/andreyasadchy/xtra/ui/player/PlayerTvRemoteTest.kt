@@ -129,8 +129,8 @@ class PlayerTvRemoteTest {
         ReflectionHelpers.setField(fragment, "chatFragment", chatFragment)
         binding.chatLayout.layoutParams = FrameLayout.LayoutParams(320, 540, android.view.Gravity.END)
         binding.playerControls.toggleChat.visibility = View.VISIBLE
-        val sheet = MissedChatSheet(chat)
-        activity.get().onBackPressedDispatcher.addCallback(activity.get(), sheet.back)
+        val dispatcher = activity.get().onBackPressedDispatcher
+        val sheet = MissedChatSheet(chat) { dispatcher.addCallback(activity.get(), it) }
         sheet.update(listOf(MissedChat.Match(ChatMessage(id = "1", userLogin = "user", message = "Hi"), null, null)))
         reveal(fragment)
         measure(binding.root, 960, 540)
@@ -150,6 +150,24 @@ class PlayerTvRemoteTest {
         assertFalse(sheet.back.isEnabled)
         assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
         assertTrue(binding.playerControls.toggleChat.hasFocus())
+
+        chat.missed.performClick()
+        binding.chatLayout.visibility = View.GONE
+        assertFalse(sheet.back.isEnabled)
+        assertEquals(View.GONE, chat.missedSheet.root.visibility)
+        assertEquals(View.VISIBLE, chat.chatContentColumn.visibility)
+        // Restoring the player re-registers its own Back callback after chat was created.
+        var minimized = false
+        dispatcher.addCallback(activity.get(), object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { minimized = true }
+        })
+        binding.chatLayout.visibility = View.VISIBLE
+        chat.missed.performClick()
+        dispatcher.onBackPressed()
+        assertFalse(sheet.back.isEnabled)
+        assertFalse(minimized)
+        dispatcher.onBackPressed()
+        assertTrue(minimized)
     }
 
     @Test fun `live controls use a visible action when play pause is hidden`() {

@@ -688,8 +688,8 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                     }
                     // Set until onDestroyView, so the adapter also hears about changes made while stopped.
                     viewModel.messageListener = ::onChatMessagesChanged
-                    missedPanel = MissedChatSheet(binding).also {
-                        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, it.back)
+                    missedPanel = MissedChatSheet(binding) { callback ->
+                        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, callback)
                     }
                     viewModel.onModerationChanged = ::updateMissed
                     updateMissed()
@@ -1454,6 +1454,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
         danmakuMessageListener = null
         viewModel.messageListener = null
         viewModel.onModerationChanged = null
+        _binding?.root?.onChatHidden = null
         missedPanel = null
         missedChat.invalidate()
         viewModel.rewindClock = null
