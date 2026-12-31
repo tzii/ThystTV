@@ -37,6 +37,8 @@ No additional approval for this reversible shared chat UI and local matching cha
 
 - 2026-12-31 — Fixed a binding name collision. Moved remote checks into the attached TV activity fixture after an unattached touch-mode view rejected focus. Verified the player-to-chat path and Back. Updated to the current master and addressed lint findings before final checks.
 
+- 2026-12-31 — Follow up on Back handling. Close the channel sheet on page pause and keep the player's existing callback when it is already expanded. Verify both orderings in the TV fixture and run both flavors and lint in CI. Check tab changes and the playback notification on device.
+
 ## Decisions
 Derive the count from the current session instead of saving a second chat history. Keep matching and UI shared across flavors.
 
