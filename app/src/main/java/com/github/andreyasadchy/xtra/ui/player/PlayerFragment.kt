@@ -5162,6 +5162,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     protected fun savePosition() {
         when (videoType) {
             VIDEO -> {
+                if (!ownsVodSource()) return
                 val args = requireArguments()
                 if (args.getBoolean(TvResumeStore.ARG_USE_CHECKPOINT) &&
                     args.getString(TvResumeStore.ARG_OWNER) != TvResumeStore(requireContext().tokenPrefs()).owner
@@ -5182,7 +5183,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                                     durationSeconds, position, VodResumePolicy.isEligible(args),
                                 )
                             }
-                            if (!suppressRemoteResumeOnClose && ownsVodSource()) {
+                            if (!suppressRemoteResumeOnClose) {
                                 maybeWriteTwitchVodResume(position, VodResumeWriteTrigger.CLOSE_OR_STOP)
                             }
                         }

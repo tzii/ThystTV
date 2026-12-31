@@ -323,13 +323,8 @@ class MediaPlayerFragment : PlayerFragment() {
                         } else {
                             playbackPosition ?: 0
                         }
-                        VodResumePolicy.recordStart(requireArguments(), position)
-                        playbackService?.videoId = newId
-                        playbackService?.offlineVideoId = null
-                        playbackService?.title = playbackTitle()
-                        playbackService?.channelName = requireArguments().getString(KEY_CHANNEL_NAME)
-                        playbackService?.channelLogo = requireArguments().getString(KEY_CHANNEL_IMAGE)
                         val response = viewModel.loadPlaylist(url, requireContext().prefs().getString(C.NETWORK_LIBRARY, "OkHttp"))
+                        if (this@MediaPlayerFragment.player !== player) return@launch
                         val playlist = response?.first
                         val responseCode = response?.second
                         if ((responseCode != null || playlist.isNullOrBlank()) && handleLiveRewindFailure()) return@launch
@@ -343,11 +338,13 @@ class MediaPlayerFragment : PlayerFragment() {
                             when {
                                 skipAccessToken == 1 && viewModel.shouldRetry && responseCode != 0 -> {
                                     viewModel.shouldRetry = false
-                                    playVideo(false, player.currentPosition.toLong())
+                                    playVideo(false, position)
+                                    return@launch
                                 }
                                 skipAccessToken == 2 && viewModel.shouldRetry && responseCode != 0 -> {
                                     viewModel.shouldRetry = false
-                                    playVideo(true, player.currentPosition.toLong())
+                                    playVideo(true, position)
+                                    return@launch
                                 }
                                 responseCode == 403 -> {
                                     Toast.makeText(requireContext(), R.string.video_subscribers_only, Toast.LENGTH_LONG).show()
@@ -439,17 +436,8 @@ class MediaPlayerFragment : PlayerFragment() {
                                 }
                             setDefaultQuality()
                             changePlayerMode()
-                            viewModel.quality?.url?.let { url ->
-                                player.reset()
-                                player.setDataSource(url)
-                                val volume = requireContext().prefs().getInt(C.PLAYER_VOLUME, 100) / 100f
-                                player.setVolume(volume, volume)
-                                val params = PlaybackParams()
-                                params.speed = requireContext().prefs().getFloat(C.PLAYER_SPEED, 1f)
-                                player.playbackParams = params
-                                playbackService?.seekPosition = position
-                                player.prepareAsync()
-                                viewModel.loaded.value = true
+                            viewModel.quality?.url?.let { childUrl ->
+                                installVideo(player, newId, childUrl, position)
                             }
                         }
                     }
@@ -461,25 +449,33 @@ class MediaPlayerFragment : PlayerFragment() {
                     } else {
                         playbackPosition ?: 0
                     }
-                    VodResumePolicy.recordStart(requireArguments(), position)
-                    playbackService?.videoId = newId
-                    playbackService?.offlineVideoId = null
-                    playbackService?.title = playbackTitle()
-                    playbackService?.channelName = requireArguments().getString(KEY_CHANNEL_NAME)
-                    playbackService?.channelLogo = requireArguments().getString(KEY_CHANNEL_IMAGE)
-                    player.reset()
-                    player.setDataSource(url)
-                    val volume = requireContext().prefs().getInt(C.PLAYER_VOLUME, 100) / 100f
-                    player.setVolume(volume, volume)
-                    val params = PlaybackParams()
-                    params.speed = requireContext().prefs().getFloat(C.PLAYER_SPEED, 1f)
-                    player.playbackParams = params
-                    playbackService?.seekPosition = position
-                    player.prepareAsync()
-                    viewModel.loaded.value = true
+                    installVideo(player, newId, url, position)
                 }
             }
         }
+    }
+
+    private fun installVideo(player: MediaPlayer, newId: Long?, url: String, position: Long) {
+        val service = playbackService ?: return
+        // The old clock belongs to the old recording throughout playlist lookup and retries.
+        // Leave the player unowned if reset, data source installation or preparation fails.
+        service.videoId = null
+        service.offlineVideoId = null
+        player.reset()
+        player.setDataSource(url)
+        val volume = requireContext().prefs().getInt(C.PLAYER_VOLUME, 100) / 100f
+        player.setVolume(volume, volume)
+        val params = PlaybackParams()
+        params.speed = requireContext().prefs().getFloat(C.PLAYER_SPEED, 1f)
+        player.playbackParams = params
+        service.seekPosition = position
+        player.prepareAsync()
+        VodResumePolicy.recordStart(requireArguments(), position)
+        service.videoId = newId
+        service.title = playbackTitle()
+        service.channelName = requireArguments().getString(KEY_CHANNEL_NAME)
+        service.channelLogo = requireArguments().getString(KEY_CHANNEL_IMAGE)
+        viewModel.loaded.value = true
     }
 
     override fun startClip(url: String?) {
