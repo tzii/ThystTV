@@ -7,11 +7,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.core.content.res.use
+import androidx.core.view.doOnLayout
 import androidx.core.view.setPadding
 import androidx.core.widget.NestedScrollView
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.model.ui.Game
 import com.github.andreyasadchy.xtra.ui.view.GridRecyclerView
+import com.github.andreyasadchy.xtra.util.isTelevision
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 
@@ -50,7 +52,16 @@ class PlayerGamesDialog : BottomSheetDialogFragment() {
                 )
             }
         }
-        return NestedScrollView(requireContext()).apply { addView(recycleView) }
+        return NestedScrollView(requireContext()).apply {
+            addView(recycleView)
+            if (context.isTelevision()) {
+                // Focus an actionable card instead of making the remote enter the scroll container.
+                isFocusable = false
+                recycleView.doOnLayout {
+                    if (!recycleView.hasFocus()) recycleView.getChildAt(0)?.requestFocus()
+                }
+            }
+        }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {

@@ -41,6 +41,13 @@ private class PipChatContentMode(private val owner: ViewGroup) {
 }
 
 class PipChatRoot @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : ConstraintLayout(context, attrs) {
+    internal var onChatHidden: (() -> Unit)? = null
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility != VISIBLE) onChatHidden?.invoke()
+    }
+
     private val mode = PipChatContentMode(this)
     var firstChildOnly: Boolean
         get() = mode.enabled

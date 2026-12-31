@@ -15,6 +15,24 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
 
 ## Checklist
 
+### TV focus, Media Stop and chapters
+
+- [ ] With a remote, pause a VoD while controls are hidden. Check that focus moves
+  to the controls. Minimize with Back, confirm the focused player is announced as
+  **Restore player**, then press OK. Verify **Player menu** is reachable by name.
+- [ ] With the TV player maximized and controls hidden, press Media Stop. It
+  should act like Close, leave no mini player, and offer Resume when eligible.
+  Confirm that holding Stop does not close a second player and that pressing
+  it inside an editor does not invoke the player shortcut.
+- [ ] On a recording with multiple games, open Chapters. The first card should
+  have focus without pressing Down. Jump to the second game while paused and
+  back across the boundary. The category and its destination should follow the
+  new game. Check that the original title stays protected with Spoiler Shield.
+- [ ] Let playback cross a chapter boundary with controls hidden. Reveal them
+  with Info, a tap or Pause and follow the category link. Minimize, turn on
+  spoiler-free VoDs in Settings and restore within that chapter. Only the
+  original category should appear.
+
 ### 1.9.2 signed upgrade
 
 The feature sections below have the full step-by-step checks for `#216`–`#220`. Run this
@@ -1059,6 +1077,7 @@ and the local rewind buffer on at 1 GB.
 
 - [ ] Full and FOSS, live and replay. Open a message with a localized display name and tap **Highlight this sender** twice. Only its login should change in Settings. Check immediate row updates, mention colors and notices with no action.
 - [ ] Let chat run while hidden. Open **Missed** and expand a match. Compare the count and adjacent lines with the retained transcript after a burst, rotation, reconnect, timeout and deletion. Check filters, delayed chat, switching channels and seeking a VoD. Rewind live video and verify the sheet never shows newer messages.
+- [ ] Open **Missed** on the channel Chat tab, switch to Videos, then press Back. It should leave the channel. In an expanded player, open **Missed** and tap the playback notification. The first Back should close the sheet.
 - [ ] Check the sheet beside the video in landscape and book mode, below it in tabletop mode, and on a narrow phone. Check that PiP hides the controls. On TV move from the chat toggle toward the sidebar, expand a row, press Back to return to **Missed**, then move toward the video.
 
 - [ ] In Settings → Chat → Messages, enter a username and a word under the two highlight

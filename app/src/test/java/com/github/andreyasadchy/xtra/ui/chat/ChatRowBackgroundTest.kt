@@ -104,6 +104,13 @@ class ChatRowBackgroundTest {
         fun mentions(text: String, login: String = "other") =
             adapter.matchesMissed(ChatMessage(userId = "1", userLogin = login, message = text))
         assertTrue(mentions("hi @VIEWER!"))
+        assertTrue(mentions("Viewer, welcome!"))
+        assertTrue(mentions("@viewer_2,@ViEwEr!"))
+        assertFalse(mentions("@viewer_2"))
+        assertFalse(mentions("@otherVIEWER"))
+        assertFalse(mentions("viewers"))
+        assertFalse(mentions("reviewer"))
+        assertFalse(mentions("@viewer", "vIeWeR"))
         assertFalse(mentions("@viewer", "Viewer"))
         assertFalse(mentions("https://example.com/viewer"))
         var changed = 0

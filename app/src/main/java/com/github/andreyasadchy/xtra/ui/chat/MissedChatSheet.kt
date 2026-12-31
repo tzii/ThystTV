@@ -18,7 +18,10 @@ import com.github.andreyasadchy.xtra.util.isTelevision
 import com.google.android.material.color.MaterialColors
 
 /** Stays inside the chat pane, including in tabletop and book layouts. */
-internal class MissedChatSheet(private val chat: FragmentChatBinding) {
+internal class MissedChatSheet(
+    private val chat: FragmentChatBinding,
+    private val registerBack: (OnBackPressedCallback) -> Unit = {},
+) {
     private val sheet = chat.missedSheet
     private val adapter = MatchesAdapter()
     private var entries = emptyList<MissedChat.Match>()
@@ -36,23 +39,30 @@ internal class MissedChatSheet(private val chat: FragmentChatBinding) {
             chat.missed.applyTvFocusOutline()
             sheet.close.applyTvFocusOutline()
         }
+        // Hiding the sidebar or minimizing the player leaves the chat fragment started.
+        chat.root.onChatHidden = { close(restoreFocus = false) }
         chat.missed.setOnClickListener {
             adapter.update(entries)
             chat.chatContentColumn.visibility = View.INVISIBLE
             sheet.root.isVisible = true
+            // The player registers its handler again when restored. The open sheet goes first.
+            registerBack(back)
             back.isEnabled = true
             sheet.close.requestFocus()
         }
         sheet.close.setOnClickListener { close() }
     }
 
-    fun close() {
+    fun close(restoreFocus: Boolean = true) {
         if (!sheet.root.isVisible) return
         back.isEnabled = false
+        back.remove()
         sheet.root.isVisible = false
         chat.chatContentColumn.isVisible = true
         adapter.update(emptyList())
-        if (entries.isNotEmpty()) chat.missed.requestFocus() else chat.recyclerView.requestFocus()
+        if (restoreFocus) {
+            if (entries.isNotEmpty()) chat.missed.requestFocus() else chat.recyclerView.requestFocus()
+        }
     }
 
     fun update(matches: List<MissedChat.Match>) {
