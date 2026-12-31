@@ -3,14 +3,18 @@ package com.github.andreyasadchy.xtra.ui.settings
 import android.app.Application
 import android.content.ContentResolver
 import android.content.Context
+import android.database.Cursor
 import android.database.MatrixCursor
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import android.os.Bundle
 import android.provider.DocumentsContract
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.github.andreyasadchy.xtra.db.AppDatabase
 import com.github.andreyasadchy.xtra.model.ShownNotification
+import com.github.andreyasadchy.xtra.util.C
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -32,9 +36,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
@@ -49,6 +55,7 @@ class PreferencesBackupTest {
     private val backup = """
         <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
         <map>
+            <int name="landscape_chat_width" value="320" />
             <string name="ui_language">de</string>
             <string name="empty"></string>
             <string name="escaped">a &amp; b &lt;c&gt;</string>
@@ -65,6 +72,8 @@ class PreferencesBackupTest {
     """.trimIndent()
 
     private fun context(): Context = RuntimeEnvironment.getApplication()
+
+    private val account get() = context().getSharedPreferences("account", Context.MODE_PRIVATE)
 
     private fun read(xml: String) = PreferencesBackup.read(xml.byteInputStream())
 
@@ -238,7 +247,7 @@ class PreferencesBackupTest {
         val preferences = RuntimeEnvironment.getApplication().getSharedPreferences("restore_test", Context.MODE_PRIVATE)
         preferences.edit().putString("ui_language", "en").putBoolean("stale", true).commit()
 
-        assertTrue(PreferencesBackup.restore(preferences, read(backup)!!))
+        assertTrue(PreferencesBackup.restore(preferences, read(backup)!!, account))
         preferences.edit().putBoolean("changed_after_restore", true).commit()
 
         assertEquals("de", preferences.getString("ui_language", null))
@@ -253,6 +262,66 @@ class PreferencesBackupTest {
         assertNull(read("""<resources><string name="a">b</string></resources>"""))
         assertNull(read("not xml at all"))
         assertNull(read(""))
+    }
+
+    @Test
+    fun `foreign partial and mistyped preference maps cannot clear live settings`() {
+        val valid = """<int name="settings_version" value="12" /><int name="landscape_chat_width" value="320"/><string name="ui_language">de</string>"""
+        assertNotNull(read("<map>$valid</map>"))
+        val invalidMaps = listOf(
+            "", """<string name="other_app">green</string>""", """<int name="settings_version" value="12" />""",
+            valid.replace("value=\"12\"", "value=\"13\""),
+            valid.replace("value=\"12\"", "value=\"broken\""),
+            valid + """<string name="ui_language">it</string>""",
+            valid + """<string name="columnsPortrait">broken</string>""",
+            valid + """<string name="columnsPortrait">0</string>""",
+            valid + """<string name="columnsPortrait">5</string>""",
+            valid + """<string name="columnsLandscape">7</string>""",
+            valid + """<string name="columnsLandscape">01</string>""",
+            valid + """<boolean name="chat_limit" value="true"/>""",
+            valid + """<boolean name="ui_gamepager" value="not-a-boolean"/>""",
+            valid + """<int name="theme" value="1"/>""",
+            valid + """<string name="chatWidth">30</string>""",
+            valid + """<boolean name="cast_stopped_source" value="true"/>""",
+            valid + """<string name="ui_navigation_tab_list">1:1:1,</string>""",
+            valid + """<string name="api_prefs_games_v2">0</string>""",
+            valid + """<float name="player_speed" value="NaN"/>""",
+            valid + """<int name="floating_chat_x_123" value="1"/>""",
+            valid + """<set name="ui_navigation_tabs"><int value="1"/></set>""",
+            valid + """<unknown name="unsupported" value="1"/>""",
+            valid + """<int value="1"/>""",
+            valid + """<int name="chat_limit" value="100"><string>nested</string></int>""",
+        )
+        for (body in invalidMaps) {
+            assertNull(body, read("<map>$body</map>"))
+        }
+        val live = context().getSharedPreferences("direct_restore", Context.MODE_PRIVATE)
+        live.edit().putString(C.UI_LANGUAGE, "en").commit()
+        assertFalse(PreferencesBackup.restore(live, mapOf(C.SETTINGS_VERSION to "12", C.UI_LANGUAGE to "de"), account))
+        assertEquals("en", live.getString(C.UI_LANGUAGE, null))
+    }
+
+    @Test
+    fun `legacy settings migrate without importing login data or clearing the active account`() {
+        val legacy = backup.replace("</map>", """
+            <int name="settings_version" value="7"/>
+            <string name="user_id">legacy-user</string>
+            <string name="token">legacy-token</string>
+            </map>""")
+        val staged = PreferencesBackup.stageRestore(context(), listOf({ legacy.byteInputStream() }), stagingDir)
+        val prefs = context().getSharedPreferences("legacy_restore", Context.MODE_PRIVATE)
+        assertTrue(PreferencesBackup.restore(prefs, requireNotNull(staged.preferences), account))
+        assertEquals(7, prefs.getInt(C.SETTINGS_VERSION, 0))
+        assertEquals("de", prefs.getString(C.UI_LANGUAGE, null))
+        assertFalse(prefs.contains(C.TOKEN))
+        assertFalse(prefs.contains(C.USER_ID))
+        assertFalse(BackupSettingsSchema.hasLegacyAccount(prefs))
+
+        // A genuine upgrade of locally stored credentials still runs the original migration.
+        prefs.edit().putString(C.USER_ID, "local-user").commit()
+        assertTrue(BackupSettingsSchema.hasLegacyAccount(prefs))
+        settingsFile.writeText(legacy)
+        assertPreviousBackupKept()
     }
 
     // Export & Restore fixtures
@@ -279,10 +348,23 @@ class PreferencesBackupTest {
         folder.deleteRecursively()
     }
 
+    private fun checkpointResult(vararg values: Any?): MatrixCursor =
+        MatrixCursor(arrayOf("busy", "log", "checkpointed")).apply {
+            if (values.isNotEmpty()) addRow(values)
+        }
+
+    private fun source(checkpoint: () -> Cursor = { checkpointResult(0, -1, -1) }): SupportSQLiteDatabase {
+        val db = mock<SupportSQLiteDatabase>()
+        whenever(db.path).thenReturn(databaseFile.path)
+        whenever(db.query("PRAGMA main.wal_checkpoint(TRUNCATE)")).thenAnswer { checkpoint() }
+        return db
+    }
+
     private fun export(
         prefsSlot: BackupFileSlot = FileSlot(savedSettings),
         dbSlot: BackupFileSlot = FileSlot(savedDatabase),
-    ) = PreferencesBackup.export(context(), settingsFile, databaseFile, stagingDir, prefsSlot, dbSlot)
+        checkpoint: () -> Cursor = { checkpointResult(0, -1, -1) },
+    ) = PreferencesBackup.export(context(), settingsFile, source(checkpoint), stagingDir, prefsSlot, dbSlot)
 
     private fun assertPreviousBackupKept() {
         assertThrows(IOException::class.java) { export() }
@@ -297,6 +379,143 @@ class PreferencesBackupTest {
 
         assertEquals(read(backup), savedSettings.inputStream().use(PreferencesBackup::read))
         assertEquals("new-db", readSqliteMarker(savedDatabase))
+        assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `busy incomplete or malformed checkpoints leave both destinations untouched`() {
+        val prefs = mock<BackupFileSlot>()
+        val database = mock<BackupFileSlot>()
+        for (cursor in listOf(
+            checkpointResult(1, 7, 4), checkpointResult(1, 7, 7), checkpointResult(0, 7, 4),
+            checkpointResult(0, null, null), checkpointResult(0, -1, 0), checkpointResult(0, 7, 7), checkpointResult(),
+        )) {
+            assertThrows(IOException::class.java) { export(prefs, database) { cursor } }
+            assertTrue(cursor.isClosed)
+        }
+        verify(prefs, never()).openInput()
+        verify(database, never()).openInput()
+        verify(prefs, never()).openOutput()
+        verify(database, never()).openOutput()
+        assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `a racing commit is checkpointed on the next attempt before exporting the database`() {
+        val wal = File("${databaseFile.path}-wal")
+        val committed = File(folder, "committed.db").also { createValidRoomDb(it, "committed") }
+        var locked = false
+        var raced = false
+        val db = source {
+            assertFalse(locked)
+            if (wal.length() > 0) {
+                committed.copyTo(databaseFile, overwrite = true)
+                wal.writeBytes(byteArrayOf())
+            }
+            checkpointResult(0, 0, 0)
+        }
+        doAnswer {
+            locked = true
+            if (!raced) {
+                wal.writeBytes(ByteArray(4096))
+                raced = true
+            }
+            null
+        }.whenever(db).beginTransaction()
+        doAnswer { locked = false; null }.whenever(db).endTransaction()
+
+        PreferencesBackup.export(context(), settingsFile, db, stagingDir, FileSlot(savedSettings), FileSlot(savedDatabase))
+
+        assertFalse(locked)
+        verify(db, times(2)).query("PRAGMA main.wal_checkpoint(TRUNCATE)")
+        verify(db, times(2)).endTransaction()
+        verify(db).setTransactionSuccessful()
+        assertEquals("committed", readSqliteMarker(savedDatabase))
+        assertEquals(read(backup), savedSettings.inputStream().use(PreferencesBackup::read))
+    }
+
+    @Test
+    fun `repeated racing commits abort after bounded retries without opening either destination`() {
+        val db = source { checkpointResult(0, 0, 0) }
+        val wal = File("${databaseFile.path}-wal")
+        doAnswer { wal.writeBytes(ByteArray(4096)); null }.whenever(db).beginTransaction()
+        val prefs = FileSlot(savedSettings)
+        val database = FileSlot(savedDatabase)
+        assertThrows(IOException::class.java) {
+            PreferencesBackup.export(context(), settingsFile, db, stagingDir, prefs, database)
+        }
+        verify(db, times(3)).query("PRAGMA main.wal_checkpoint(TRUNCATE)")
+        verify(db, times(3)).beginTransaction()
+        verify(db, times(3)).endTransaction()
+        verify(db, never()).setTransactionSuccessful()
+        assertEquals(0, prefs.openCount)
+        assertEquals(0, database.openCount)
+        assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `the database copy stays inside the SQLite writer transaction`() {
+        val db = source()
+        val locked = File(folder, "locked.db").also { createValidRoomDb(it, "locked") }
+        val after = File(folder, "after.db").also { createValidRoomDb(it, "after") }
+        doAnswer { locked.copyTo(databaseFile, overwrite = true); null }.whenever(db).beginTransaction()
+        doAnswer { after.copyTo(databaseFile, overwrite = true); null }.whenever(db).endTransaction()
+        PreferencesBackup.export(context(), settingsFile, db, stagingDir, FileSlot(savedSettings), FileSlot(savedDatabase))
+        assertEquals("locked", readSqliteMarker(savedDatabase))
+        assertEquals("after", readSqliteMarker(databaseFile))
+    }
+
+    @Test
+    fun `a live Room WAL export includes the most recent committed rows and releases the writer`() {
+        val ctx = context()
+        val name = "backup-live-wal.db"
+        ctx.deleteDatabase(name)
+        val room = Room.databaseBuilder(ctx, AppDatabase::class.java, name)
+            .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            room.shownNotificationsDao().insertList(listOf(ShownNotification("in-wal", 1L)))
+            val db = room.openHelper.writableDatabase
+            PreferencesBackup.export(ctx, settingsFile, db, stagingDir, FileSlot(savedSettings), FileSlot(savedDatabase))
+            assertFalse(db.inTransaction())
+            assertEquals("in-wal", readSqliteMarker(savedDatabase))
+        } finally {
+            room.close()
+            ctx.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun `checkpointed database and current settings round trip together`() {
+        settingsFile.writeText(backup.replace("</map>", """
+            <int name="settings_version" value="12"/>
+            <string name="ui_navigation_tab_list">${C.DEFAULT_NAVIGATION_TAB_LIST}</string>
+            <string name="api_prefs_games_v2">${C.DEFAULT_API_PREFS_GAMES}</string>
+            <string name="columnsPortrait">4</string>
+            <string name="columnsLandscape">6</string>
+            <float name="player_speed" value="1.25"/>
+            <boolean name="ui_draw_behind_cutouts" value="true"/>
+            <string name="proxy_user">example</string>
+            </map>"""))
+        val complete = checkpointResult(0, 0, 0)
+        export { complete }
+        assertTrue(complete.isClosed)
+        val staged = PreferencesBackup.stageRestore(
+            context(), listOf({ savedSettings.inputStream() }, { savedDatabase.inputStream() }), stagingDir,
+        )
+        try {
+            val live = context().getSharedPreferences("current_restore", Context.MODE_PRIVATE)
+            assertTrue(PreferencesBackup.restore(live, requireNotNull(staged.preferences), account))
+            assertEquals(12, live.getInt(C.SETTINGS_VERSION, 0))
+            assertEquals("example", live.getString(C.PROXY_USER, null))
+            assertEquals(1.25f, live.getFloat(C.PLAYER_SPEED, 0f), 0f)
+            assertTrue(live.getBoolean(C.UI_DRAW_BEHIND_CUTOUTS, false))
+            assertEquals(read(settingsFile.readText()), live.all)
+            assertEquals("new-db", readSqliteMarker(requireNotNull(staged.databaseFile)))
+        } finally {
+            staged.cleanup()
+        }
         assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
     }
 
@@ -354,6 +573,107 @@ class PreferencesBackupTest {
     }
 
     @Test
+    fun `short SAF snapshots with known and unknown lengths fail before any overwrite`() {
+        val tree = Uri.parse("content://com.example.opaque.provider/tree/root")
+        val uri = DocumentsContract.buildDocumentUriUsingTree(tree, "old")
+        val original = ByteArray(100_000) { it.toByte() }
+        for (size in listOf(original.size, null)) {
+            val cursor = MatrixCursor(arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_SIZE,
+            )).apply { addRow(arrayOf<Any?>("old", "settings", size)) }
+            val resolver = mock<ContentResolver>()
+            whenever(resolver.query(any(), any(), anyOrNull(), anyOrNull(), anyOrNull())).thenReturn(cursor)
+            whenever(resolver.openInputStream(uri))
+                .thenReturn(original.copyOf(10_000).inputStream()).thenReturn(original.inputStream())
+            val db = FileSlot(savedDatabase, failMidWriteAfterBytes = 16)
+            assertThrows(IOException::class.java) {
+                export(SafBackupSlot(resolver, tree, "settings", "text/xml"), db)
+            }
+            verify(resolver, times(if (size == null) 2 else 1)).openInputStream(uri)
+            verify(resolver, never()).openOutputStream(any(), any())
+            assertEquals(0, db.openCount)
+            assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+        }
+    }
+
+    @Test
+    fun `silently corrupt rollback keeps the original private snapshot even for equal length output`() {
+        var opens = 0
+        val prefs = object : BackupFileSlot {
+            override fun openInput() = savedSettings.inputStream()
+            override fun openOutput(): OutputStream {
+                if (++opens == 1) return savedSettings.outputStream()
+                return object : ByteArrayOutputStream() {
+                    override fun close() {
+                        savedSettings.writeBytes(ByteArray(size()))
+                    }
+                }
+            }
+        }
+        val error = assertThrows(IOException::class.java) {
+            export(prefs, FileSlot(savedDatabase, failMidWriteAfterBytes = 16))
+        }
+        assertTrue(error.suppressed.any { it is IOException })
+        val snapshot = stagingDir.listFiles().orEmpty().single()
+        assertTrue(snapshot.name.startsWith("backup-prev-prefs-"))
+        assertEquals("previous settings", snapshot.readText())
+        assertEquals("previous-db", readSqliteMarker(savedDatabase))
+    }
+
+    @Test
+    fun `a failed SAF query cannot be retried as an unsnapshotted overwrite`() {
+        val tree = Uri.parse("content://com.example.opaque.provider/tree/root")
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, "root")
+        val columns = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        )
+        val resolver = mock<ContentResolver>()
+        val recovered = MatrixCursor(columns).apply { addRow(arrayOf("old", "database")) }
+        whenever(resolver.query(eq(children), any(), anyOrNull(), anyOrNull(), anyOrNull()))
+            .thenReturn(null).thenReturn(recovered)
+
+        assertThrows(IOException::class.java) {
+            export(dbSlot = SafBackupSlot(resolver, tree, "database", "application/octet-stream"))
+        }
+
+        verify(resolver, times(1)).query(eq(children), any(), anyOrNull(), anyOrNull(), anyOrNull())
+        verify(resolver, never()).openOutputStream(any(), any())
+        assertEquals("previous settings", savedSettings.readText())
+        assertEquals("previous-db", readSqliteMarker(savedDatabase))
+        assertTrue(stagingDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `SAF rejects loading failed ambiguous and malformed directory listings`() {
+        val tree = Uri.parse("content://com.example.opaque.provider/tree/root")
+        val columns = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        )
+        val listings = listOf(
+            MatrixCursor(columns).apply { setExtras(Bundle().apply { putBoolean(DocumentsContract.EXTRA_LOADING, true) }) },
+            MatrixCursor(columns).apply { setExtras(Bundle().apply { putString(DocumentsContract.EXTRA_ERROR, "offline") }) },
+            MatrixCursor(arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)),
+            MatrixCursor(columns).apply { addRow(arrayOf("", "database")) },
+            MatrixCursor(columns).apply {
+                addRow(arrayOf("old1", "database"))
+                addRow(arrayOf("old2", "database"))
+            },
+        )
+        for (cursor in listings) {
+            val resolver = mock<ContentResolver>()
+            whenever(resolver.query(any(), any(), anyOrNull(), anyOrNull(), anyOrNull())).thenReturn(cursor)
+            assertThrows(IOException::class.java) {
+                SafBackupResolver.findChild(resolver, tree, "database")
+            }
+            assertTrue(cursor.isClosed)
+        }
+    }
+
+    @Test
     fun `SAF resolver finds existing backup files with opaque document-provider IDs`() {
         val treeUri = Uri.parse("content://com.example.opaque.provider/tree/root-opaque-id")
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, "root-opaque-id")
@@ -369,11 +689,11 @@ class PreferencesBackupTest {
         val resolver = mock<ContentResolver>()
         whenever(resolver.query(eq(childrenUri), any(), anyOrNull(), anyOrNull(), anyOrNull())).thenReturn(cursor)
 
-        val resolved = SafBackupResolver.findChildDocumentUri(resolver, treeUri, "database")
+        val resolved = SafBackupResolver.findChild(resolver, treeUri, "database")
         assertNotNull(resolved)
         assertEquals(
             DocumentsContract.buildDocumentUriUsingTree(treeUri, "opaque-doc-222"),
-            resolved,
+            resolved?.uri,
         )
     }
 
@@ -525,7 +845,7 @@ class PreferencesBackupTest {
             PreferencesBackup.export(
                 context = context(),
                 preferences = settingsFile,
-                database = databaseFile,
+                database = source(),
                 stagingDir = stagingDir,
                 preferencesSlot = SafBackupSlot(resolverReturningNull, treeUri, "com.tzii.thysttv_preferences.xml", "text/xml"),
                 databaseSlot = SafBackupSlot(resolverReturningNull, treeUri, "database", "application/octet-stream"),
@@ -548,7 +868,7 @@ class PreferencesBackupTest {
             PreferencesBackup.export(
                 context = context(),
                 preferences = settingsFile,
-                database = databaseFile,
+                database = source(),
                 stagingDir = stagingDir,
                 preferencesSlot = SafBackupSlot(resolverThrowing, treeUri, "com.tzii.thysttv_preferences.xml", "text/xml"),
                 databaseSlot = SafBackupSlot(resolverThrowing, treeUri, "database", "application/octet-stream"),
@@ -798,7 +1118,7 @@ class PreferencesBackupTest {
             PreferencesBackup.export(
                 context = ctx,
                 preferences = settingsFile,
-                database = databaseFile,
+                database = source(),
                 stagingDir = exportStaging,
                 preferencesSlot = prefsSlotFailingOnRollback,
                 databaseSlot = failingDbSlot,

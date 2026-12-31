@@ -17,7 +17,6 @@ import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingSource
-import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -428,14 +427,11 @@ class SettingsViewModel @Inject constructor(
                 val treeUri = url.toUri()
                 val preferences = File("${applicationContext.applicationInfo.dataDir}/shared_prefs/${applicationContext.packageName}_preferences.xml")
                 val database = applicationContext.getDatabasePath("database")
-                appDatabase.query(SimpleSQLiteQuery("PRAGMA wal_checkpoint(FULL)")).use {
-                    it.moveToPosition(-1)
-                }
                 val resolver = applicationContext.contentResolver
                 PreferencesBackup.export(
                     context = applicationContext,
                     preferences = preferences,
-                    database = database,
+                    database = appDatabase.openHelper.writableDatabase,
                     stagingDir = applicationContext.cacheDir,
                     preferencesSlot = SafBackupSlot(resolver, treeUri, preferences.name, "text/xml"),
                     databaseSlot = SafBackupSlot(resolver, treeUri, database.name, "application/octet-stream"),
@@ -534,7 +530,7 @@ class SettingsViewModel @Inject constructor(
                             },
                             {
                                 if (restoredPrefs != null) {
-                                    if (!PreferencesBackup.restore(applicationContext.prefs(), restoredPrefs)) {
+                                    if (!PreferencesBackup.restore(applicationContext.prefs(), restoredPrefs, applicationContext.tokenPrefs())) {
                                         throw IOException("Couldn't apply restored preferences")
                                     }
                                 }
@@ -565,7 +561,7 @@ class SettingsViewModel @Inject constructor(
                 }
             } else if (restoredPrefs != null) {
                 withContext(NonCancellable) {
-                    if (!PreferencesBackup.restore(applicationContext.prefs(), restoredPrefs)) {
+                    if (!PreferencesBackup.restore(applicationContext.prefs(), restoredPrefs, applicationContext.tokenPrefs())) {
                         throw IOException("Couldn't apply restored preferences")
                     }
                     applyPostRestore(restoredPrefs)

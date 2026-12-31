@@ -2,7 +2,7 @@
 
 Where ThystTV is published, which version each channel gets, and what each one needs from us.
 Checked against the IzzyOnDroid inclusion policy and the F-Droid build metadata reference on
-2026-11-30. F-Droid submission status and companion pin updated on 2026-12-12.
+2026-11-30. F-Droid catalog and companion status checked on 2026-12-30.
 
 ## Two versions, one package name
 
@@ -20,7 +20,7 @@ The app builds in two versions (Gradle product flavors). Both use the package na
 |---|---|---|---|
 | GitHub Releases | full | ThystTV | Live |
 | Obtainium | full (from GitHub Releases) | ThystTV | Live; badge in the README and on the website |
-| F-Droid main repository | foss | ThystTV | [F-Droid verified 1.7.2](https://gitlab.com/fdroid/fdroiddata/-/jobs/18639410019) and [merged the recipe](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/60245) on December 12. Public catalog availability is still pending. |
+| F-Droid main repository | foss | ThystTV | [Available on F-Droid](https://f-droid.org/packages/com.tzii.thysttv/). The [catalog API](https://f-droid.org/api/v1/packages/com.tzii.thysttv) reports the recommended FOSS version. |
 | Droid-ify, Neo Store and other F-Droid clients | foss (from the F-Droid main repository) | ThystTV | Follows F-Droid |
 | IzzyOnDroid | none | none | Not submitted (maintainer's decision, 2026-12-02) |
 
@@ -28,7 +28,7 @@ The app builds in two versions (Gradle product flavors). Both use the package na
 
 GitHub and Obtainium ship the same full APK. The signed FOSS companion uses the same package
 name and signing key, so either flavor can replace the other and keep app data when the version
-code allows it. Once listed, F-Droid clients can offer a newer FOSS build as an update to a
+code allows it. F-Droid clients can offer a newer FOSS build as an update to a
 Full installation. Installing it removes Google Cast, ML Kit translation, Play services
 Cronet and the in-app updater. FOSS gets its updates through the store.
 
@@ -190,6 +190,12 @@ The first build is **1.7.2** (versionCode 21), the first release with the foss f
 as fdroiddata's merge request checklist asks; `checkupdates` adds the builds after it.
 
 ### Signed FOSS reference APK
+
+On December 30, the catalog recommended 1.9.0 (25), matching the latest published
+[`foss-v1.9.0` companion](https://github.com/tzii/ThystTV/releases/tag/foss-v1.9.0).
+GitHub already offered Full 1.9.2 (27). The workflow pin below prepares a companion
+for 1.9.2. Check the companion tag, signed assets and catalog separately before
+announcing an update.
 
 Dispatch `FOSS release companion` on protected `master`. The workflow builds from the exact
 published 1.9.2 commit (`0e588afe39d080c51ef96e5c7525e2db02ce561a`) on Linux

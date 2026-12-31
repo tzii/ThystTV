@@ -59,7 +59,7 @@ class TwitchVodResumeConsentTest {
     @Test fun `importing enabled settings does not grant consent or check either switch`() {
         accounts.edit().putString(C.USER_ID, "42").apply()
         val keys = listOf(C.PLAYER_TWITCH_VOD_RESUME, C.PLAYER_TWITCH_VOD_RESUME_WRITE)
-        assertTrue(PreferencesBackup.restore(PreferenceManager.getDefaultSharedPreferences(context), keys.associateWith { true }))
+        assertTrue(PreferencesBackup.restore(PreferenceManager.getDefaultSharedPreferences(context), keys.associateWith { true }, accounts))
         val player = PreferenceManager(context).inflateFromResource(context, R.xml.player_preferences, null)
         for (key in keys) {
             val preference = requireNotNull(player.findPreference<SwitchPreferenceCompat>(key))
