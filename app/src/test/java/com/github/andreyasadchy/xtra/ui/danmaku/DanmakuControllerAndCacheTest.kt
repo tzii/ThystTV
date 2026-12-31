@@ -382,6 +382,83 @@ class DanmakuControllerAndCacheTest {
     }
 
     @Test
+    fun `a wide late emote keeps its lane clear of a following comment until it exits`() {
+        val overlay = measuredOverlay(width = 800, height = 450)
+        overlay.configure(DanmakuSettings(enabled = true, maxLanes = 1, opacityPercent = 100))
+        val ref = DanmakuEmoteRef(key = "wide", url = null)
+        overlay.enqueueMessage(DanmakuMessage("first", null, null, listOf(DanmakuSegment.Emote(ref, "i"))))
+        // The narrow fallback alone would already allow the next comment to enter.
+        overlay.advanceForTest(400)
+        overlay.enqueueMessage(DanmakuMessage("next", null, null, listOf(DanmakuSegment.Text("Hi"))))
+        assertEquals(1, overlay.pendingCommentCount)
+        val height = DanmakuRasterizer(overlay.resources.displayMetrics).metrics.emoteHeightPx
+        val emote = createBitmap(height * 4, height).apply { eraseColor(Color.GREEN) }
+        assertTrue(overlay.putCachedEmoteForTest(ref.key, emote))
+        overlay.notifyEmoteLoadedForTest(ref.key)
+
+        overlay.advanceForTest(1_000)
+        assertEquals(2, overlay.activeCommentCount)
+        val frame = createBitmap(800, 450)
+        overlay.draw(android.graphics.Canvas(frame))
+        var left = frame.width
+        var right = -1
+        var follower = frame.width
+        for (y in 0 until 100) {
+            for (x in 0 until frame.width) {
+                val color = frame.getPixel(x, y)
+                if (Color.green(color) > 200 && Color.red(color) < 50) {
+                    left = minOf(left, x)
+                    right = maxOf(right, x)
+                } else if (Color.red(color) > 200) {
+                    follower = minOf(follower, x)
+                }
+            }
+        }
+        assertTrue("The whole emote must fit", right - left + 1 >= emote.width - 1)
+        assertTrue("The next comment must be visible after the gap", follower in (right + 24) until frame.width)
+        // At this viewport the transit takes 4,550 ms. Just before expiry only the tail remains.
+        overlay.advanceForTest(3_100)
+        frame.eraseColor(Color.TRANSPARENT)
+        overlay.draw(android.graphics.Canvas(frame))
+        assertTrue("The emote must scroll off the left edge", (0 until 100).any { y -> frame.getPixel(0, y) == Color.GREEN })
+        overlay.advanceForTest(100)
+        assertEquals(1, overlay.activeCommentCount)
+        overlay.release()
+    }
+
+    @Test
+    fun `a height increase keeps two moving comments inside their original pixel bounds`() {
+        val overlay = measuredOverlay(width = 800, height = 220)
+        overlay.configure(DanmakuSettings(enabled = true, maxLanes = 1, opacityPercent = 100))
+        val ref = DanmakuEmoteRef(key = "resize", url = null)
+        overlay.enqueueMessage(DanmakuMessage("first", null, null, listOf(
+            DanmakuSegment.Text("A long message in motion"), DanmakuSegment.Emote(ref, "i"),
+        )))
+        overlay.advanceForTest(1_500)
+        overlay.enqueueMessage(DanmakuMessage("second", null, null, listOf(DanmakuSegment.Text("Following message"))))
+        overlay.advanceForTest(500)
+        assertEquals(2, overlay.activeCommentCount)
+
+        fun frame(): Bitmap = createBitmap(800, 220).also { overlay.draw(android.graphics.Canvas(it)) }
+        val before = frame()
+        assertTrue((0 until before.width).any { x -> (0 until 70).any { y -> before.getPixel(x, y) != 0 } })
+        overlay.layout(0, 0, 800, 450)
+        assertTrue("Active text must keep its scheduled geometry", before.sameAs(frame()))
+        val emote = createBitmap(44, 16).apply { eraseColor(Color.GREEN) }
+        assertTrue(overlay.putCachedEmoteForTest(ref.key, emote))
+        overlay.notifyEmoteLoadedForTest(ref.key)
+        val loaded = frame()
+        val right = (0 until loaded.width).last { x -> (0 until 70).any { y -> loaded.getPixel(x, y) == Color.GREEN } }
+        val follower = ((right + 1) until loaded.width).first { x ->
+            (0 until 70).any { y -> Color.red(loaded.getPixel(x, y)) > 200 }
+        }
+        assertTrue("Delayed emote and follower retain a full gap", follower - right >= 24)
+        overlay.advanceForTest(2_550)
+        assertEquals(1, overlay.activeCommentCount)
+        overlay.release()
+    }
+
+    @Test
     fun `queued pending comments re-rasterize with loaded emotes instead of staying raw text`() {
         val overlay = measuredOverlay(width = 800, height = 450)
         overlay.visibility = View.VISIBLE

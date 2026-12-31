@@ -70,7 +70,6 @@ class ExoPlayerFragment : PlayerFragment() {
     private val player: ExoPlayer?
         get() = playbackService?.player
     private var playerListener: Player.Listener? = null
-    private var tvScreenOffVideoDisabled = false
     private val updateProgressAction = Runnable { if (view != null) updateProgress() }
 
     override fun onStart() {
@@ -81,7 +80,7 @@ class ExoPlayerFragment : PlayerFragment() {
                     val binder = service as ExoPlayerService.ServiceBinder
                     playbackService = binder.getService()
                     player?.setVideoSurfaceView(binding.playerSurface)
-                    if (viewModel.hidden || tvScreenOffVideoDisabled) {
+                    if (videoSuppressed) {
                         binding.playerSurface.visibility = View.GONE
                     }
                     val listener = object : Player.Listener {
@@ -201,10 +200,7 @@ class ExoPlayerFragment : PlayerFragment() {
                             }
                             setSubtitlesButton()
                             if (!tracks.isEmpty) {
-                                if (viewModel.qualities?.find { it.name == AUTO_QUALITY } != null
-                                    && viewModel.quality?.name != AUDIO_ONLY_QUALITY
-                                    && !viewModel.hidden
-                                    && !tvScreenOffVideoDisabled) {
+                                if (viewModel.qualities?.find { it.name == AUTO_QUALITY } != null && !videoSuppressed) {
                                     changeQuality(viewModel.quality)
                                 }
                                 chatFragment?.startReplayChatLoad()
@@ -275,12 +271,7 @@ class ExoPlayerFragment : PlayerFragment() {
                                         if (hideAds && viewModel.hidden) {
                                             viewModel.hidden = false
                                             player?.let { player ->
-                                                if (viewModel.quality?.name != AUDIO_ONLY_QUALITY && !tvScreenOffVideoDisabled) {
-                                                    player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                                                        setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
-                                                    }.build()
-                                                    binding.playerSurface.visibility = View.VISIBLE
-                                                }
+                                                if (!videoSuppressed) applyVideoOutput(player)
                                                 player.volume = requireContext().prefs().getInt(C.PLAYER_VOLUME, 100) / 100f
                                             }
                                         }
@@ -469,12 +460,7 @@ class ExoPlayerFragment : PlayerFragment() {
             resetAdProxyState()
             val wasHidden = viewModel.hidden
             viewModel.hidden = false
-            if (wasHidden && !tvScreenOffVideoDisabled && viewModel.quality?.name != AUDIO_ONLY_QUALITY) {
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                    setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
-                }.build()
-                setPlayerSurfaceVisible(true)
-            }
+            if (wasHidden && !videoSuppressed) applyVideoOutput(player)
             playbackService?.videoId = null
             playbackService?.offlineVideoId = null
             playbackService?.proxyMediaPlaylist = false
@@ -548,10 +534,7 @@ class ExoPlayerFragment : PlayerFragment() {
 
     override fun startVideo(url: String?, playbackPosition: Long?, multivariantPlaylist: Boolean) {
         player?.let { player ->
-            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
-            }.build()
-            binding.playerSurface.visibility = View.VISIBLE
+            applyVideoOutput(player)
             val newId = requireArguments().getString(KEY_VIDEO_ID)?.toLongOrNull()
             val position = if (playbackService?.videoId == newId && player.currentMediaItem != null) {
                 player.currentPosition
@@ -591,17 +574,7 @@ class ExoPlayerFragment : PlayerFragment() {
 
     override fun startClip(url: String?) {
         player?.let { player ->
-            if (viewModel.quality?.name == AUDIO_ONLY_QUALITY) {
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                    setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
-                }.build()
-                binding.playerSurface.visibility = View.GONE
-            } else {
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                    setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
-                }.build()
-                binding.playerSurface.visibility = View.VISIBLE
-            }
+            applyVideoOutput(player)
             playbackService?.videoId = null
             playbackService?.offlineVideoId = null
             player.setMediaSource(
@@ -632,17 +605,7 @@ class ExoPlayerFragment : PlayerFragment() {
 
     override fun startOfflineVideo(url: String?, position: Long) {
         player?.let { player ->
-            if (viewModel.quality?.name == AUDIO_ONLY_QUALITY) {
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                    setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
-                }.build()
-                binding.playerSurface.visibility = View.GONE
-            } else {
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                    setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
-                }.build()
-                binding.playerSurface.visibility = View.VISIBLE
-            }
+            applyVideoOutput(player)
             val newId = requireArguments().getInt(KEY_OFFLINE_VIDEO_ID).takeIf { it != 0 }
             val position = if (playbackService?.offlineVideoId == newId && player.currentMediaItem != null) {
                 player.currentPosition
@@ -673,17 +636,7 @@ class ExoPlayerFragment : PlayerFragment() {
 
     override fun isCurrentlyPlaying(): Boolean = player?.isPlaying == true
 
-    override fun setTvScreenOffVideoDisabled(disabled: Boolean) {
-        if (tvScreenOffVideoDisabled == disabled) return
-        tvScreenOffVideoDisabled = disabled
-        val suppress = disabled || viewModel.hidden || viewModel.quality?.name == AUDIO_ONLY_QUALITY
-        player?.let { active ->
-            active.trackSelectionParameters = active.trackSelectionParameters.buildUpon().apply {
-                setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, suppress)
-            }.build()
-        }
-        setPlayerSurfaceVisible(!suppress)
-    }
+    override fun updateVideoOutput() = applyVideoOutput(player)
 
     override fun getCurrentPosition() = player?.currentPosition
 
@@ -843,21 +796,16 @@ class ExoPlayerFragment : PlayerFragment() {
                                 }
                                 viewModel.playlistUrl = null
                             } ?: player.prepare()
-                            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                                setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
+                            applyVideoOutput(player) {
                                 clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_VIDEO)
-                            }.build()
-                            binding.playerSurface.visibility = View.VISIBLE
+                            }
                         }
                         AUDIO_ONLY_QUALITY -> {
                             if (viewModel.usingProxy) {
                                 playbackService?.proxyMediaPlaylist = false
                                 viewModel.usingProxy = false
                             }
-                            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                                setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
-                            }.build()
-                            binding.playerSurface.visibility = View.GONE
+                            applyVideoOutput(player)
                             quality.url?.let {
                                 val position = player.currentPosition
                                 if (viewModel.qualities?.find { it.name == AUTO_QUALITY } != null) {
@@ -886,13 +834,11 @@ class ExoPlayerFragment : PlayerFragment() {
                                         viewModel.playlistUrl = null
                                     }
                                 } ?: player.prepare()
-                                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                                    setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
-                                    binding.playerSurface.visibility = View.VISIBLE
+                                applyVideoOutput(player) {
                                     selectQualityTrack(quality, player.currentTracks.groups)?.let { override ->
                                         setOverrideForType(override)
                                     }
-                                }.build()
+                                }
                             } else {
                                 player.currentMediaItem?.let {
                                     if (it.localConfiguration?.uri?.toString() != quality.url) {
@@ -902,10 +848,7 @@ class ExoPlayerFragment : PlayerFragment() {
                                         player.seekTo(position)
                                     }
                                 }
-                                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                                    setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
-                                }.build()
-                                binding.playerSurface.visibility = View.VISIBLE
+                                applyVideoOutput(player)
                             }
                         }
                     }

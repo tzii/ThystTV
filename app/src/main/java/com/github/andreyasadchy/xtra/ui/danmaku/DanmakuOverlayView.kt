@@ -28,6 +28,8 @@ class DanmakuOverlayView @JvmOverloads constructor(
 
     internal class RenderItem(
         val message: DanmakuMessage,
+        // Active comments keep the style used to schedule their width and exit time.
+        var rasterizer: DanmakuRasterizer,
         var bitmap: Bitmap?,
         var bitmapBytes: Int,
         val emoteKeys: Set<String>,
@@ -100,10 +102,7 @@ class DanmakuOverlayView @JvmOverloads constructor(
         }
 
         val needsRasterRefresh = prevTextSize != newSettings.textSize || prevShowEmotes != newSettings.showEmotes
-        updateViewportConfig()
-        if (needsRasterRefresh) {
-            rerasterizeAll()
-        }
+        updateViewportConfig(refreshStyle = needsRasterRefresh)
         invalidate()
     }
 
@@ -155,6 +154,7 @@ class DanmakuOverlayView @JvmOverloads constructor(
 
         val item = RenderItem(
             message = message,
+            rasterizer = rast,
             bitmap = bitmap,
             bitmapBytes = bytes,
             emoteKeys = emoteKeys,
@@ -262,10 +262,7 @@ class DanmakuOverlayView @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (scheduler != null && w > 0 && h > 0) {
-            updateViewportConfig()
-            if (oldh != h && oldh > 0) {
-                rerasterizeAll()
-            }
+            updateViewportConfig(refreshStyle = oldh != h)
         }
     }
 
@@ -307,11 +304,17 @@ class DanmakuOverlayView @JvmOverloads constructor(
             if (x + active.widthPx < 0f || x > width.toFloat()) return@forEachActive
             val payload = active.payload
             val bmp = payload.bitmap
+            val scale = min(1f, rast.metrics.lineHeightPx / active.heightPx)
+            val save = if (scale < 1f || bmp == null) canvas.save() else -1
+            if (scale < 1f) canvas.scale(scale, scale, x, active.yPx)
             if (bmp != null) {
                 canvas.drawBitmap(bmp, x, active.yPx, drawPaint)
             } else {
-                rast.drawDirect(canvas, payload.message, x, active.yPx, alpha, cache)
+                // Cache eviction can replace a cached image with longer fallback text.
+                canvas.clipRect(x, active.yPx, x + active.widthPx, active.yPx + active.heightPx)
+                payload.rasterizer.drawDirect(canvas, payload.message, x, active.yPx, alpha, cache)
             }
+            if (save >= 0) canvas.restoreToCount(save)
         }
     }
 
@@ -320,23 +323,23 @@ class DanmakuOverlayView @JvmOverloads constructor(
         val cache = DanmakuEmoteCache()
         emoteCache = cache
         bitmapBudget = DanmakuCommentBitmapBudget()
-        rasterizer = DanmakuRasterizer(resources.displayMetrics)
         scheduler = DanmakuLaneScheduler()
         emoteLoader = DanmakuEmoteLoader(context, cache, getLocalEmoteBytes)
         drawPaint.alpha = settings.alphaInt
         updateViewportConfig()
     }
 
-    private fun updateViewportConfig() {
+    private fun updateViewportConfig(refreshStyle: Boolean = false) {
         val sched = scheduler ?: return
-        val rast = rasterizer ?: return
         if (width <= 0 || height <= 0) return
 
-        rast.updateStyle(
-            textSize = settings.textSize,
-            viewportHeightPx = height,
-            shortScreenSidePx = shortScreenSidePx,
-        )
+        if (refreshStyle || rasterizer == null) {
+            rasterizer = DanmakuRasterizer(resources.displayMetrics).apply {
+                updateStyle(settings.textSize, height, shortScreenSidePx)
+            }
+            rerasterizePending()
+        }
+        val rast = rasterizer ?: return
         val topMargin = topInsetPx + (TOP_MARGIN_DP * density)
         val gapPx = HORIZONTAL_GAP_DP * density
         sched.updateConfig(
@@ -364,8 +367,8 @@ class DanmakuOverlayView @JvmOverloads constructor(
             val payload = active.payload
             if (key in payload.emoteKeys) {
                 releaseItemBitmap(payload)
-                val measured = rast.measure(payload.message, cache)
-                val newBmp = rast.rasterize(payload.message, measured, cache, budget)
+                val measured = DanmakuRasterizer.MeasuredComment(active.widthPx, active.heightPx)
+                val newBmp = payload.rasterizer.rasterize(payload.message, measured, cache, budget)
                 payload.bitmap = newBmp
                 payload.bitmapBytes = newBmp?.allocationByteCount ?: 0
                 updated = true
@@ -387,21 +390,14 @@ class DanmakuOverlayView @JvmOverloads constructor(
         if (updated) invalidate()
     }
 
-    private fun rerasterizeAll() {
+    private fun rerasterizePending() {
         val sched = scheduler ?: return
         val rast = rasterizer ?: return
         val cache = emoteCache ?: return
         val budget = bitmapBudget ?: return
-        sched.forEachActive { active ->
-            val payload = active.payload
-            releaseItemBitmap(payload)
-            val measured = rast.measure(payload.message, cache)
-            val newBmp = rast.rasterize(payload.message, measured, cache, budget)
-            payload.bitmap = newBmp
-            payload.bitmapBytes = newBmp?.allocationByteCount ?: 0
-        }
         sched.forEachPending { pending ->
             val payload = pending.payload
+            payload.rasterizer = rast
             releaseItemBitmap(payload)
             val measured = rast.measure(payload.message, cache)
             val newBmp = rast.rasterize(payload.message, measured, cache, budget)

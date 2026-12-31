@@ -122,7 +122,7 @@ internal class DanmakuEmoteLoader(
         targetHeightPx: Int,
         handle: InFlightHandle,
     ) {
-        val maxWidthPx = (targetHeightPx * MAX_EMOTE_ASPECT_RATIO).roundToInt().coerceAtLeast(targetHeightPx)
+        val maxWidthPx = maxEmoteWidthPx(targetHeightPx)
         var completedSynchronously = false
         val request = ImageRequest.Builder(appContext)
             .data(data)
@@ -212,5 +212,8 @@ internal class DanmakuEmoteLoader(
         private const val MAX_EMOTE_ASPECT_RATIO = 4.0f
         private const val MAX_EMOTE_HEIGHT_PX = 160
         internal const val MAX_CONCURRENT_LOADS = 48
+
+        fun maxEmoteWidthPx(targetHeightPx: Int): Int =
+            (targetHeightPx.coerceAtMost(MAX_EMOTE_HEIGHT_PX) * MAX_EMOTE_ASPECT_RATIO).roundToInt()
     }
 }

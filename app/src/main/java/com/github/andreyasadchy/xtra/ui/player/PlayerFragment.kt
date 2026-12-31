@@ -70,6 +70,8 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -463,10 +465,34 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     open fun toggleSubtitles(enabled: Boolean) {}
     open fun showPlaylistTags(mediaPlaylist: Boolean) {}
     open fun changeQuality(selectedQuality: VideoQuality?) {}
+
+    protected open fun changeQualityByUser(selectedQuality: VideoQuality?) = changeQuality(selectedQuality)
     open fun isRemotePlayback(): Boolean = false
     open fun isCurrentlyPlaying(): Boolean = false
-    open fun setTvScreenOffVideoDisabled(disabled: Boolean) {}
     protected open fun onPointsContextUpdated(streamId: String?, chatHandlesMinuteWatched: Boolean) {}
+
+    private var tvScreenOffActive = false
+    protected val videoSuppressed: Boolean
+        get() = tvScreenOffActive || viewModel.hidden || viewModel.quality?.name == AUDIO_ONLY_QUALITY
+
+    open fun setTvScreenOffVideoDisabled(disabled: Boolean) {
+        if (tvScreenOffActive == disabled) return
+        tvScreenOffActive = disabled
+        if (!isRemotePlayback()) updateVideoOutput()
+    }
+
+    protected open fun updateVideoOutput() {}
+
+    /** A quality override can change while the TV is dark. Apply it without enabling video. */
+    protected fun applyVideoOutput(player: Player?, configure: TrackSelectionParameters.Builder.() -> Unit = {}) {
+        val suppress = videoSuppressed
+        if (player != null) {
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply(configure)
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, suppress)
+                .build()
+        }
+        setPlayerSurfaceVisible(!suppress)
+    }
 
     internal fun enterTvScreenOff() {
         (activity as? MainActivity)?.enterTvScreenOff()
@@ -2295,9 +2321,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     audioOnly.visibility = View.VISIBLE
                     audioOnly.setOnClickListener {
                         if (viewModel.quality?.name == AUDIO_ONLY_QUALITY) {
-                            changeQuality(viewModel.previousQuality)
+                            changeQualityByUser(viewModel.previousQuality)
                         } else {
-                            changeQuality(viewModel.qualities?.find { it.name == AUDIO_ONLY_QUALITY })
+                            changeQualityByUser(viewModel.qualities?.find { it.name == AUDIO_ONLY_QUALITY })
                         }
                         viewModel.userHasChangedQuality = true
                         changePlayerMode()
@@ -3005,7 +3031,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private fun selectQualityOption(quality: VideoQuality?) {
         if (quality == null) return
         viewModel.userHasChangedQuality = true
-        changeQuality(quality)
+        changeQualityByUser(quality)
         changePlayerMode()
         setQualityText()
     }
@@ -4159,7 +4185,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     internal fun shouldPersistQualitySelection(profile: PlayerQualityNetworkProfile): Boolean =
         !applyingNetworkQuality && profile.qualityPreference(requireContext().prefs())?.substringBefore(" ") == "saved"
 
-    internal fun reapplyNetworkDefaultQuality(profile: PlayerQualityNetworkProfile) {
+    internal open fun reapplyNetworkDefaultQuality(profile: PlayerQualityNetworkProfile) {
         if (!isAdded || _binding == null || isRemotePlayback() || viewModel.hidden || viewModel.qualities.isNullOrEmpty()) return
         val autoSwitchEnabled = requireContext().prefs().getBoolean(C.PLAYER_AUTO_SWITCH_NETWORK_QUALITY, true)
         if (!shouldReapplyNetworkQuality(videoType, viewModel.userHasChangedQuality, autoSwitchEnabled, isLocalReplay())) return

@@ -86,7 +86,12 @@ internal class DanmakuRasterizer(
                     if (bmp != null) {
                         bmp.width.toFloat() + m.emoteSpacingPx * 2f
                     } else {
-                        fillPaint.measureText(segment.fallbackText)
+                        // Once admitted, the lane uses this width for both clearance and exit time.
+                        // Reserve the widest possible late image, including its two margins.
+                        max(
+                            fillPaint.measureText(segment.fallbackText),
+                            DanmakuEmoteLoader.maxEmoteWidthPx(m.emoteHeightPx) + m.emoteSpacingPx * 2f,
+                        )
                     }
                 }
             }

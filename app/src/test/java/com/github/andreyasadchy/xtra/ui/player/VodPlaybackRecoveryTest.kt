@@ -114,6 +114,69 @@ class VodPlaybackRecoveryTest {
     }
 
     @Test
+    fun tenValidatedReturnsCannotBypassTheRetryLimit() {
+        val h = Harness()
+        repeat(10) {
+            h.online = false
+            h.recovery.onConnectivityChanged(false)
+            h.fail()
+            h.online = true
+            h.recovery.onConnectivityChanged(true)
+        }
+        h.advance(60_000)
+        verify(h.player, times(5)).prepare()
+        assertTrue(h.recovery.isExhausted)
+        assertFalse(h.recovery.isRecovering)
+    }
+
+    @Test
+    fun pollSeeingValidationBeforeTheCallbackOnlySpendsOneAttempt() {
+        val h = Harness()
+        h.online = false
+        h.fail()
+        h.advance(1_000)
+        h.online = true
+        h.advance(1_000)
+        h.fail()
+        h.recovery.onConnectivityChanged(true)
+        h.advance(2_499)
+        verify(h.player, times(1)).prepare()
+        h.advance(1)
+        verify(h.player, times(2)).prepare()
+    }
+
+    @Test
+    fun cleanStopsAndDelayedRetriesShareTheBudgetUntilHealthyPlayback() {
+        val h = Harness()
+        repeat(10) {
+            h.online = false
+            h.state = Player.STATE_IDLE
+            h.error = null
+            h.recovery.onEvents(h.player, mock())
+            h.online = true
+            h.recovery.onConnectivityChanged(true)
+            if (it == 0) {
+                h.fail()
+                h.advance(2_499)
+                verify(h.player, times(1)).prepare()
+                h.advance(1)
+                verify(h.player, times(2)).prepare()
+            }
+        }
+        verify(h.player, times(5)).prepare()
+        assertTrue(h.recovery.isExhausted)
+
+        h.state = Player.STATE_READY
+        h.playing = true
+        h.recovery.onEvents(h.player, mock())
+        h.advance(30_000)
+        h.playing = false
+        h.fail()
+        h.advance(1_000)
+        verify(h.player, times(6)).prepare()
+    }
+
+    @Test
     fun permanentHttp403AndDecodingErrorsAreNeverRetried() {
         val h = Harness()
         val forbidden = HttpDataSource.InvalidResponseCodeException(

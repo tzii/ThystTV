@@ -86,7 +86,7 @@ class Media3Fragment : PlayerFragment() {
     private var pendingSourceStart: (() -> Unit)? = null
     /** A PiP Audio only tap waiting for this screen's start to be accepted and its qualities loaded. */
     private var audioOnlyPending = false
-    private var tvScreenOffVideoDisabled = false
+    private val onlineVod get() = videoType == VIDEO && !isLocalReplay()
     private var castUi: CastButton? = null
     private var castUiRequest = 0
     private val updateProgressAction = Runnable { if (view != null) updateProgress() }
@@ -135,7 +135,7 @@ class Media3Fragment : PlayerFragment() {
             controller?.let(::refreshSourceOwnership)
             if (controller?.isCommandAvailable(Player.COMMAND_SET_VIDEO_SURFACE) == true) {
                 controller.setVideoSurfaceView(binding.playerSurface)
-                if (viewModel.hidden || tvScreenOffVideoDisabled) {
+                if (videoSuppressed) {
                     binding.playerSurface.visibility = View.GONE
                 }
             }
@@ -164,7 +164,10 @@ class Media3Fragment : PlayerFragment() {
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_READY) markLiveRewindReady()
+                    if (playbackState == Player.STATE_READY) {
+                        markLiveRewindReady()
+                        if (onlineVod) restorePlaybackQuality()
+                    }
                     if (playbackState == Player.STATE_ENDED) handleLocalReplayEnded()
                     binding.bufferingIndicator.isVisible = playbackState == Player.STATE_BUFFERING
                     val showPlayButton = Util.shouldShowPlayButton(player)
@@ -278,10 +281,7 @@ class Media3Fragment : PlayerFragment() {
                     }
                     setSubtitlesButton()
                     if (!tracks.isEmpty) {
-                        if (viewModel.qualities?.find { it.name == AUTO_QUALITY } != null
-                            && viewModel.quality?.name != AUDIO_ONLY_QUALITY
-                            && !viewModel.hidden
-                            && !tvScreenOffVideoDisabled) {
+                        if (viewModel.qualities?.find { it.name == AUTO_QUALITY } != null && !videoSuppressed) {
                             changeQuality(viewModel.quality)
                         }
                         chatFragment?.startReplayChatLoad()
@@ -320,6 +320,7 @@ class Media3Fragment : PlayerFragment() {
                                         }
                                     }
                                     updateAvailableQualities(list)
+                                    if (onlineVod) restorePlaybackQuality()
                                     if (list != null || reason == Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE) {
                                         viewModel.updateQualities = false
                                     }
@@ -375,12 +376,7 @@ class Media3Fragment : PlayerFragment() {
                                             if (hideAds && viewModel.hidden) {
                                                 viewModel.hidden = false
                                                 player?.let { player ->
-                                                    if (viewModel.quality?.name != AUDIO_ONLY_QUALITY && !tvScreenOffVideoDisabled) {
-                                                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                                                            setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
-                                                        }.build()
-                                                        binding.playerSurface.visibility = View.VISIBLE
-                                                    }
+                                                    if (!videoSuppressed) applyVideoOutput(player)
                                                     player.volume = requireContext().prefs().getInt(C.PLAYER_VOLUME, 100) / 100f
                                                 }
                                             }
@@ -408,10 +404,8 @@ class Media3Fragment : PlayerFragment() {
             controller?.addListener(listener)
             controller?.let { updateStreamVolumeUi(it.volume) }
             playerListener = listener
-            if (!isRemotePlayback() && viewModel.restoreQuality) {
-                viewModel.restoreQuality = false
-                changeQuality(viewModel.previousQuality)
-            }
+            // The retained service may already be ready, with no future state change to observe.
+            restorePlaybackQuality()
             player?.sendCustomCommand(
                 SessionCommand(
                     PlaybackService.SET_SLEEP_TIMER, Bundle().apply {
@@ -526,16 +520,7 @@ class Media3Fragment : PlayerFragment() {
         val wasHidden = viewModel.hidden
         viewModel.hidden = false
         currentAdPlaylistUrl = null
-        if (wasHidden) {
-            player?.let { active ->
-                if (!isRemotePlayback() && !tvScreenOffVideoDisabled && viewModel.quality?.name != AUDIO_ONLY_QUALITY) {
-                    active.trackSelectionParameters = active.trackSelectionParameters.buildUpon().apply {
-                        setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
-                    }.build()
-                    setPlayerSurfaceVisible(true)
-                }
-            }
-        }
+        if (wasHidden && !isRemotePlayback() && !videoSuppressed) applyVideoOutput(player)
         sendSourceCommand(
             SessionCommand(
                 PlaybackService.START_STREAM, bundleOf(
@@ -572,12 +557,7 @@ class Media3Fragment : PlayerFragment() {
     override fun startVideo(url: String?, playbackPosition: Long?, multivariantPlaylist: Boolean) {
         if (player == null) return deferSourceStart { startVideo(url, playbackPosition, multivariantPlaylist) }
         player?.let { player ->
-            if (!isRemotePlayback()) {
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                    setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
-                }.build()
-                binding.playerSurface.visibility = View.VISIBLE
-            }
+            if (!isRemotePlayback()) applyVideoOutput(player)
             sendSourceCommand(
                 SessionCommand(
                     PlaybackService.START_VIDEO, bundleOf(
@@ -600,17 +580,7 @@ class Media3Fragment : PlayerFragment() {
     override fun startClip(url: String?) {
         if (player == null) return deferSourceStart { startClip(url) }
         player?.let { player ->
-            if (!isRemotePlayback() && viewModel.quality?.name == AUDIO_ONLY_QUALITY) {
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                    setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
-                }.build()
-                binding.playerSurface.visibility = View.GONE
-            } else if (!isRemotePlayback()) {
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                    setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
-                }.build()
-                binding.playerSurface.visibility = View.VISIBLE
-            }
+            if (!isRemotePlayback()) applyVideoOutput(player)
             sendSourceCommand(
                 SessionCommand(
                     PlaybackService.START_CLIP, bundleOf(
@@ -631,17 +601,7 @@ class Media3Fragment : PlayerFragment() {
     override fun startOfflineVideo(url: String?, position: Long) {
         if (player == null) return deferSourceStart { startOfflineVideo(url, position) }
         player?.let { player ->
-            if (!isRemotePlayback() && viewModel.quality?.name == AUDIO_ONLY_QUALITY) {
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                    setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
-                }.build()
-                binding.playerSurface.visibility = View.GONE
-            } else if (!isRemotePlayback()) {
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                    setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
-                }.build()
-                binding.playerSurface.visibility = View.VISIBLE
-            }
+            if (!isRemotePlayback()) applyVideoOutput(player)
             sendSourceCommand(
                 SessionCommand(
                     PlaybackService.START_OFFLINE_VIDEO, bundleOf(
@@ -676,6 +636,7 @@ class Media3Fragment : PlayerFragment() {
                 }
             })
             invalidateVodTokenFallback()
+            if (onlineVod && sourceRequest != null) viewModel.deferredNetworkProfile = null
             sourceRequest = request
             lastSourceCommand = sourceCommand
             rejectedStart = false
@@ -689,6 +650,7 @@ class Media3Fragment : PlayerFragment() {
 
     private fun acceptSourceStart() {
         acceptedStart = true
+        if (onlineVod) restorePlaybackQuality()
         applyPendingAudioOnly()
     }
 
@@ -992,18 +954,7 @@ class Media3Fragment : PlayerFragment() {
 
     override fun isCurrentlyPlaying(): Boolean = player?.isPlaying == true
 
-    override fun setTvScreenOffVideoDisabled(disabled: Boolean) {
-        if (tvScreenOffVideoDisabled == disabled) return
-        tvScreenOffVideoDisabled = disabled
-        if (isRemotePlayback()) return
-        val suppress = disabled || viewModel.hidden || viewModel.quality?.name == AUDIO_ONLY_QUALITY
-        player?.let { active ->
-            active.trackSelectionParameters = active.trackSelectionParameters.buildUpon().apply {
-                setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, suppress)
-            }.build()
-        }
-        setPlayerSurfaceVisible(!suppress)
-    }
+    override fun updateVideoOutput() = applyVideoOutput(player)
 
     override fun getCurrentPosition() = player?.currentPosition
 
@@ -1171,12 +1122,57 @@ class Media3Fragment : PlayerFragment() {
         }
     }
 
-    override fun changeQuality(selectedQuality: VideoQuality?) {
+    override fun reapplyNetworkDefaultQuality(profile: PlayerQualityNetworkProfile) {
+        if (!onlineVod) return super.reapplyNetworkDefaultQuality(profile)
+        if (!isAdded) return
+        viewModel.deferredNetworkProfile = profile
+        restorePlaybackQuality()
+    }
+
+    private fun restorePlaybackQuality() {
+        if (!isAdded || view == null || isRemotePlayback()) return
+        if (onlineVod) {
+            val controller = player ?: return
+            // Swapping an idle VoD's URI clears the error and cancels the service's retry.
+            // Wait for this screen's accepted source, including after a controller reconnect.
+            if (!acceptedStart || !controller.isConnected || controller.currentMediaItem == null ||
+                controller.playbackState != Player.STATE_READY || viewModel.qualities.isNullOrEmpty()
+            ) return
+            viewModel.deferredNetworkProfile?.let { profile ->
+                viewModel.deferredNetworkProfile = null
+                // During background audio this sets previousQuality for the single swap below.
+                super.reapplyNetworkDefaultQuality(profile)
+            }
+        }
+        if (viewModel.restoreQuality) {
+            viewModel.restoreQuality = false
+            changeQuality(viewModel.previousQuality)
+        }
+    }
+
+    override fun changeQualityByUser(selectedQuality: VideoQuality?) = applyQuality(selectedQuality, fromUser = true)
+
+    override fun changeQuality(selectedQuality: VideoQuality?) = applyQuality(selectedQuality, fromUser = false)
+
+    private fun applyQuality(selectedQuality: VideoQuality?, fromUser: Boolean) {
         if (isRemotePlayback()) return
+        if (onlineVod) {
+            if (!fromUser && player?.playbackState == Player.STATE_IDLE) return
+            if (fromUser) {
+                viewModel.deferredNetworkProfile = null
+                viewModel.restoreQuality = false
+            }
+        }
         viewModel.previousQuality = viewModel.quality
         viewModel.quality = selectedQuality
         viewModel.quality?.let { quality ->
             player?.let { player ->
+                // A prepared player buffers a replacement item itself. An explicit prepare on
+                // the controller rearms the service's retry budget, even if its idle event
+                // hasn't reached this fragment yet. Only the viewer may do that for a VoD.
+                fun prepareIfNeeded() {
+                    if (fromUser || videoType != VIDEO || isLocalReplay()) player.prepare()
+                }
                 player.currentMediaItem?.let { mediaItem ->
                     when (quality.name) {
                         AUTO_QUALITY -> {
@@ -1184,15 +1180,13 @@ class Media3Fragment : PlayerFragment() {
                                 if (mediaItem.localConfiguration?.uri != uri) {
                                     val position = player.sourceSwapPosition()
                                     player.setMediaItem(mediaItem.buildUpon().setUri(uri).build(), position)
-                                    player.prepare()
+                                    prepareIfNeeded()
                                 }
                                 viewModel.playlistUrl = null
-                            } ?: player.prepare()
-                            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                                setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
+                            } ?: prepareIfNeeded()
+                            applyVideoOutput(player) {
                                 clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_VIDEO)
-                            }.build()
-                            binding.playerSurface.visibility = View.VISIBLE
+                            }
                         }
                         AUDIO_ONLY_QUALITY -> {
                             if (viewModel.usingProxy) {
@@ -1205,17 +1199,14 @@ class Media3Fragment : PlayerFragment() {
                                 )
                                 viewModel.usingProxy = false
                             }
-                            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                                setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
-                            }.build()
-                            binding.playerSurface.visibility = View.GONE
+                            applyVideoOutput(player)
                             quality.url?.let {
                                 val position = player.sourceSwapPosition()
                                 if (viewModel.qualities?.find { it.name == AUTO_QUALITY } != null) {
                                     viewModel.playlistUrl = mediaItem.localConfiguration?.uri
                                 }
                                 player.setMediaItem(mediaItem.buildUpon().setUri(it).build(), position)
-                                player.prepare()
+                                prepareIfNeeded()
                             }
                         }
                         CHAT_ONLY_QUALITY -> {
@@ -1237,29 +1228,24 @@ class Media3Fragment : PlayerFragment() {
                                     player.currentMediaItem?.let {
                                         val position = player.sourceSwapPosition()
                                         player.setMediaItem(it.buildUpon().setUri(uri).build(), position)
-                                        player.prepare()
+                                        prepareIfNeeded()
                                         viewModel.playlistUrl = null
                                     }
-                                } ?: player.prepare()
-                                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                                    setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
-                                    binding.playerSurface.visibility = View.VISIBLE
+                                } ?: prepareIfNeeded()
+                                applyVideoOutput(player) {
                                     selectQualityTrack(quality, player.currentTracks.groups)?.let { override ->
                                         setOverrideForType(override)
                                     }
-                                }.build()
+                                }
                             } else {
                                 player.currentMediaItem?.let {
                                     if (it.localConfiguration?.uri?.toString() != quality.url) {
                                         val position = player.sourceSwapPosition()
                                         player.setMediaItem(it.buildUpon().setUri(quality.url).build(), position)
-                                        player.prepare()
+                                        prepareIfNeeded()
                                     }
                                 }
-                                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().apply {
-                                    setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, false)
-                                }.build()
-                                binding.playerSurface.visibility = View.VISIBLE
+                                applyVideoOutput(player)
                             }
                         }
                     }
@@ -1454,14 +1440,16 @@ class Media3Fragment : PlayerFragment() {
                                         }.build()
                                         binding.playerSurface.visibility = View.GONE
                                     }
-                                    if (requireContext().prefs().getBoolean(C.PLAYER_USE_BACKGROUND_AUDIO_TRACK, false)) {
+                                    if ((!onlineVod || player.playbackState != Player.STATE_IDLE) &&
+                                        requireContext().prefs().getBoolean(C.PLAYER_USE_BACKGROUND_AUDIO_TRACK, false)
+                                    ) {
                                         quality.url?.let { url ->
                                             val position = player.sourceSwapPosition()
                                             if (viewModel.qualities?.find { it.name == AUTO_QUALITY } != null) {
                                                 viewModel.playlistUrl = mediaItem.localConfiguration?.uri
                                             }
                                             player.setMediaItem(mediaItem.buildUpon().setUri(url).build(), position)
-                                            player.prepare()
+                                            if (videoType != VIDEO || isLocalReplay()) player.prepare()
                                         }
                                     }
                                 }

@@ -179,6 +179,8 @@ class PlayerViewModel @Inject constructor(
     var qualities: List<VideoQuality>? = null
     var quality: VideoQuality? = null
     var previousQuality: VideoQuality? = null
+    /** The last network handoff may outlive a controller or a recreation of this player. */
+    internal var deferredNetworkProfile: PlayerQualityNetworkProfile? = null
     var userHasChangedQuality = false
     var playlistUrl: Uri? = null
     var updateQualities = false
