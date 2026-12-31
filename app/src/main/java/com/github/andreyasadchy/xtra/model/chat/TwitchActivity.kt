@@ -14,12 +14,17 @@ internal data class TwitchActivity(val streak: Int?, val cheer: Int?) {
     companion object {
         private val twitchId = Regex("[1-9][0-9]{0,31}")
 
-        fun recent(messages: List<ChatMessage>, viewer: String?, channel: String?): TwitchActivity? {
+        fun recent(
+            messages: List<ChatMessage>,
+            viewer: String?,
+            channel: String?,
+            removed: (ChatMessage) -> Boolean = { false },
+        ): TwitchActivity? {
             if (viewer == null || channel == null || !twitchId.matches(viewer) || !twitchId.matches(channel)) return null
             var streak: Int? = null
             var cheer: Int? = null
             for (row in messages.asReversed()) {
-                if (row.userId != viewer || row.activityChannelId != channel || row.id.isNullOrBlank()) continue
+                if (row.userId != viewer || row.activityChannelId != channel || row.id.isNullOrBlank() || removed(row)) continue
                 streak = streak ?: row.watchStreak
                 cheer = cheer ?: row.bits
                 if (streak != null && cheer != null) break

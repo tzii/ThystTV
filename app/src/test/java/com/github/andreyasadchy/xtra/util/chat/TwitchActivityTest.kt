@@ -3,6 +3,7 @@ package com.github.andreyasadchy.xtra.util.chat
 import android.app.Application
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.model.chat.TwitchActivity
+import com.github.andreyasadchy.xtra.ui.chat.ChatModeration
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -55,6 +56,11 @@ class TwitchActivityTest {
         val rows = listOf(ChatUtils.parseChatMessage(notice, true), cheer("5"), cheer("30"), cheer("30"),
             cheer("500", "source-room-id=99;"), cheer("-1"), cheer("99999999999"))
         assertEquals(TwitchActivity(5, 30), TwitchActivity.recent(rows, "42", "88"))
+        val moderation = ChatModeration()
+        moderation.delete("cheer30")
+        assertEquals(TwitchActivity(5, 5), TwitchActivity.recent(rows, "42", "88", moderation::removed))
+        moderation.clear(com.github.andreyasadchy.xtra.model.chat.ChatMessage(userId = "42", timestamp = 100))
+        assertNull(TwitchActivity.recent(rows, "42", "88", moderation::removed))
         assertNull(TwitchActivity.recent(rows, null, "88"))
         assertNull(TwitchActivity.recent(rows, "11", "88"))
         assertNull(TwitchActivity.recent(rows, "42", "77"))
