@@ -122,6 +122,7 @@ class ChatViewModel @Inject constructor(
 
     /** Broadcast time of the moment on screen during a local rewind. Set by [ChatFragment] while its view exists. */
     var rewindClock: (() -> Long?)? = null
+    var onRewindTick: ((Long?) -> Unit)? = null
 
     val recentEmotes by lazy { playerRepository.loadRecentEmotesFlow() }
     val hasRecentEmotes = MutableStateFlow(false)
@@ -163,7 +164,8 @@ class ChatViewModel @Inject constructor(
     val thirdPartyEmotesUpdated = MutableSharedFlow<Unit>()
 
     private val messageStore = ChatMessageStore()
-    internal val moderation = ChatModeration()
+    internal var moderation = ChatModeration(messageStore)
+        private set
     var onModerationChanged: (() -> Unit)? = null
     private val chatPreferences = applicationContext.prefs()
     @Volatile private var messageFilter = readMessageFilter()
@@ -216,7 +218,7 @@ class ChatViewModel @Inject constructor(
         val log = savedChatChannel?.let(liveDvr::openChatLog) ?: return
         val replay = LiveChatReplay(
             log = log,
-            clock = { rewindClock?.invoke() },
+            clock = { rewindClock?.invoke().also { onRewindTick?.invoke(it) } },
             ownUserId = applicationContext.tokenPrefs().getString(C.USER_ID, null)?.takeIf { it.isNotBlank() },
             show = ::showMessage,
             clear = ::clearChatMessages,
@@ -2917,7 +2919,7 @@ class ChatViewModel @Inject constructor(
                     // Local replay drops timestamps after scheduling each row. Resolve file clears before then.
                     val removedIds = messages.mapNotNull { row -> row.id?.takeIf { fileModeration.removed(row) } }
                     viewModelScope.launch {
-                        removedIds.forEach(moderation::delete)
+                        moderation = ChatModeration().also { index -> removedIds.forEach(index::delete) }
                         chatReplayManagerLocal?.setMessages(messages, startTimeMs)
                     }
                 }

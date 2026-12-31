@@ -81,6 +81,20 @@ class ChatMessageStore(limit: Int = DEFAULT_LIMIT) {
         }
     }
 
+    /** Moderation can arrive before the main thread has drained a burst. Include those rows too. */
+    internal fun retainedAndQueued(): List<ChatMessage> = synchronized(messages) {
+        synchronized(pending) {
+            buildList {
+                addAll(messages)
+                for (operation in pending) when (operation) {
+                    is Operation.Append -> add(operation.message)
+                    is Operation.Prepend -> addAll(operation.messages)
+                    Operation.Clear -> Unit
+                }
+            }
+        }
+    }
+
     /** Applies every queued change in order. Call on the main thread, then notify the adapter with the result. */
     fun drain(): List<Change> = synchronized(messages) {
         val operations = synchronized(pending) {

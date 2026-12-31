@@ -43,5 +43,14 @@ internal fun ChatMessage.highlightLogin() = userLogin?.trim()?.lowercase()?.take
 }
 
 /** The renderer and Missed both check ordinary text tokens after skipping links and emotes. */
-internal fun ChatMessage.mentionsViewer(token: String, viewer: String?) =
-    !viewer.isNullOrBlank() && userId != null && !userLogin.equals(viewer, true) && token.contains(viewer, true)
+internal fun ChatMessage.mentionsViewer(token: String, viewer: String?): Boolean {
+    if (viewer.isNullOrBlank() || userId == null || userLogin.equals(viewer, true)) return false
+    var at = token.indexOf(viewer, ignoreCase = true)
+    while (at >= 0) {
+        if (!token.getOrNull(at - 1).isLoginChar() && !token.getOrNull(at + viewer.length).isLoginChar()) return true
+        at = token.indexOf(viewer, at + 1, ignoreCase = true)
+    }
+    return false
+}
+
+private fun Char?.isLoginChar() = this == '_' || this?.isLetterOrDigit() == true
