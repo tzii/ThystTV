@@ -39,6 +39,33 @@ internal class MissedChat {
 
     fun invalidate() = matches.clear()
 
+    // A viewer's own row can already be in the transcript ahead of the rewind clock.
+    // Rebuild only when a tick crosses a row boundary or the clock disappears/returns.
+    private var hasTime = false
+    private var lastVisible = Long.MIN_VALUE
+    private var firstFuture = Long.MAX_VALUE
+
+    fun needsRewindUpdate(now: Long?): Boolean =
+        if (now == null) hasTime else !hasTime || now < lastVisible || now >= firstFuture
+
+    fun collectRewind(
+        retained: List<ChatMessage>,
+        moderation: ChatModeration,
+        through: Long?,
+        matchesRule: (ChatMessage) -> Boolean,
+    ): List<Match> {
+        hasTime = through != null
+        if (through == null) return emptyList()
+        lastVisible = Long.MIN_VALUE
+        firstFuture = Long.MAX_VALUE
+        for (row in retained) {
+            val time = row.timestamp ?: continue
+            if (time <= through) lastVisible = maxOf(lastVisible, time)
+            else firstFuture = minOf(firstFuture, time)
+        }
+        return collect(retained, moderation, through, matchesRule)
+    }
+
     fun collect(
         retained: List<ChatMessage>,
         moderation: ChatModeration,

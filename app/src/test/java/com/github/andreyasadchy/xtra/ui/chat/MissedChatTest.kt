@@ -96,6 +96,41 @@ class MissedChatTest {
         assertTrue(collect().isEmpty())
     }
 
+    @Test fun `a quiet rewind releases early highlights on time without waiting for another chat row`() {
+        val log = LiveChatLog { 0 }
+        var now: Long? = 1000
+        var entries = emptyList<MissedChat.Match>()
+        fun refresh() {
+            entries = missed.collectRewind(store.messages, moderation, now, rules::matchesChatLine)
+        }
+        val replay = LiveChatReplay(log, {
+            if (missed.needsRewindUpdate(now)) refresh()
+            now
+        }, "friend", { store.append(it) }, { store.clear() })
+        replay.step()
+        val early = line(2000)
+        log.add(early)
+        assertTrue(replay.showsNow(early))
+        store.append(early)
+        store.drain()
+        refresh()
+        assertTrue(entries.isEmpty())
+        assertTrue(!missed.needsRewindUpdate(1999L))
+        now = 2000
+        replay.step()
+        assertTrue(store.drain().isEmpty())
+        assertEquals(early, entries.single().row)
+        now = 1900 // small backward correction does not rebuild the replay transcript
+        replay.step()
+        assertTrue(entries.isEmpty())
+        now = 2100
+        replay.step()
+        assertEquals(early, entries.single().row)
+        now = null
+        replay.step()
+        assertTrue(entries.isEmpty())
+    }
+
     @Test fun `a different channel and edited rules never inherit the old session`() {
         moderation.delete("1")
         store.append(line(1))
