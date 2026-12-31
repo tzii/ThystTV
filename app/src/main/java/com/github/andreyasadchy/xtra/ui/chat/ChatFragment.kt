@@ -49,6 +49,7 @@ import com.github.andreyasadchy.xtra.databinding.FragmentChatBinding
 import com.github.andreyasadchy.xtra.model.chat.ChatMessage
 import com.github.andreyasadchy.xtra.model.chat.Emote
 import com.github.andreyasadchy.xtra.model.ui.Stream
+import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragment
 import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.common.BaseNetworkFragment
 import com.github.andreyasadchy.xtra.ui.danmaku.DanmakuChatSource
@@ -1439,6 +1440,12 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                 )
             }
         }
+    }
+
+    override fun onPause() {
+        // ViewPager2 keeps the other channel tabs started and their views attached.
+        if (parentFragment is ChannelPagerFragment) missedPanel?.close(restoreFocus = false)
+        super.onPause()
     }
 
     override fun onStop() {

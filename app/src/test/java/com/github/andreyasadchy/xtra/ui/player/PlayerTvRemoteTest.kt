@@ -29,6 +29,7 @@ import com.github.andreyasadchy.xtra.model.VideoQuality
 import com.github.andreyasadchy.xtra.model.chat.ChatMessage
 import com.github.andreyasadchy.xtra.model.ui.Game
 import com.github.andreyasadchy.xtra.ui.UiTestRender
+import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragment
 import com.github.andreyasadchy.xtra.ui.chat.ChatFragment
 import com.github.andreyasadchy.xtra.ui.chat.MissedChat
 import com.github.andreyasadchy.xtra.ui.chat.MissedChatSheet
@@ -168,6 +169,42 @@ class PlayerTvRemoteTest {
         assertFalse(minimized)
         dispatcher.onBackPressed()
         assertTrue(minimized)
+    }
+
+    @Test fun `switching away from channel chat releases Back even with its view attached`() {
+        val chat = FragmentChatBinding.inflate(LayoutInflater.from(context))
+        activity.get().setContentView(chat.root)
+        val dispatcher = activity.get().onBackPressedDispatcher
+        val sheet = MissedChatSheet(chat) { dispatcher.addCallback(activity.get(), it) }
+        val page = ChatFragment()
+        ReflectionHelpers.setField(page, "mParentFragment", ChannelPagerFragment())
+        ReflectionHelpers.setField(page, "missedPanel", sheet)
+        chat.missed.performClick()
+        assertTrue(sheet.back.isEnabled)
+        page.onPause()
+        assertTrue(chat.root.isAttachedToWindow)
+        assertFalse(sheet.back.isEnabled)
+        assertEquals(View.GONE, chat.missedSheet.root.visibility)
+    }
+
+    @Test fun `opening the notification while expanded keeps Missed first on Back`() {
+        val (fragment, binding) = player()
+        val chat = FragmentChatBinding.inflate(LayoutInflater.from(context), binding.chatFragmentContainer, true)
+        val dispatcher = activity.get().onBackPressedDispatcher
+        val sheet = MissedChatSheet(chat) { dispatcher.addCallback(activity.get(), it) }
+        Mockito.doReturn(activity.get()).`when`(fragment).viewLifecycleOwner
+        ReflectionHelpers.setField(fragment, "viewModel\$delegate", lazyOf(Mockito.mock(PlayerViewModel::class.java)))
+        fragment.isPortrait = true
+        fragment.isMaximized = false
+        fragment.maximize()
+        chat.missed.performClick()
+        assertTrue(sheet.back.isEnabled)
+        fragment.maximize()
+        dispatcher.onBackPressed()
+        assertFalse(sheet.back.isEnabled)
+        assertEquals(View.VISIBLE, binding.playerControls.root.visibility)
+        dispatcher.onBackPressed()
+        assertEquals(View.GONE, binding.playerControls.root.visibility)
     }
 
     @Test fun `live controls use a visible action when play pause is hidden`() {
