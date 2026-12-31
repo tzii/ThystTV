@@ -163,7 +163,8 @@ class ChatViewModel @Inject constructor(
     val thirdPartyEmotesUpdated = MutableSharedFlow<Unit>()
 
     private val messageStore = ChatMessageStore()
-    internal val moderation = ChatModeration()
+    internal var moderation = ChatModeration(messageStore)
+        private set
     var onModerationChanged: (() -> Unit)? = null
     private val chatPreferences = applicationContext.prefs()
     @Volatile private var messageFilter = readMessageFilter()
@@ -2917,7 +2918,7 @@ class ChatViewModel @Inject constructor(
                     // Local replay drops timestamps after scheduling each row. Resolve file clears before then.
                     val removedIds = messages.mapNotNull { row -> row.id?.takeIf { fileModeration.removed(row) } }
                     viewModelScope.launch {
-                        removedIds.forEach(moderation::delete)
+                        moderation = ChatModeration().also { index -> removedIds.forEach(index::delete) }
                         chatReplayManagerLocal?.setMessages(messages, startTimeMs)
                     }
                 }
