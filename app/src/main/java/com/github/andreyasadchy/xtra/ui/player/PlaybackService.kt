@@ -161,6 +161,11 @@ class PlaybackService : MediaSessionService() {
     /** A Cast setting restored from another build must not switch Cast on in one without it. */
     private fun castEnabled() = BuildFeatures.cast && prefs().getBoolean(C.PLAYER_CAST, false)
 
+    internal fun onControllerPrepare() {
+        liveRecovery?.onExplicitPrepare()
+        vodRecovery?.onExplicitPrepare()
+    }
+
     override fun onCreate() {
         super.onCreate()
         val sourceFactory = ConfiguredMediaSourceFactory(DefaultMediaSourceFactory(this))
@@ -305,8 +310,7 @@ class PlaybackService : MediaSessionService() {
             this,
             bridge.guardCommands(object : ForwardingSimpleBasePlayer(player) {
                 override fun handlePrepare(): ListenableFuture<*> {
-                    liveRecovery?.onExplicitPrepare()
-                    vodRecovery?.onExplicitPrepare()
+                    onControllerPrepare()
                     return super.handlePrepare()
                 }
 

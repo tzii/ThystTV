@@ -52,7 +52,6 @@ class MediaPlayerFragment : PlayerFragment() {
         get() = playbackService?.player
     private var surfaceHolderCallback: SurfaceHolder.Callback? = null
     private var surfaceCreated = false
-    private var tvScreenOffVideoDisabled = false
     private val updateProgressAction = Runnable { if (view != null) updateProgress() }
 
     override fun onStart() {
@@ -62,7 +61,7 @@ class MediaPlayerFragment : PlayerFragment() {
 
             override fun surfaceCreated(holder: SurfaceHolder) {
                 surfaceCreated = true
-                if (viewModel.started && binding.playerSurface.isVisible) {
+                if (viewModel.started && !videoSuppressed && binding.playerSurface.isVisible) {
                     player?.setDisplay(binding.playerSurface.holder)
                 }
             }
@@ -78,7 +77,7 @@ class MediaPlayerFragment : PlayerFragment() {
                 if (view != null) {
                     val binder = service as MediaPlayerService.ServiceBinder
                     playbackService = binder.getService()
-                    if (surfaceCreated && binding.playerSurface.isVisible) {
+                    if (surfaceCreated && !videoSuppressed && binding.playerSurface.isVisible) {
                         player?.setDisplay(binding.playerSurface.holder)
                     }
                     playbackService?.preparedListener = MediaPlayer.OnPreparedListener { player ->
@@ -314,10 +313,7 @@ class MediaPlayerFragment : PlayerFragment() {
                 if (multivariantPlaylist) {
                     // Recording startup errors return to live; any other error keeps its old behavior.
                     viewLifecycleOwner.lifecycleScope.launch(CoroutineExceptionHandler { _, error -> if (!handleLiveRewindFailure()) throw error }) {
-                        if (surfaceCreated) {
-                            player.setDisplay(binding.playerSurface.holder)
-                        }
-                        binding.playerSurface.visibility = View.VISIBLE
+                        updateVideoOutput()
                         val newId = requireArguments().getString(KEY_VIDEO_ID)?.toLongOrNull()
                         val position = if (playbackService?.videoId == newId && player.duration != -1) {
                             player.currentPosition.toLong().takeIf { it > 0 } ?: playbackPosition ?: 0
@@ -454,10 +450,7 @@ class MediaPlayerFragment : PlayerFragment() {
                         }
                     }
                 } else {
-                    if (surfaceCreated) {
-                        player.setDisplay(binding.playerSurface.holder)
-                    }
-                    binding.playerSurface.visibility = View.VISIBLE
+                    updateVideoOutput()
                     val newId = requireArguments().getString(KEY_VIDEO_ID)?.toLongOrNull()
                     val position = if (playbackService?.videoId == newId && player.duration != -1) {
                         player.currentPosition.toLong().takeIf { it > 0 } ?: playbackPosition ?: 0
@@ -487,15 +480,7 @@ class MediaPlayerFragment : PlayerFragment() {
     override fun startClip(url: String?) {
         player?.let { player ->
             if (url != null) {
-                if (viewModel.quality?.name == AUDIO_ONLY_QUALITY) {
-                    player.setDisplay(null)
-                    binding.playerSurface.visibility = View.GONE
-                } else {
-                    if (surfaceCreated) {
-                        player.setDisplay(binding.playerSurface.holder)
-                    }
-                    binding.playerSurface.visibility = View.VISIBLE
-                }
+                updateVideoOutput()
                 playbackService?.videoId = null
                 playbackService?.offlineVideoId = null
                 playbackService?.title = playbackTitle()
@@ -517,15 +502,7 @@ class MediaPlayerFragment : PlayerFragment() {
     override fun startOfflineVideo(url: String?, position: Long) {
         player?.let { player ->
             if (url != null) {
-                if (viewModel.quality?.name == AUDIO_ONLY_QUALITY) {
-                    player.setDisplay(null)
-                    binding.playerSurface.visibility = View.GONE
-                } else {
-                    if (surfaceCreated) {
-                        player.setDisplay(binding.playerSurface.holder)
-                    }
-                    binding.playerSurface.visibility = View.VISIBLE
-                }
+                updateVideoOutput()
                 val newId = requireArguments().getInt(KEY_OFFLINE_VIDEO_ID).takeIf { it != 0 }
                 val position = if (playbackService?.offlineVideoId == newId && player.duration != -1) {
                     player.currentPosition.toLong().takeIf { it > 0 } ?: position
@@ -553,17 +530,14 @@ class MediaPlayerFragment : PlayerFragment() {
 
     override fun isCurrentlyPlaying(): Boolean = runCatching { player?.isPlaying == true }.getOrDefault(false)
 
-    override fun setTvScreenOffVideoDisabled(disabled: Boolean) {
-        if (tvScreenOffVideoDisabled == disabled) return
-        tvScreenOffVideoDisabled = disabled
-        val suppress = disabled || viewModel.quality?.name == AUDIO_ONLY_QUALITY
+    override fun updateVideoOutput() {
+        val suppress = videoSuppressed
         if (suppress) {
             player?.setDisplay(null)
-            setPlayerSurfaceVisible(false)
-        } else {
-            if (surfaceCreated && view != null) player?.setDisplay(binding.playerSurface.holder)
-            setPlayerSurfaceVisible(true)
+        } else if (surfaceCreated && view != null) {
+            player?.setDisplay(binding.playerSurface.holder)
         }
+        setPlayerSurfaceVisible(!suppress)
     }
 
     override fun getCurrentPosition(): Long? = player?.currentPosition?.toLong()
@@ -684,10 +658,7 @@ class MediaPlayerFragment : PlayerFragment() {
                     playbackService?.updatePlayingState()
                     updatePlayingState()
                 } else {
-                    if (quality.name == AUDIO_ONLY_QUALITY) {
-                        player.setDisplay(null)
-                        binding.playerSurface.visibility = View.GONE
-                    }
+                    if (videoSuppressed) updateVideoOutput()
                     quality.url?.let { url ->
                         // Chat only stops (or never prepares) the live source. It has no pause or seek state.
                         val leavingChatOnly = viewModel.previousQuality?.name == CHAT_ONLY_QUALITY
@@ -703,12 +674,7 @@ class MediaPlayerFragment : PlayerFragment() {
                         playbackService?.startOnPrepared = shouldStart
                         player.prepareAsync()
                     }
-                    if (quality.name != AUDIO_ONLY_QUALITY) {
-                        if (surfaceCreated) {
-                            player.setDisplay(binding.playerSurface.holder)
-                        }
-                        binding.playerSurface.visibility = View.VISIBLE
-                    }
+                    if (!videoSuppressed) updateVideoOutput()
                 }
                 val connectivityManager = requireContext().getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
                 val networkCapabilities = connectivityManager.getNetworkCapabilities(connectivityManager.activeNetwork)

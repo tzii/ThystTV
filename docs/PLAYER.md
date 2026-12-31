@@ -1110,6 +1110,9 @@ switching between Wi-Fi, metered Wi-Fi, and cellular quality presets for live st
 VoDs unless the viewer chose a quality manually.
 
 - Clips, offline downloads, local DVR replays, and remote Cast sessions are excluded.
+- An idle Media3 VoD defers a network preset until playback is ready. Track and playlist
+  changes keep the current retry count. Only a viewer's quality selection can issue a
+  controller Prepare from this path.
 - On VoDs where `chat_only` is unavailable, a `chat_only` cellular/metered preset falls back to
   `audio_only` rather than jumping to source/auto video.
 - Active Picture-in-Picture windows ignore network handoffs that would drop video (`audio_only` /
@@ -1215,6 +1218,9 @@ with Twitch's private GraphQL endpoints (`queryUserViewedVideo` / `updateUserVie
 - **VoD reconnect recovery (`VodPlaybackRecovery`)**: Bounded reconnect recovery in
   `PlaybackService` resumes online VoDs and clips after transient network failures or
   brief connection losses that stopped playback, preserving exact playback position.
+  Stopping cleanly on network loss and expediting a scheduled retry both consume
+  an attempt. Network flaps cannot keep resetting the retry budget. A first
+  outage after exhausting online retries can still grant one recovery episode.
   Paused playback, permanent errors (403/404/decoding), Cast, offline downloads, and
   local DVR replays are untouched.
 - **Live-edge auto-return (`LiveRewind`)**: Stepping forward (`+10s`), scrubbing onto
@@ -1230,7 +1236,8 @@ with Twitch's private GraphQL endpoints (`queryUserViewedVideo` / `updateUserVie
   before activation.
 - **Android TV Screen-Off mode (`TvScreenOffPolicy`)**: **More → Screen off** on TV
   blacks out the display and suppresses video decoding while audio keeps playing.
-  Volume keys pass through silently; any other remote key wakes the screen cleanly
+  Quality changes, including automatic metered-network changes, must keep video
+  suppressed until wake. Volume keys pass through silently. Any other remote key wakes the screen
   while consuming its DOWN/UP pair.
 - **Chat-hidden Channel Points (`ChannelPointsWatcher`)**: `PlaybackService` (with a
   fragment fallback for legacy backends) collects Channel Points bonus chests and
@@ -1238,6 +1245,13 @@ with Twitch's private GraphQL endpoints (`queryUserViewedVideo` / `updateUserVie
   disconnected, backgrounded, or signed in without a web token (such as TV login).
 
 ## Scrolling Danmaku overlay
+
+The first comment using an uncached emote reserves its maximum rendered width.
+Loading a wide image cannot expand a moving comment into the next one. This can
+leave extra space for a narrow emote until a later comment uses the cached image.
+On resize, moving comments retain the original style, width and expiry, including
+when an emote arrives late. They scale down if lanes shrink. Pending and new
+comments use the current size.
 
 Optional right-to-left scrolling chat overlay isolated in `ui/danmaku/` and off by default (`C.DANMAKU_ENABLED`).
 

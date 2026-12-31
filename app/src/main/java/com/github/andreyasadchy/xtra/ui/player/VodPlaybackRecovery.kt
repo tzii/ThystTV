@@ -80,23 +80,17 @@ internal class VodPlaybackRecovery(
         if (player.playbackState != Player.STATE_IDLE) return
         val error = player.playerError
         if (error != null && !LivePlaybackRecovery.isTransient(error)) return
-        // If a retry is already waiting for connectivity, let it fire immediately.
-        if (retry != null) {
-            cancelRetry()
-            player.prepare()
-            return
-        }
-        if (error == null) {
-            // Stopped cleanly by onNetworkLost() while playWhenReady remained true: resume immediately.
-            attempts = 0
-            networkResumeUsed = false
-            player.prepare()
-        } else if (!networkResumeUsed) {
-            // Exhausted retries during outage; connectivity just returned -> grant one fresh episode.
+        if (attempts >= DELAYS.size) {
+            // Only a first outage after exhausting online retries can open a fresh episode.
+            if (networkResumeUsed || error == null) return
             networkResumeUsed = true
             attempts = 0
             schedule()
+            return
         }
+        // A clean stop and an expedited error retry both spend the next attempt.
+        cancelRetry()
+        prepareForRecovery(networkReturn = true)
     }
 
     override fun onPlayerError(error: PlaybackException) {
@@ -113,8 +107,8 @@ internal class VodPlaybackRecovery(
         if (!sameSource(owner, player.currentMediaItem)) {
             cancelCallbacks()
             owner = player.currentMediaItem
-            attempts = 0
-            networkResumeUsed = false
+            // A quality change can replace the URI of the same VoD. PlaybackService calls
+            // startSource for actual source changes, including reopening the same ID.
         }
         if (!eligible()) {
             cancelCallbacks()
@@ -162,6 +156,16 @@ internal class VodPlaybackRecovery(
         player.currentMediaItem != null &&
         player.deviceInfo.playbackType != DeviceInfo.PLAYBACK_TYPE_REMOTE
 
+    private fun prepareForRecovery(networkReturn: Boolean) {
+        owner = player.currentMediaItem
+        if (networkReturn) {
+            networkResumeUsed = true
+            offlineObserved = false
+        }
+        attempts++
+        player.prepare()
+    }
+
     private fun schedule() {
         if (retry != null || attempts >= DELAYS.size) return
         owner = player.currentMediaItem
@@ -184,11 +188,11 @@ internal class VodPlaybackRecovery(
                     return
                 }
                 retry = null
-                attempts++
                 if (player.playbackState == Player.STATE_IDLE &&
                     player.playerError?.let { LivePlaybackRecovery.isTransient(it) } == true
                 ) {
-                    player.prepare()
+                    // The poll can see validation before the connectivity callback.
+                    prepareForRecovery(networkReturn = offlineObserved)
                 }
             }
         }
