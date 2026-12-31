@@ -187,6 +187,10 @@
     <string name="chat_filter_users_summary" tools:ignore="MissingTranslation">Enter usernames separated by commas. Applies to new and reloaded messages.</string>
     <string name="chat_filter_phrases" tools:ignore="MissingTranslation">Hide chat by word or phrase</string>
     <string name="chat_filter_phrases_summary" tools:ignore="MissingTranslation">Enter words or phrases separated by commas. Applies to new and reloaded messages.</string>
+    <string name="highlight_sender" tools:ignore="MissingTranslation">Highlight this sender</string>
+    <string name="remove_sender_highlight" tools:ignore="MissingTranslation">Remove sender highlight</string>
+    <string name="chat_missed" tools:ignore="MissingTranslation">Missed · %1$d</string>
+    <string name="chat_missed_empty" tools:ignore="MissingTranslation">No mentions or highlights left in this chat.</string>
     <string name="chat_highlight_users" tools:ignore="MissingTranslation">Highlight chat from users</string>
     <string name="chat_highlight_users_summary" tools:ignore="MissingTranslation">Enter usernames separated by commas. Leave empty to turn off.</string>
     <string name="chat_highlight_phrases" tools:ignore="MissingTranslation">Highlight chat by word or phrase</string>

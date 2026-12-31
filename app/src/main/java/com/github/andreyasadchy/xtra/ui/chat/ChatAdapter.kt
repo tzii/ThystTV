@@ -5,6 +5,7 @@ import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.text.TextUtils
 import android.text.method.LinkMovementMethod
+import android.util.Patterns
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -22,6 +23,7 @@ import com.github.andreyasadchy.xtra.model.chat.TwitchBadge
 import com.github.andreyasadchy.xtra.model.chat.TwitchEmote
 import com.github.andreyasadchy.xtra.ui.view.ChatMessageTextView
 import com.github.andreyasadchy.xtra.util.chat.ChatAdapterUtils
+import com.github.andreyasadchy.xtra.util.chat.matchCheerEmote
 import com.google.android.material.color.MaterialColors
 import java.util.Random
 
@@ -85,6 +87,31 @@ class ChatAdapter(
             field = value
             if (itemCount > 0) notifyItemRangeChanged(0, itemCount)
         }
+    internal val hasMissedRules get() = highlights != null || !loggedInUser.isNullOrBlank()
+
+    /** Rows outside the viewport never bind. Match them without building spans or loading images. */
+    internal fun matchesMissed(row: ChatMessage): Boolean {
+        if (highlights?.matchesChatLine(row) == true) return true
+        val body = row.message ?: return false
+        if (!row.mentionsViewer(body, loggedInUser)) return false
+        val personal = if (showPersonalEmotes) {
+            synchronized(stvUsers) { stvUsers[row.userId] }?.emoteSetId?.let {
+                synchronized(personalEmoteSets) { personalEmoteSets[it] }
+            }
+        } else null
+        var start = 0
+        for (word in body.split(' ')) {
+            if (row.mentionsViewer(word, loggedInUser) &&
+                !Patterns.WEB_URL.matcher(word).matches() && thirdPartyEmotes[word] == null &&
+                personal?.none { it.name == word } != false &&
+                row.emotes?.none { it.begin == body.codePointCount(0, start) } != false &&
+                (row.bits == null || synchronized(cheerEmotes) { matchCheerEmote(word, cheerEmotes) } == null)
+            ) return true
+            start += word.length + 1
+        }
+        return false
+    }
+
     /** Set while the list floats over video; null on an app surface. */
     var overlayStyle: ChatOverlayStyle? = null
         private set

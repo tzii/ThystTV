@@ -33,6 +33,7 @@ import com.github.andreyasadchy.xtra.model.chat.StvUser
 import com.github.andreyasadchy.xtra.model.chat.TwitchBadge
 import com.github.andreyasadchy.xtra.model.chat.TwitchEmote
 import com.github.andreyasadchy.xtra.ui.chat.EmoteNameIndex
+import com.github.andreyasadchy.xtra.ui.chat.mentionsViewer
 import com.github.andreyasadchy.xtra.ui.view.CenteredImageSpan
 import com.github.andreyasadchy.xtra.ui.view.NamePaintImageSpan
 import com.github.andreyasadchy.xtra.ui.view.NamePaintSpan
@@ -650,12 +651,7 @@ object ChatAdapterUtils {
                 if (value.startsWith('@') && useBoldNames) {
                     builder.setSpan(StyleSpan(Typeface.BOLD), builderIndex, builderIndex + value.length, SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                if (!wasMentioned &&
-                    !loggedInUser.isNullOrBlank() &&
-                    value.contains(loggedInUser, true) &&
-                    chatMessage.userId != null &&
-                    chatMessage.userLogin != loggedInUser
-                ) {
+                if (!wasMentioned && chatMessage.mentionsViewer(value, loggedInUser)) {
                     wasMentioned = true
                 }
                 previousImage = null

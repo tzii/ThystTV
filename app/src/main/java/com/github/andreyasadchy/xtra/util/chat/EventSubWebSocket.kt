@@ -54,6 +54,8 @@ class EventSubWebSocket(
         suspend fun onWelcomeMessage(sessionId: String) {}
         suspend fun onChatMessage(event: JSONObject, timestamp: String?) {}
         suspend fun onUserNotice(event: JSONObject, timestamp: String?) {}
+        suspend fun onMessageDeleted(event: JSONObject) {}
+        suspend fun onUserCleared(event: JSONObject, timestamp: String?) {}
         suspend fun onClearChat(event: JSONObject, timestamp: String?) {}
         suspend fun onRoomState(event: JSONObject, timestamp: String?) {}
         suspend fun onDisconnect(message: String, fullMsg: String?) {}
@@ -83,6 +85,8 @@ class EventSubWebSocket(
                                 when (metadata.optString("subscription_type")) {
                                     "channel.chat.message" -> listener.onChatMessage(event, timestamp)
                                     "channel.chat.notification" -> listener.onUserNotice(event, timestamp)
+                                    "channel.chat.message_delete" -> listener.onMessageDeleted(event)
+                                    "channel.chat.clear_user_messages" -> listener.onUserCleared(event, timestamp)
                                     "channel.chat.clear" -> listener.onClearChat(event, timestamp)
                                     "channel.chat_settings.update" -> listener.onRoomState(event, timestamp)
                                 }

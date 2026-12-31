@@ -148,6 +148,16 @@
                 tools:visibility="visible" />
 
             <Button
+                android:id="@+id/highlightSender"
+                style="?attr/bottomSheetButtonStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:focusable="true"
+                android:text="@string/highlight_sender"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+            <Button
                 android:id="@+id/copyMessage"
                 style="?attr/bottomSheetButtonStyle"
                 android:layout_width="match_parent"

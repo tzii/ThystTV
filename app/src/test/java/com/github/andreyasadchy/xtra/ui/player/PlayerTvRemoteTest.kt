@@ -20,12 +20,19 @@ import androidx.core.view.ViewCompat
 import androidx.appcompat.app.AppCompatActivity
 import androidx.test.platform.app.InstrumentationRegistry
 import com.github.andreyasadchy.xtra.R
+import com.github.andreyasadchy.xtra.databinding.DialogChatMessageClickBinding
+import com.github.andreyasadchy.xtra.databinding.FragmentChatBinding
 import com.github.andreyasadchy.xtra.databinding.FragmentPlayerBinding
 import com.github.andreyasadchy.xtra.databinding.LayoutPlayerSpeedPopupBinding
 import com.github.andreyasadchy.xtra.databinding.LayoutPlayerVolumeOverlayBinding
 import com.github.andreyasadchy.xtra.model.VideoQuality
+import com.github.andreyasadchy.xtra.model.chat.ChatMessage
 import com.github.andreyasadchy.xtra.model.ui.Game
 import com.github.andreyasadchy.xtra.ui.UiTestRender
+import com.github.andreyasadchy.xtra.ui.chat.ChatFragment
+import com.github.andreyasadchy.xtra.ui.chat.MissedChat
+import com.github.andreyasadchy.xtra.ui.chat.MissedChatSheet
+import com.github.andreyasadchy.xtra.ui.chat.bindHighlightSender
 import com.github.andreyasadchy.xtra.ui.main.MainActivity
 import com.github.andreyasadchy.xtra.ui.main.TvResumeStore
 import com.github.andreyasadchy.xtra.util.C
@@ -88,6 +95,61 @@ class PlayerTvRemoteTest {
         }
         assertEquals(1, clicks)
         UiTestRender.save(binding.playerControls.root, "tv-player-focused-controls")
+    }
+
+    @Test fun `a sender highlight toggles in place with the remote and notices disable it`() {
+        val card = DialogChatMessageClickBinding.inflate(LayoutInflater.from(context))
+        val prefs = context.prefs()
+        prefs.edit().putString(C.CHAT_HIGHLIGHT_USERS, "first").putString(C.CHAT_HIGHLIGHT_PHRASES, "hello").apply()
+        var updates = 0
+        card.highlightSender.bindHighlightSender(ChatMessage(userLogin = "MiX", userName = "名前", message = "hi")) { updates++ }
+        activity.get().setContentView(card.root)
+        measure(card.root, 300, 240)
+        assertTrue(card.highlightSender.requestFocus())
+        assertTrue(card.highlightSender.width in 1..300)
+        press(card.highlightSender, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(context.getString(R.string.remove_sender_highlight), card.highlightSender.text)
+        assertEquals("first, mix", prefs.getString(C.CHAT_HIGHLIGHT_USERS, null))
+        assertTrue(card.highlightSender.hasFocus())
+        press(card.highlightSender, KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(context.getString(R.string.highlight_sender), card.highlightSender.text)
+        assertEquals("first", prefs.getString(C.CHAT_HIGHLIGHT_USERS, null))
+        assertEquals("hello", prefs.getString(C.CHAT_HIGHLIGHT_PHRASES, null))
+        card.highlightSender.bindHighlightSender(ChatMessage(userLogin = "MiX", systemMsg = "notice")) { updates++ }
+        assertFalse(card.highlightSender.isEnabled)
+        card.highlightSender.performClick()
+        assertEquals(2, updates)
+    }
+
+    @Test fun `the chat toggle reaches Missed and Back restores the badge`() {
+        val (fragment, binding) = player()
+        val chat = FragmentChatBinding.inflate(LayoutInflater.from(context), binding.chatFragmentContainer, true)
+        val chatFragment = ChatFragment()
+        ReflectionHelpers.setField(chatFragment, "_binding", chat)
+        ReflectionHelpers.setField(fragment, "chatFragment", chatFragment)
+        binding.chatLayout.layoutParams = FrameLayout.LayoutParams(320, 540, android.view.Gravity.END)
+        binding.playerControls.toggleChat.visibility = View.VISIBLE
+        val sheet = MissedChatSheet(chat)
+        activity.get().onBackPressedDispatcher.addCallback(activity.get(), sheet.back)
+        sheet.update(listOf(MissedChat.Match(ChatMessage(id = "1", userLogin = "user", message = "Hi"), null, null)))
+        reveal(fragment)
+        measure(binding.root, 960, 540)
+        assertTrue(binding.playerControls.toggleChat.requestFocus())
+        assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
+        assertTrue(chat.missed.hasFocus())
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            val event = key(action, KeyEvent.KEYCODE_DPAD_CENTER)
+            assertFalse(fragment.dispatchTvKeyEvent(event))
+            assertTrue(binding.root.dispatchKeyEvent(event))
+        }
+        measure(binding.root, 960, 540)
+        assertTrue(sheet.back.isEnabled)
+        assertTrue(chat.missedSheet.close.hasFocus())
+        activity.get().onBackPressedDispatcher.onBackPressed()
+        assertTrue(chat.missed.hasFocus())
+        assertFalse(sheet.back.isEnabled)
+        assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
+        assertTrue(binding.playerControls.toggleChat.hasFocus())
     }
 
     @Test fun `live controls use a visible action when play pause is hidden`() {

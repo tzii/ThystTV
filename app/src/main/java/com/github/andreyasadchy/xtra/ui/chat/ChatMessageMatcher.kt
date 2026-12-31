@@ -13,14 +13,35 @@ internal data class ChatMessageMatcher(private val usernames: String?, private v
     }
 
     fun matches(login: String?, text: String?): Boolean =
-        (users.isNotEmpty() && login?.lowercase() in users) ||
+        (users.isNotEmpty() && hasSender(login)) ||
             (text != null && terms.any { it.containsMatchIn(text) })
+
+    fun hasSender(login: String?) = login?.trim()?.lowercase() in users
+
+    /** Leave the phrase setting and the spelling and order of all other usernames alone. */
+    fun toggleSender(login: String): String {
+        if (!hasSender(login)) return listOfNotNull(usernames?.takeIf { it.isNotBlank() }, login).joinToString(", ")
+        return usernames.orEmpty().split('\n').mapNotNull { line ->
+            line.split(',').filterNot { it.trim().removePrefix("@").equals(login, true) }
+                .joinToString(",").trim().takeIf { it.isNotBlank() }
+        }.joinToString("\n")
+    }
 
     /** Something a viewer wrote, not a notice or the quoted line above a reply. */
     fun matchesChatLine(message: ChatMessage): Boolean =
-        !message.isReply && message.systemMsg == null && !message.message.isNullOrBlank() &&
-            matches(message.userLogin, message.message)
+        message.isViewerLine() && matches(message.userLogin, message.message)
 
     private fun entries(text: String?): List<String> =
         text.orEmpty().split(',', '\n').map(String::trim).filter(String::isNotEmpty).distinct()
 }
+
+internal fun ChatMessage.isViewerLine() =
+    !isReply && systemMsg == null && msgId == null && !message.isNullOrBlank()
+
+internal fun ChatMessage.highlightLogin() = userLogin?.trim()?.lowercase()?.takeIf {
+    isViewerLine() && it.isNotEmpty() && it.all { char -> char in 'a'..'z' || char in '0'..'9' || char == '_' }
+}
+
+/** The renderer and Missed both check ordinary text tokens after skipping links and emotes. */
+internal fun ChatMessage.mentionsViewer(token: String, viewer: String?) =
+    !viewer.isNullOrBlank() && userId != null && !userLogin.equals(viewer, true) && token.contains(viewer, true)
