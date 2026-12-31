@@ -399,12 +399,23 @@ input. Speed labels round the slider's float to two decimal places before compac
 formatting, so a 1.05x setting cannot appear as 1.04x. On TV, `Menu` toggles
 the More popup, `Info` toggles player controls (or closes a non-volume popup),
 and `Rewind`/`Fast Forward` invoke the visible seek buttons on seekable media
-(ignoring key repeats and briefly showing controls). `Play/Pause` and other
+(ignoring key repeats and briefly showing controls). A foreground Media Stop press uses Close, even with controls hidden.
+Revealing the controls on pause moves focus to an action unless an editor or popup has focus.
+`Play/Pause` and other
 media-session hardware keys keep their original handling.
 
 See `TESTING.md` for emulator evidence and its limits. Real live/VoD decoding,
 switching, minimize/restore, close/reopen, PiP/background, speed/quality, gestures
 and floating-chat behavior remain the player regression checklist.
+
+### Chapter categories
+
+- When chapters are available, all three players update the category and its
+  navigation target on reveal and as visible progress crosses a chapter boundary.
+  Changing spoiler settings while disconnected restores the original category
+  until the player can check the current chapter again. The original
+  category remains the fallback for gaps and spoiler-protected playback. The
+  original title keeps its own protection rules throughout.
 
 ## High-Risk Files
 
