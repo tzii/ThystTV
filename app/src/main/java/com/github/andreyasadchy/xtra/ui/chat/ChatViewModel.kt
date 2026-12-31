@@ -122,6 +122,7 @@ class ChatViewModel @Inject constructor(
 
     /** Broadcast time of the moment on screen during a local rewind. Set by [ChatFragment] while its view exists. */
     var rewindClock: (() -> Long?)? = null
+    var onRewindTick: ((Long?) -> Unit)? = null
 
     val recentEmotes by lazy { playerRepository.loadRecentEmotesFlow() }
     val hasRecentEmotes = MutableStateFlow(false)
@@ -217,7 +218,7 @@ class ChatViewModel @Inject constructor(
         val log = savedChatChannel?.let(liveDvr::openChatLog) ?: return
         val replay = LiveChatReplay(
             log = log,
-            clock = { rewindClock?.invoke() },
+            clock = { rewindClock?.invoke().also { onRewindTick?.invoke(it) } },
             ownUserId = applicationContext.tokenPrefs().getString(C.USER_ID, null)?.takeIf { it.isNotBlank() },
             show = ::showMessage,
             clear = ::clearChatMessages,

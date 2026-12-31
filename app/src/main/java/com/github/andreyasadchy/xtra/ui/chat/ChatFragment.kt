@@ -766,7 +766,12 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
             val channelId = args.getString(KEY_CHANNEL_ID)
             val channelLogin = args.getString(KEY_CHANNEL_LOGIN)
             if (args.getBoolean(KEY_IS_LIVE)) {
-                if (followsRewind()) viewModel.rewindClock = (parentFragment as PlayerFragment)::getLocalReplayBroadcastTime
+                if (followsRewind()) {
+                    viewModel.rewindClock = (parentFragment as PlayerFragment)::getLocalReplayBroadcastTime
+                    viewModel.onRewindTick = { now ->
+                        if (adapter?.hasMissedRules == true && missedChat.needsRewindUpdate(now)) updateMissedAt(now)
+                    }
+                }
                 viewModel.startLive(requireContext().prefs().getString(C.NETWORK_LIBRARY, "OkHttp"), channelId, channelLogin, args.getString(KEY_CHANNEL_NAME), args.getString(KEY_STREAM_ID), savesChat = parentFragment is PlayerFragment, followsRewind = followsRewind())
             } else {
                 val videoId = args.getString(KEY_VIDEO_ID)
@@ -857,14 +862,18 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
     private fun updateMissed() {
         val chat = adapter ?: return
         val sheet = missedPanel ?: return
-        val rewind = followsRewind() || (parentFragment as? PlayerFragment)?.isLocalReplay() == true
-        // Some local recordings have no broadcast clock. Their fallback chat is live.
-        val through = if (rewind) viewModel.rewindClock?.invoke() else null
-        if (!chat.hasMissedRules || (rewind && through == null)) {
-            sheet.update(emptyList())
-            return
+        when {
+            !chat.hasMissedRules -> sheet.update(emptyList())
+            followsRewind() -> updateMissedAt(viewModel.rewindClock?.invoke())
+            // Some local recordings have no broadcast clock. Their fallback chat is live.
+            (parentFragment as? PlayerFragment)?.isLocalReplay() == true -> sheet.update(emptyList())
+            else -> sheet.update(missedChat.collect(viewModel.chatMessages, viewModel.moderation, matchesRule = chat::matchesMissed))
         }
-        sheet.update(missedChat.collect(viewModel.chatMessages, viewModel.moderation, through, chat::matchesMissed))
+    }
+
+    private fun updateMissedAt(through: Long?) {
+        val chat = adapter ?: return
+        missedPanel?.update(missedChat.collectRewind(viewModel.chatMessages, viewModel.moderation, through, chat::matchesMissed))
     }
 
     internal fun focusChat(): Boolean {
@@ -1457,6 +1466,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
         missedPanel = null
         missedChat.invalidate()
         viewModel.rewindClock = null
+        viewModel.onRewindTick = null
         followGlide?.cancel()
         followGlide = null
         ageFader?.dispose()
