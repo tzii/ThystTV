@@ -8,6 +8,7 @@ import com.github.andreyasadchy.xtra.model.chat.ChannelPointReward
 import com.github.andreyasadchy.xtra.model.chat.ChatMessage
 import com.github.andreyasadchy.xtra.model.chat.RoomState
 import com.github.andreyasadchy.xtra.model.chat.TwitchEmote
+import com.github.andreyasadchy.xtra.model.chat.eventCount
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import org.json.JSONObject
 
@@ -58,12 +59,14 @@ object EventSubUtils {
             userId = if (!json.isNull("chatter_user_id")) json.optString("chatter_user_id").takeIf { it.isNotBlank() } else null,
             userLogin = if (!json.isNull("chatter_user_login")) json.optString("chatter_user_login").takeIf { it.isNotBlank() } else null,
             userName = if (!json.isNull("chatter_user_name")) json.optString("chatter_user_name").takeIf { it.isNotBlank() } else null,
-            message = message.toString(),
+            message = message.toString().ifBlank { messageText.orEmpty() },
             color = if (!json.isNull("color")) json.optString("color").takeIf { it.isNotBlank() } else null,
             emotes = emotesList,
             badges = badgesList,
             isAction = messageText?.startsWith(ChatUtils.ACTION) == true,
-            bits = json.optJSONObject("cheer")?.let { cheer -> if (!cheer.isNull("bits")) cheer.optInt("bits").takeIf { it > 0 } else null },
+            bits = json.optJSONObject("cheer")?.optString("bits").eventCount(),
+            activityChannelId = if (json.isNull("source_broadcaster_user_id")) json.optString("broadcaster_user_id")
+                else json.optString("source_broadcaster_user_id"),
             msgId = if (!json.isNull("message_type")) json.optString("message_type").takeIf { it.isNotBlank() && !it.equals("text", true) } else null,
             reward = if (!json.isNull("channel_points_custom_reward_id")) json.optString("channel_points_custom_reward_id").takeIf { it.isNotBlank() }?.let { ChannelPointReward(id = it) } else null,
             timestamp = timestamp?.let { TwitchApiHelper.parseIso8601DateUTC(it) },
@@ -76,6 +79,11 @@ object EventSubUtils {
         val messageObj = json.optJSONObject("message")
         val messageText = if (messageObj?.isNull("text") == false) messageObj.optString("text").takeIf { it.isNotBlank() } else null
         val systemMsg = if (!json.isNull("system_message")) json.optString("system_message").takeIf { it.isNotBlank() } else null
+        val streak = if (json.optString("notice_type") == "watch_streak") {
+            json.optJSONObject("watch_streak")?.optString("streak_count").eventCount()
+        } else null
+        val channel = if (json.isNull("source_broadcaster_user_id")) json.optString("broadcaster_user_id")
+            else json.optString("source_broadcaster_user_id")
         return if (messageText != null) {
             val emotesList = mutableListOf<TwitchEmote>()
             val fragments = messageObj?.optJSONArray("fragments")
@@ -119,7 +127,9 @@ object EventSubUtils {
                 userId = if (!json.isNull("chatter_user_id")) json.optString("chatter_user_id").takeIf { it.isNotBlank() } else null,
                 userLogin = if (!json.isNull("chatter_user_login")) json.optString("chatter_user_login").takeIf { it.isNotBlank() } else null,
                 userName = if (!json.isNull("chatter_user_name")) json.optString("chatter_user_name").takeIf { it.isNotBlank() } else null,
-                message = message.toString(),
+                message = message.toString().ifBlank { messageText },
+                watchStreak = streak,
+                activityChannelId = channel,
                 color = if (!json.isNull("color")) json.optString("color").takeIf { it.isNotBlank() } else null,
                 emotes = emotesList,
                 badges = badgesList,
@@ -131,6 +141,10 @@ object EventSubUtils {
             )
         } else {
             ChatMessage(
+                id = json.optString("message_id").takeIf { !json.isNull("message_id") && it.isNotBlank() },
+                msgId = json.optString("notice_type").takeIf { !json.isNull("notice_type") && it.isNotBlank() },
+                watchStreak = streak,
+                activityChannelId = channel,
                 userId = if (!json.isNull("chatter_user_id")) json.optString("chatter_user_id").takeIf { it.isNotBlank() } else null,
                 userLogin = if (!json.isNull("chatter_user_login")) json.optString("chatter_user_login").takeIf { it.isNotBlank() } else null,
                 userName = if (!json.isNull("chatter_user_name")) json.optString("chatter_user_name").takeIf { it.isNotBlank() } else null,

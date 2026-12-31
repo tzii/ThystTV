@@ -96,6 +96,8 @@ class TwitchVodResumeSync internal constructor(
         val mutex = Mutex()
         // Guarded by mutex. A lost response can hide a committed write, but is not an acknowledgement.
         val uncertainSecondsByAccount = mutableMapOf<String, Long>()
+        // A viewing session can stay open while the same viewer advances on another device.
+        val lastReadMsByAccount = mutableMapOf<String, Long>()
         val slotLock = Any()
         var writeInFlight = false
         var latestPending: WriteRequest? = null
@@ -221,6 +223,12 @@ class TwitchVodResumeSync internal constructor(
                 val position = readOp(account, videoId) {
                     currentAccountIdProvider() == account.id && isTokenCurrent(account)
                 }
+                if (currentAccountIdProvider() != account.id || !isTokenCurrent(account)) {
+                    return@withLock Result.failure(
+                        TwitchVodResumeRepository.ResumeException(TwitchVodResumeRepository.Failure.SESSION_CHANGED),
+                    )
+                }
+                videoState.lastReadMsByAccount[account.id] = clockMs()
                 position.seconds?.let { recordBaseline(account.id, videoId, it) }
                 videoState.uncertainSecondsByAccount.remove(account.id)
                 Result.success(position)
@@ -239,6 +247,8 @@ class TwitchVodResumeSync internal constructor(
      * slot rather than piling up or dropping the freshest position.
      */
     fun enqueueWrite(request: WriteRequest): Boolean {
+        val live = accountSnapshotProvider() ?: return false
+        if (live.id != request.account.id || live.headers != request.account.headers) return false
         refreshAccountToken(request.account)
         if (isBlockedForAccount(request.account.id)) return false
         if (currentAccountIdProvider() != request.account.id) return false
@@ -258,6 +268,37 @@ class TwitchVodResumeSync internal constructor(
         return true
     }
 
+    // A same-account sign-in can replace credentials without another player snapshot.
+    private fun isWriteSessionCurrent(account: TwitchVodResumeRepository.Account): Boolean {
+        if (currentAccountIdProvider() != account.id || !isTokenCurrent(account)) return false
+        val live = accountSnapshotProvider() ?: return false
+        return live.id == account.id && live.headers == account.headers
+    }
+
+    /** Called under the video mutex. readPosition would wait for our own write to drain. */
+    private suspend fun refreshStalePosition(state: VideoChannelState, request: WriteRequest): Boolean {
+        val account = request.account
+        // The player requires a successful initial read. Reuse it for a quick pause or close.
+        val lastRead = state.lastReadMsByAccount[account.id] ?: return true
+        if (clockMs() - lastRead in 0 until VodResumePolicy.PAUSE_WRITE_MIN_INTERVAL_MS) return true
+        fun current() = isWriteSessionCurrent(account) &&
+            !isBlockedForAccount(account.id)
+        val position = try {
+            withTimeout(writeTimeoutMs) { readOp(account, request.videoId, ::current) }
+        } catch (_: TimeoutCancellationException) {
+            // A read timeout cannot have committed anything. Keep the existing uncertainty fence.
+            return false
+        } catch (error: TwitchVodResumeRepository.ResumeException) {
+            recordFailure(account, error.failure)
+            return false
+        }
+        if (!current()) return false
+        state.lastReadMsByAccount[account.id] = clockMs()
+        val remote = position.seconds ?: return true
+        recordBaseline(account.id, request.videoId, remote)
+        return request.seconds - remote >= VodResumePolicy.WRITE_DELTA_MIN_SECONDS
+    }
+
     private fun launchWriteLoop(
         videoState: VideoChannelState,
         initial: WriteRequest,
@@ -273,10 +314,7 @@ class TwitchVodResumeSync internal constructor(
                         isTokenCurrent(request.account)
                     ) {
                         videoState.mutex.withLock {
-                            if (!isBlockedForAccount(request.account.id) &&
-                                currentAccountIdProvider() == request.account.id &&
-                                isTokenCurrent(request.account)
-                            ) {
+                            if (!isBlockedForAccount(request.account.id) && isWriteSessionCurrent(request.account)) {
                                 val accountId = request.account.id
                                 val baseline = listOfNotNull(
                                     acceptedBaselines[baselineKey(accountId, request.videoId)],
@@ -285,19 +323,16 @@ class TwitchVodResumeSync internal constructor(
                                 val stillValidForward = baseline == null ||
                                     (request.seconds >= baseline &&
                                         request.seconds - baseline >= VodResumePolicy.WRITE_DELTA_MIN_SECONDS)
-                                if (stillValidForward) {
+                                if (stillValidForward && refreshStalePosition(videoState, request)) {
                                     try {
                                         val accepted = withTimeout(writeTimeoutMs) {
                                             writeOp(request.account, request.videoId, request.seconds) {
-                                                currentAccountIdProvider() == request.account.id &&
-                                                    isTokenCurrent(request.account)
+                                                isWriteSessionCurrent(request.account)
                                             }
                                         }
                                         recordBaseline(accountId, request.videoId, accepted)
                                         videoState.uncertainSecondsByAccount.remove(accountId)
-                                        if (currentAccountIdProvider() == request.account.id &&
-                                            isTokenCurrent(request.account)
-                                        ) {
+                                        if (isWriteSessionCurrent(request.account)) {
                                             request.onAccepted?.invoke(accepted)
                                         }
                                     } catch (_: TimeoutCancellationException) {

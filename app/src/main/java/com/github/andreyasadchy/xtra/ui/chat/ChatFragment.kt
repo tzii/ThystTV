@@ -1007,6 +1007,14 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
             viewModel.getEmoteBytes(chatUrl, localData)
     }
 
+    internal fun recentTwitchActivity(channelId: String?): com.github.andreyasadchy.xtra.model.chat.TwitchActivity? {
+        val args = arguments ?: return null
+        if (!isAdded || view == null || !args.getBoolean(KEY_IS_LIVE) || channelId != args.getString(KEY_CHANNEL_ID)) return null
+        return com.github.andreyasadchy.xtra.model.chat.TwitchActivity.recent(
+            viewModel.chatMessages, requireContext().tokenPrefs().getString(C.USER_ID, null), args.getString(KEY_CHANNEL_ID),
+        )
+    }
+
     fun getTranslateAllMessages(): Boolean {
         return viewModel.translateAllMessages.value == true
     }

@@ -1,5 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <plurals name="twitch_recent_streak" tools:ignore="MissingTranslation">
+        <item quantity="one">Your last shared streak in this chat · %1$d stream</item>
+        <item quantity="other">Your last shared streak in this chat · %1$d streams</item>
+    </plurals>
+    <plurals name="twitch_recent_cheer" tools:ignore="MissingTranslation">
+        <item quantity="one">Your last Cheer in this chat · %1$d Bit</item>
+        <item quantity="other">Your last Cheer in this chat · %1$d Bits</item>
+    </plurals>
+    <plurals name="twitch_watch_streak" tools:ignore="MissingTranslation">
+        <item quantity="one">%1$s shared a watch streak of %2$d stream</item>
+        <item quantity="other">%1$s shared a watch streak of %2$d streams</item>
+    </plurals>
+    <plurals name="twitch_cheer" tools:ignore="MissingTranslation">
+        <item quantity="one">Cheered %1$d Bit</item>
+        <item quantity="other">Cheered %1$d Bits</item>
+    </plurals>
     <plurals name="views">
         <item quantity="one">%s view</item>
         <item quantity="other">%s views</item>

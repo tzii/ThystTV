@@ -58,6 +58,10 @@ internal class PlayerMorePopupBinder(
                 menuSwitchChannel.visibility = View.VISIBLE
                 menuSwitchChannel.setOnClickListener { dismissThen { fragment.showTvChannelSwitcher() } }
             }
+            if (fragment.twitchHandoffLink() != null) {
+                menuTwitchHandoff.isVisible = true
+                menuTwitchHandoff.setOnClickListener { dismissThen(fragment::showTwitchHandoff) }
+            }
 
             if (videoType == PlayerFragment.STREAM) {
                 menuLiveRewind.visibility = View.VISIBLE
@@ -293,7 +297,7 @@ internal class PlayerMorePopupBinder(
     private fun updateGroupVisibilities() {
         with(binding) {
             streamGroupHeader.isVisible =
-                listOf(menuSwitchChannel, menuLiveRewind, menuCreateClip, menuGoLive, menuViewerList, menuVodGames, menuDownload, menuBookmark, menuTimer, menuRestart).any { it.isVisible }
+                listOf(menuSwitchChannel, menuTwitchHandoff, menuLiveRewind, menuCreateClip, menuGoLive, menuViewerList, menuVodGames, menuDownload, menuBookmark, menuTimer, menuRestart).any { it.isVisible }
             chatGroupHeader.isVisible =
                 listOf(menuChatBar, menuChatToggle, menuDanmaku, menuTranslateAll, menuReloadEmotes, menuChatDisconnect).any { it.isVisible }
             playbackGroupHeader.isVisible =
@@ -341,6 +345,7 @@ internal class PlayerMorePopupBinder(
             menuQuality,
             menuSpeed,
             menuSwitchChannel,
+            menuTwitchHandoff,
             menuViewerList,
             menuLiveRewind,
             menuCreateClip,

@@ -93,6 +93,17 @@
             tools:visibility="visible" />
 
         <TextView
+            android:id="@+id/menuTwitchHandoff"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:padding="10dp"
+            android:text="@string/player_twitch_handoff"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:visibility="gone"
+            tools:visibility="visible" />
+
+        <TextView
             android:id="@+id/menuViewerList"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

@@ -499,6 +499,9 @@ class Media3Fragment : PlayerFragment() {
         pendingSourceStart = start
     }
 
+    internal override fun twitchHandoffPosition(): Long? =
+        if (acceptedStart) super.twitchHandoffPosition() else null
+
     override fun isLiveRewindPlaybackReady(): Boolean = player?.let {
         it.playbackState == Player.STATE_READY &&
             it.currentMediaItem?.mediaId == "video:${arguments?.getString(KEY_VIDEO_ID)}"

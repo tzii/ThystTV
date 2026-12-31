@@ -80,6 +80,21 @@ class CastCloseSessionTest {
         }
     }
 
+    @Test fun `Twitch handoff never borrows the previous controller position before acceptance`() {
+        val controller = mock<MediaController>()
+        val fragment = fragment(controller)
+        fragment.arguments = Bundle().apply { putString("videoId", "12") }
+        whenever(controller.playbackState).thenReturn(Player.STATE_READY)
+        whenever(controller.currentPosition).thenReturn(12_000L)
+        whenever(controller.currentMediaItem).thenReturn(MediaItem.Builder().setMediaId("video:99").build())
+        org.junit.Assert.assertNull(fragment.twitchHandoffPosition())
+        whenever(controller.currentMediaItem).thenReturn(MediaItem.Builder().setMediaId("video:12").build())
+        ReflectionHelpers.setField(fragment, "acceptedStart", false)
+        org.junit.Assert.assertNull(fragment.twitchHandoffPosition())
+        ReflectionHelpers.setField(fragment, "acceptedStart", true)
+        org.junit.Assert.assertEquals(12_000L, fragment.twitchHandoffPosition())
+    }
+
     @Test fun `explicit close stops media and ends the receiver session`() {
         val controller = mock<MediaController>()
         fragment(controller).closeSession()

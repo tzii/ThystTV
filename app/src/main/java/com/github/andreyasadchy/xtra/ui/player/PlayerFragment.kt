@@ -752,6 +752,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private var liveRewindStartup: Job? = null
     private var liveRewindDialog: androidx.appcompat.app.AlertDialog? = null
     private var clipDialog: androidx.appcompat.app.AlertDialog? = null
+    private var handoffDialog: androidx.appcompat.app.AlertDialog? = null
     private var titleDialog: androidx.appcompat.app.AlertDialog? = null
 
     @Inject
@@ -965,6 +966,78 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 dialog.setOnDismissListener { if (clipDialog === dialog) clipDialog = null }
                 dialog.show()
             }
+    }
+
+    // A connected player can still be carrying a previous recording while a new one loads.
+    internal open fun twitchHandoffPosition(): Long? =
+        if (isLiveRewindPlaybackReady()) getCurrentPosition() else null
+
+    internal fun twitchHandoffLink(): String? = when (videoType) {
+        STREAM -> TwitchHandoff.live(arguments?.getString(KEY_CHANNEL_LOGIN))
+        VIDEO -> if (isLocalReplay()) null else TwitchHandoff.recording(
+            arguments?.getString(KEY_VIDEO_ID), twitchHandoffPosition(), isVodSpoilerHidden(),
+        )
+        else -> null
+    }
+
+    internal fun showTwitchHandoff() {
+        if (!isResumed || _binding == null || !isMaximized) return
+        val url = twitchHandoffLink() ?: return
+        val context = requireContext()
+        val help = if (videoType == STREAM) buildList {
+            val activity = chatFragment?.recentTwitchActivity(arguments?.getString(KEY_CHANNEL_ID))
+            activity?.streak?.let { add(resources.getQuantityString(R.plurals.twitch_recent_streak, it, it)) }
+            activity?.cheer?.let { add(resources.getQuantityString(R.plurals.twitch_recent_cheer, it, it)) }
+            add(getString(R.string.player_twitch_handoff_live))
+        }.joinToString("\n") else getString(R.string.player_twitch_handoff_vod)
+        handoffDialog?.dismiss()
+        val builder = context.getAlertDialogBuilder()
+            .setTitle(R.string.player_twitch_handoff)
+            .setMessage("$help\n\n$url")
+            .setNegativeButton(R.string.close, null)
+        if (context.isTelevision()) {
+            val qr = android.widget.ImageView(context).apply {
+                setImageBitmap(com.github.andreyasadchy.xtra.ui.login.DeviceCodeQr.create(url))
+                contentDescription = getString(R.string.player_twitch_handoff_scan)
+            }
+            val size = (168 * context.resources.displayMetrics.density).roundToInt()
+            builder.setView(FrameLayout(context).apply {
+                addView(qr, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+            })
+        } else {
+            builder.setNeutralButton(R.string.share) { _, _ ->
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, url)
+                }, null))
+            }
+            // Exclude our own verified link handler to avoid opening a second player here.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                builder.setPositiveButton(R.string.player_twitch_handoff_open) { _, _ ->
+                    val view = Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+                    val chooser = Intent.createChooser(view, null).putExtra(
+                        Intent.EXTRA_EXCLUDE_COMPONENTS,
+                        arrayOf(android.content.ComponentName(context, MainActivity::class.java)),
+                    )
+                    try {
+                        startActivity(chooser)
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, R.string.no_browser_found, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        handoffDialog = builder.create().also { dialog ->
+            dialog.setOnDismissListener { if (handoffDialog === dialog) handoffDialog = null }
+            dialog.show()
+            if (context.isTelevision()) {
+                // Material's scrollable button panel otherwise wins initial focus, swallowing OK.
+                dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE)?.apply {
+                    applyTvFocusOutline()
+                    requestFocus()
+                }
+            }
+        }
     }
 
     private fun shareClip(id: String) {
@@ -4979,6 +5052,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 liveRewindDiscovery?.cancel()
                 liveRewindDialog?.dismiss()
                 clipDialog?.dismiss()
+                handoffDialog?.dismiss()
                 titleDialog?.dismiss()
                 restoreBrightness()
                 hidePlayerPopup(restoreFocus = false, animate = false)
@@ -5072,6 +5146,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         liveRewindStartup = null
         liveRewindDialog?.dismiss()
         clipDialog?.dismiss()
+        handoffDialog?.dismiss()
         titleDialog?.dismiss()
         restoreBrightness()
         super.onStop()
@@ -5353,6 +5428,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         liveRewindDiscovery?.cancel()
         liveRewindDialog?.dismiss()
         clipDialog?.dismiss()
+        handoffDialog?.dismiss()
         titleDialog?.dismiss()
         with(binding) {
             isMaximized = false
@@ -5824,6 +5900,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         liveRewindStartup?.cancel()
         liveRewindDialog?.dismiss()
         clipDialog?.dismiss()
+        handoffDialog?.dismiss()
         titleDialog?.dismiss()
         doubleTapChatSnapshot = null
         // A new view starts with sidebar chat; the chat fragment's view is already gone.

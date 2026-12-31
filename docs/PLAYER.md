@@ -1169,10 +1169,24 @@ with Twitch's private GraphQL endpoints (`queryUserViewedVideo` / `updateUserVie
   display, not an explicit timestamp. A plain Twitch link must not save zero over
   the local position. An explicit `t` (including zero, even after share tags)
   bypasses both local lookup and Twitch sync.
-- Reads run once per player ViewModel (waiting on a per-video mutex if a close
+- The initial read runs once per player ViewModel (waiting on a per-video mutex if a close
   write is in flight). Rotation reuses that read. A new ViewModel after process
   death must read again before uploading: the saved baseline is a lower bound,
   not proof the last write was confirmed. A failed read leaves playback local.
+- A pause or close can arrive long after the website or another device has advanced.
+  Before an otherwise eligible write, the coordinator refreshes a read aged 15 seconds
+  or more, or one from before a clock rollback. It holds the same per-video mutex and
+  rechecks the account, token and ten-second forward margin. A failed or timed-out
+  refresh skips this write without suppressing local resume. A successful read and
+  write are separate Twitch requests. Another client may still advance between them.
+- **More → Continue on Twitch** constructs a public channel link or a VoD link at
+  the current whole second, including zero. TV renders the link as a QR code locally.
+  A phone can share it or open a chooser on Android 7+. Shielded VoDs, downloaded
+  files and clips have no such action. The link carries no sign-in or playback token.
+- In a live room the dialog can show the signed-in viewer's last shared Twitch
+  watch streak and last Cheer still in chat. Both require a matching source room,
+  user and live event ID. Earlier messages, typed Cheer text and Channel Points
+  cannot populate those fields. Stats tracks local viewing days separately.
 - Prompts require `loaded.value == true`, a `>= 15s` forward gap against live
   `getCurrentPosition()`, and no Spoiler Shield / Spoiler-Free hiding. Accepting
   rechecks consent, spoilers and that the target is still ahead before calling

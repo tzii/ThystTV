@@ -1681,6 +1681,23 @@ bright and dark video. Repeat the core rows with an RTL language.
 - [ ] With Keep casting after exit enabled, leave while a replacement source is starting on the receiver, then end the receiver session. Check the phone stays silent. Repeat through sign-out while casting and check the receiver can still be stopped.
 - [ ] Check live and VoD, switching, minimize/restore, close/reopen, PiP/background, speed/quality, gestures and floating chat. Confirm foss local playback behaves as before.
 
+### Continue on Twitch and progress refresh
+
+- [ ] Open **More → Continue on Twitch** on a channel and on a paused VoD. Decode
+  each QR. Check the public login or video ID and whole second, including zero.
+  Verify **Close** starts focused, OK dismisses once and Back dismisses without
+  minimizing. Repeat at large text size. Verify shielded VoDs hide this action.
+- [ ] On a phone, share and open a timed link, including in the official app if
+  installed. Check the receiving account separately. No account data travels in the URL.
+- [ ] With consent enabled, advance a recording on Twitch while the older Android
+  player remains open for at least 15 seconds. Pause the older player. Check the
+  newer Twitch position survives, then advance Android by over ten seconds beyond
+  it and verify an eligible pause saves. Repeat offline and after an account switch.
+- [ ] Compare an already shared streak and Cheer in live chat on the same account
+  and channel. No purchase is required. Confirm a different room, another account
+  and historical messages cannot supply the viewer's personal summary. Local day
+  counts stay independent of Twitch's broadcast streak.
+
 ## Evidence
 
 Screenshots, videos, logs, or APK links:

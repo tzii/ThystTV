@@ -462,6 +462,11 @@
     <string name="disconnect_chat">Disconnect from chat</string>
     <string name="volume">Volume</string>
     <string name="aspect_ratio">Aspect ratio</string>
+    <string name="player_twitch_handoff" tools:ignore="MissingTranslation">Continue on Twitch</string>
+    <string name="player_twitch_handoff_live" tools:ignore="MissingTranslation">Use the same account on Twitch to check your watch streak or Cheer with Bits. This link only opens the channel.</string>
+    <string name="player_twitch_handoff_vod" tools:ignore="MissingTranslation">The link includes the playback time when available. Sign in to the same account on Twitch to continue watching there.</string>
+    <string name="player_twitch_handoff_open" tools:ignore="MissingTranslation">Open link</string>
+    <string name="player_twitch_handoff_scan" tools:ignore="MissingTranslation">Scan with your phone</string>
     <string name="player_menu">Player menu</string>
     <string name="restart_player">Restart player</string>
     <string name="sub_only_summary">For sub-only content</string>
@@ -912,8 +917,8 @@
     <string name="stats_range_7_days" translatable="false">7 days</string>
     <string name="stats_range_30_days" translatable="false">30 days</string>
     <string name="stats_range_all_time" translatable="false">All time</string>
-    <string name="current_streak" translatable="false">Current streak</string>
-    <string name="longest_streak" translatable="false">Longest streak</string>
+    <string name="current_streak" translatable="false">Current local streak</string>
+    <string name="longest_streak" translatable="false">Longest local streak</string>
     <string name="categories_watched" translatable="false">Categories Watched</string>
     <string name="peak_viewing_times" translatable="false">Peak Viewing Times</string>
     <string name="favorite_channels" translatable="false">Favorite Channels</string>
