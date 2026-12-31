@@ -1057,6 +1057,10 @@ and the local rewind buffer on at 1 GB.
 
 ### Chat highlights
 
+- [ ] Full and FOSS, live and replay. Open a message with a localized display name and tap **Highlight this sender** twice. Only its login should change in Settings. Check immediate row updates, mention colors and notices with no action.
+- [ ] Let chat run while hidden. Open **Missed** and expand a match. Compare the count and adjacent lines with the retained transcript after a burst, rotation, reconnect, timeout and deletion. Check filters, delayed chat, switching channels and seeking a VoD. Rewind live video and verify the sheet never shows newer messages.
+- [ ] Check the sheet beside the video in landscape and book mode, below it in tabletop mode, and on a narrow phone. Check that PiP hides the controls. On TV move from the chat toggle toward the sidebar, expand a row, press Back to return to **Missed**, then move toward the video.
+
 - [ ] In Settings → Chat → Messages, enter a username and a word under the two highlight
   settings. Matching messages get a light tint and a bar at the start edge in live chat, a
   channel's Chat tab and VoD chat replay. Case doesn't matter, and part of a word doesn't match.

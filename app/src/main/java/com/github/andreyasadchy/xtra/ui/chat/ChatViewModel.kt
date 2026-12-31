@@ -163,6 +163,8 @@ class ChatViewModel @Inject constructor(
     val thirdPartyEmotesUpdated = MutableSharedFlow<Unit>()
 
     private val messageStore = ChatMessageStore()
+    internal val moderation = ChatModeration()
+    var onModerationChanged: (() -> Unit)? = null
     private val chatPreferences = applicationContext.prefs()
     @Volatile private var messageFilter = readMessageFilter()
     private val messageFilterListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -691,7 +693,10 @@ class ChatViewModel @Inject constructor(
                         }
                         message.contains("CLEARMSG") -> {
                             val pair = RecentMessageUtils.parseClearMessage(message)
-                            pair.second?.let { targetId -> deleted += { it.remove(targetId) } }
+                            pair.second?.let { targetId ->
+                                deleted += { it.remove(targetId) }
+                                moderation.delete(targetId)
+                            }
                             if (applicationContext.prefs().getBoolean(C.CHAT_SHOW_CLEARMSG, true)) {
                                 val deletedMessage = pair.second?.let { targetId -> list.find { it.id == targetId } }
                                 getClearMessage(pair.first, deletedMessage, applicationContext.prefs().getString(C.UI_NAME_DISPLAY, "0"))
@@ -700,6 +705,7 @@ class ChatViewModel @Inject constructor(
                         message.contains("CLEARCHAT") -> {
                             val notice = RecentMessageUtils.parseClearChat(applicationContext, message)
                             deleted += { it.removeSentBy(notice.userId, notice.userLogin, notice.timestamp) }
+                            moderation.clear(notice)
                             notice.takeIf { applicationContext.prefs().getBoolean(C.CHAT_SHOW_CLEARCHAT, true) }
                         }
                         message.contains("NOTICE") -> RecentMessageUtils.parseNotice(applicationContext, message)
@@ -708,6 +714,7 @@ class ChatViewModel @Inject constructor(
                 }
                 val visible = list.mapNotNull(messageFilter::visibleLine)
                 if (isActive) {
+                    if (deleted.isNotEmpty()) onModerationChanged?.invoke()
                     recentMessagesLoaded = true
                     savedChatChannel?.let(liveDvr::chatLog)?.let { log ->
                         log.addHistory(visible)
@@ -823,7 +830,20 @@ class ChatViewModel @Inject constructor(
     }
 
     /** Also when the notice about it is turned off: a rewind or delay must not bring back what a moderator removed. */
+    private fun removeSavedMessage(id: String) {
+        savedChatChannel?.let(liveDvr::chatLog)?.remove(id)
+        delayedChat.remove(id)
+        viewModelScope.launch {
+            moderation.delete(id)
+            onModerationChanged?.invoke()
+        }
+    }
+
     private fun removeSavedMessages(notice: ChatMessage) {
+        viewModelScope.launch {
+            moderation.clear(notice)
+            onModerationChanged?.invoke()
+        }
         savedChatChannel?.let(liveDvr::chatLog)?.removeSentBy(notice.userId, notice.userLogin, notice.timestamp)
         delayedChat.removeSentBy(notice.userId, notice.userLogin)
     }
@@ -1088,10 +1108,7 @@ class ChatViewModel @Inject constructor(
             val deletedMessage = targetId?.let { targetId ->
                 messageStore.find { it.id == targetId } ?: delayedChat.find(targetId) ?: log?.find(targetId)
             }
-            targetId?.let {
-                log?.remove(it)
-                delayedChat.remove(it)
-            }
+            targetId?.let(::removeSavedMessage)
             if (showClearMsg) {
                 val clearMessage = getClearMessage(chatMessage, deletedMessage, nameDisplay)
                 onMessage(clearMessage)
@@ -1189,6 +1206,8 @@ class ChatViewModel @Inject constructor(
         override suspend fun onWelcomeMessage(sessionId: String) {
             listOf(
                 "channel.chat.clear",
+                "channel.chat.clear_user_messages",
+                "channel.chat.message_delete",
                 "channel.chat.message",
                 "channel.chat.notification",
                 "channel.chat_settings.update",
@@ -1218,6 +1237,15 @@ class ChatViewModel @Inject constructor(
             if (showUserNotice) {
                 onChatMessage(EventSubUtils.parseUserNotice(event, timestamp), networkLibrary, isLoggedIn, accountId, channelId)
             }
+        }
+
+        override suspend fun onMessageDeleted(event: JSONObject) {
+            event.optString("message_id").takeIf { it.isNotBlank() }?.let(::removeSavedMessage)
+        }
+
+        override suspend fun onUserCleared(event: JSONObject, timestamp: String?) {
+            val userId = event.optString("target_user_id").takeIf { it.isNotBlank() } ?: return
+            removeSavedMessages(ChatMessage(userId = userId, timestamp = timestamp?.let { TwitchApiHelper.parseIso8601DateUTC(it) }))
         }
 
         override suspend fun onClearChat(event: JSONObject, timestamp: String?) {
@@ -2476,6 +2504,7 @@ class ChatViewModel @Inject constructor(
             try {
                 val nameDisplay = applicationContext.prefs().getString(C.UI_NAME_DISPLAY, "0")
                 val messages = mutableListOf<ChatMessage>()
+                val fileModeration = ChatModeration()
                 var startTimeMs = 0L
                 val twitchEmotes = mutableListOf<TwitchEmote>()
                 val twitchBadges = mutableListOf<TwitchBadge>()
@@ -2530,10 +2559,11 @@ class ChatViewModel @Inject constructor(
                                                                 }
                                                                 message.contains("CLEARMSG") -> {
                                                                     val pair = ChatUtils.parseClearMessage(message)
+                                                                    pair.second?.let(fileModeration::delete)
                                                                     val deletedMessage = pair.second?.let { targetId -> messages.find { it.id == targetId } }
                                                                     messages.add(getClearMessage(pair.first, deletedMessage, nameDisplay))
                                                                 }
-                                                                message.contains("CLEARCHAT") -> messages.add(ChatUtils.parseClearChat(applicationContext, message))
+                                                                message.contains("CLEARCHAT") -> messages.add(ChatUtils.parseClearChat(applicationContext, message).also(fileModeration::clear))
                                                             }
                                                             if (reader.peek() != JsonToken.END_ARRAY) {
                                                                 position += 1
@@ -2884,7 +2914,10 @@ class ChatViewModel @Inject constructor(
                     }
                 }
                 if (messages.isNotEmpty()) {
+                    // Local replay drops timestamps after scheduling each row. Resolve file clears before then.
+                    val removedIds = messages.mapNotNull { row -> row.id?.takeIf { fileModeration.removed(row) } }
                     viewModelScope.launch {
+                        removedIds.forEach(moderation::delete)
                         chatReplayManagerLocal?.setMessages(messages, startTimeMs)
                     }
                 }

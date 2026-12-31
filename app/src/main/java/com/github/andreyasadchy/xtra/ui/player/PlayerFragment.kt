@@ -1296,6 +1296,21 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             return false
         }
         if (binding.root.findFocus()?.onCheckIsTextEditor() == true) return false
+        // The player controls trap focus on TV. Let the chat toggle enter the visible sidebar.
+        val rtl = binding.root.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val towardChat = if (rtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        val towardVideo = if (rtl) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+        if (binding.chatLayout.hasFocus()) {
+            if (event.keyCode == towardVideo) {
+                showTvController()
+                binding.playerControls.toggleChat.requestFocus()
+                return true
+            }
+            return false
+        }
+        if (event.keyCode == towardChat && binding.playerControls.toggleChat.hasFocus() &&
+            binding.chatLayout.isShown && chatFragment?.focusChat() == true
+        ) return true
         if (!binding.playerControls.root.isVisible) {
             tvRevealKeyCode = event.keyCode
             showTvController()

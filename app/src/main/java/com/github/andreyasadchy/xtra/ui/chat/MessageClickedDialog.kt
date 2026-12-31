@@ -10,8 +10,10 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.TextView
 import androidx.core.content.ContextCompat.getSystemService
+import androidx.core.content.edit
 import androidx.core.view.isVisible
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
@@ -33,7 +35,9 @@ import com.github.andreyasadchy.xtra.ui.common.IntegrityDialog
 import com.github.andreyasadchy.xtra.util.BuildFeatures
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
+import com.github.andreyasadchy.xtra.util.applyTvFocusOutline
 import com.github.andreyasadchy.xtra.util.getAlertDialogBuilder
+import com.github.andreyasadchy.xtra.util.isTelevision
 import com.github.andreyasadchy.xtra.util.prefs
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
@@ -48,6 +52,7 @@ class MessageClickedDialog : BottomSheetDialogFragment(), IntegrityDialog.Callba
     interface OnButtonClickListener {
         fun onCreateMessageClickedChatAdapter(): MessageClickedChatAdapter?
         fun onReplyClicked(replyId: String?, userLogin: String?, userName: String?, message: String?)
+        fun onSenderHighlightsChanged()
         fun onCopyMessageClicked(message: String)
         fun onViewProfileClicked(id: String?, login: String?, name: String?, channelImage: String?)
         fun onTranslateMessageClicked(chatMessage: ChatMessage, languageTag: String?)
@@ -236,6 +241,7 @@ class MessageClickedDialog : BottomSheetDialogFragment(), IntegrityDialog.Callba
 
     private fun updateButtons(chatMessage: ChatMessage) {
         with(binding) {
+            highlightSender.bindHighlightSender(chatMessage, listener::onSenderHighlightsChanged)
             if (requireArguments().getBoolean(KEY_MESSAGING) && (!chatMessage.userId.isNullOrBlank() || !chatMessage.userLogin.isNullOrBlank())) {
                 if (!chatMessage.id.isNullOrBlank()) {
                     reply.visibility = View.VISIBLE
@@ -487,5 +493,25 @@ class MessageClickedDialog : BottomSheetDialogFragment(), IntegrityDialog.Callba
         _binding?.recyclerView?.adapter = null
         adapter = null
         _binding = null
+    }
+}
+
+internal fun Button.bindHighlightSender(message: ChatMessage, onChanged: () -> Unit) {
+    val login = message.highlightLogin()
+    isVisible = login != null
+    isEnabled = login != null
+    if (login == null) {
+        setOnClickListener(null)
+        return
+    }
+    val prefs = context.prefs()
+    fun rules() = ChatMessageMatcher(prefs.getString(C.CHAT_HIGHLIGHT_USERS, null), null)
+    fun updateLabel() = setText(if (rules().hasSender(login)) R.string.remove_sender_highlight else R.string.highlight_sender)
+    updateLabel()
+    if (context.isTelevision()) applyTvFocusOutline()
+    setOnClickListener {
+        prefs.edit { putString(C.CHAT_HIGHLIGHT_USERS, rules().toggleSender(login)) }
+        updateLabel()
+        onChanged()
     }
 }

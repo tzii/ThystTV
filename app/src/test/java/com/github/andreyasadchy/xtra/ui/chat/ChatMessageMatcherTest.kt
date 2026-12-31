@@ -26,6 +26,31 @@ class ChatMessageMatcherTest {
         assertFalse(matcher.matchesChatLine(ChatMessage(userLogin = "friend", message = "gg", isReply = true)))
     }
 
+    @Test fun `canonical login is independent of localized display name and ignores unusable senders`() {
+        assertEquals("mixed_1", ChatMessage(userLogin = "MiXeD_1", userName = "名前", message = "hi").highlightLogin())
+        for (row in listOf(
+            ChatMessage(userLogin = "friend", systemMsg = "subscribed", message = "hi"),
+            ChatMessage(userLogin = "friend", msgId = "sub", message = "hi"),
+            ChatMessage(userLogin = "friend", isReply = true, message = "hi"),
+            ChatMessage(userLogin = "untrusted,login", message = "hi"),
+            ChatMessage(userName = "display name", message = "hi"),
+        )) assertEquals(null, row.highlightLogin())
+    }
+
+    @Test fun `undo removes only that login including at-prefixed duplicates`() {
+        val original = "One, two\n@Third"
+        val added = ChatMessageMatcher(original, "friend").toggleSender("friend")
+        val rules = ChatMessageMatcher(added, "friend")
+        assertTrue(rules.hasSender("FRIEND"))
+        assertEquals(original, rules.toggleSender("friend"))
+        val duplicates = ChatMessageMatcher("@FRIEND, One, Friend\n two, friendly\nfriend", "friend")
+        val remaining = ChatMessageMatcher(duplicates.toggleSender("friend"), "friend")
+        assertFalse(remaining.hasSender("friend"))
+        assertTrue(listOf("one", "two", "friendly").all(remaining::hasSender))
+        assertTrue(remaining.matches("friend", "friend"))
+        assertEquals("friend", ChatMessageMatcher(null, null).toggleSender("friend"))
+    }
+
     @Test fun `empty settings match nothing`() {
         for (empty in listOf(null, "", " , \n", "@")) {
             assertFalse(ChatMessageMatcher(empty, null).matches("friend", "gg"))

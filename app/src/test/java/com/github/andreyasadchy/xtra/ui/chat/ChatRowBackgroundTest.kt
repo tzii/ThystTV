@@ -99,6 +99,24 @@ class ChatRowBackgroundTest {
         }
     }
 
+    @Test fun `missed shares the mention and sender rules and a toggle rebinds retained rows`() {
+        val adapter = adapter(false)
+        fun mentions(text: String, login: String = "other") =
+            adapter.matchesMissed(ChatMessage(userId = "1", userLogin = login, message = text))
+        assertTrue(mentions("hi @VIEWER!"))
+        assertFalse(mentions("@viewer", "Viewer"))
+        assertFalse(mentions("https://example.com/viewer"))
+        var changed = 0
+        adapter.registerAdapterDataObserver(object : androidx.recyclerview.widget.RecyclerView.AdapterDataObserver() {
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) { changed += itemCount }
+        })
+        adapter.highlights = ChatMessageMatcher("Other", null)
+        assertTrue(mentions("hi"))
+        adapter.highlights = null
+        assertFalse(mentions("hi"))
+        assertEquals(2 * store.messages.size, changed)
+    }
+
     @Test fun `message highlights win over the alternating background`() {
         val adapter = adapter(false).apply { alternatingBackgrounds = true }
         val holder = adapter.onCreateViewHolder(FrameLayout(context), 0)

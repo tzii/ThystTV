@@ -40,6 +40,17 @@
                 tools:visibility="visible" />
         </com.github.andreyasadchy.xtra.ui.view.PipChatViewport>
 
+        <Button
+            android:id="@+id/missed"
+            style="?attr/elevatedButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginLeft="4dp"
+            android:layout_marginRight="4dp"
+            android:focusable="true"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/replyView"
             android:layout_width="match_parent"
@@ -523,5 +534,10 @@
             app:layout_constraintTop_toTopOf="parent"
             app:tint="?attr/colorControlNormal" />
     </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <include
+        android:id="@+id/missedSheet"
+        layout="@layout/sheet_missed_chat"
+        android:visibility="gone" />
 
 </com.github.andreyasadchy.xtra.ui.view.PipChatRoot>

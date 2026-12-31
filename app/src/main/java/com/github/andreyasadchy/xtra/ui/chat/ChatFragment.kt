@@ -91,6 +91,8 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
     private val votingViewModel: ChatVotingViewModel by viewModels()
     private var adapter: ChatAdapter? = null
     private var pipMode = false
+    private val missedChat = MissedChat()
+    private var missedPanel: MissedChatSheet? = null
 
     private var isChatTouched = false
     private var showChatStatus = false
@@ -254,7 +256,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                         translateMessage = this@ChatFragment::onTranslateMessageClicked,
                         showLanguageDownloadDialog = this@ChatFragment::showLanguageDownloadDialog,
                         channelId = channelId,
-                        loggedInUser = if (enableMessaging) accountLogin else null,
+                        loggedInUser = if (isLoggedIn) accountLogin else null,
                         messageClickListener = { channelId ->
                             (requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(editText.windowToken, 0)
                             editText.clearFocus()
@@ -514,6 +516,8 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                                         }
                                         adapter.notifyItemRangeChanged(0, size)
                                     }
+                                    missedChat.invalidate()
+                                    updateMissed()
                                     viewModel.reloadMessages.value = false
                                 }
                             }
@@ -684,6 +688,11 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                     }
                     // Set until onDestroyView, so the adapter also hears about changes made while stopped.
                     viewModel.messageListener = ::onChatMessagesChanged
+                    missedPanel = MissedChatSheet(binding).also {
+                        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, it.back)
+                    }
+                    viewModel.onModerationChanged = ::updateMissed
+                    updateMissed()
                     applyOverlayStyle(rebind = false)
                     viewLifecycleOwner.lifecycleScope.launch {
                         repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -699,6 +708,8 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                                         adapter.notifyItemChanged(it)
                                     }
                                 }
+                                missedChat.invalidate()
+                                updateMissed()
                                 messageDialog?.updateUserMessages(userId)
                                 replyDialog?.updateUserMessages(userId)
                             }
@@ -776,6 +787,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
     }
 
     private fun onChatMessagesChanged(changes: List<ChatMessageStore.Change>) {
+        updateMissed()
         danmakuMessageListener?.invoke(changes)
         val adapter = adapter ?: return
         val messageDialog = messageDialog
@@ -836,10 +848,34 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
         return if (users.isNullOrBlank() && phrases.isNullOrBlank()) null else ChatMessageMatcher(users, phrases)
     }
 
+    override fun onSenderHighlightsChanged() {
+        adapter?.highlights = messageHighlights()
+        missedChat.invalidate()
+        updateMissed()
+    }
+
+    private fun updateMissed() {
+        val chat = adapter ?: return
+        val sheet = missedPanel ?: return
+        val rewind = followsRewind() || (parentFragment as? PlayerFragment)?.isLocalReplay() == true
+        // Some local recordings have no broadcast clock. Their fallback chat is live.
+        val through = if (rewind) viewModel.rewindClock?.invoke() else null
+        if (!chat.hasMissedRules || (rewind && through == null)) {
+            sheet.update(emptyList())
+            return
+        }
+        sheet.update(missedChat.collect(viewModel.chatMessages, viewModel.moderation, through, chat::matchesMissed))
+    }
+
+    internal fun focusChat(): Boolean {
+        val chat = _binding ?: return false
+        return (chat.missed.isShown && chat.missed.requestFocus()) || chat.recyclerView.requestFocus()
+    }
+
     override fun onResume() {
         super.onResume()
         adapter?.alternatingBackgrounds = alternatingBackgroundsEnabled()
-        adapter?.highlights = messageHighlights()
+        onSenderHighlightsChanged()
         val args = requireArguments()
         val channelId = args.getString(KEY_CHANNEL_ID)
         val channelLogin = args.getString(KEY_CHANNEL_LOGIN)
@@ -864,6 +900,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
     /** Keep the existing list and drafts; PiP displays messages without chat actions. */
     fun setPipMode(enabled: Boolean) {
         if (pipMode == enabled) return
+        if (enabled) missedPanel?.close()
         pipMode = enabled
         applyPipChrome()
         updateGlideEnabled()
@@ -1416,6 +1453,9 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
         super.onDestroyView()
         danmakuMessageListener = null
         viewModel.messageListener = null
+        viewModel.onModerationChanged = null
+        missedPanel = null
+        missedChat.invalidate()
         viewModel.rewindClock = null
         followGlide?.cancel()
         followGlide = null
