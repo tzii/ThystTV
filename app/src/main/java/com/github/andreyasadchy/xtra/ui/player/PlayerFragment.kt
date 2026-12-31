@@ -5467,6 +5467,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
     fun maximize() {
         with(binding) {
+            val wasMinimized = !isMaximized
             isMaximized = true
             danmakuController?.setMinimized(false)
             miniPlayerPositionMoving = false
@@ -5474,9 +5475,12 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             showDroppedLiveRewindNotice()
             showClipResult()
             tryShowPendingVodResumePrompt()
-            requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backPressedCallback)
-            if (videoType == STREAM && chatFragment?.emoteMenuIsVisible() == true) {
-                chatFragment?.toggleBackPressedCallback(true)
+            // A notification can maximize an already expanded player with Missed open.
+            if (wasMinimized) {
+                requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backPressedCallback)
+                if (videoType == STREAM && chatFragment?.emoteMenuIsVisible() == true) {
+                    chatFragment?.toggleBackPressedCallback(true)
+                }
             }
             useController = true
             if (requireContext().isTelevision()) {
