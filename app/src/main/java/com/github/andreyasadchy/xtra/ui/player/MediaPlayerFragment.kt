@@ -622,6 +622,7 @@ class MediaPlayerFragment : PlayerFragment() {
             if (root.isVisible && !progressBar.isPressed) {
                 val currentPosition = player?.currentPosition?.toLong() ?: 0
                 position.text = DateUtils.formatElapsedTime(currentPosition / 1000)
+                updateVodCategory(currentPosition)
                 progressBar.setPosition(currentPosition)
                 root.removeCallbacks(updateProgressAction)
                 player?.let { player ->

@@ -573,6 +573,22 @@ class PlayerTvRemoteTest {
         assertEquals(1, forwards)
     }
 
+    @Test fun `TV Stop closes the foreground player once even when controls are hidden`() {
+        val (fragment, binding) = player()
+        val mainActivity = Mockito.mock(MainActivity::class.java)
+        Mockito.doReturn(mainActivity).`when`(fragment).activity
+        invoke(fragment, "configureTvPlayerControls")
+        val stop = KeyEvent.KEYCODE_MEDIA_STOP
+        binding.playerControls.root.visibility = View.GONE
+        assertFalse(fragment.dispatchTvKeyEvent(KeyEvent.changeFlags(key(KeyEvent.ACTION_DOWN, stop), KeyEvent.FLAG_CANCELED)))
+        assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_DOWN, stop)))
+        assertTrue(fragment.dispatchTvKeyEvent(KeyEvent(0, 100, KeyEvent.ACTION_DOWN, stop, 1)))
+        assertTrue(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_UP, stop)))
+        fragment.isMaximized = false
+        assertFalse(fragment.dispatchTvKeyEvent(key(KeyEvent.ACTION_DOWN, stop)))
+        Mockito.verify(mainActivity).closePlayer(fragment)
+    }
+
     @Test fun `TV close delegates full player removal and mini-player center restores once`() {
         val (fragment, binding) = player()
         val mainActivity = Mockito.mock(MainActivity::class.java)

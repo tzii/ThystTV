@@ -17,6 +17,7 @@
 
     <ImageButton
         android:id="@+id/playPause"
+        android:contentDescription="@string/player_play_or_pause"
         android:layout_width="60dp"
         android:layout_height="60dp"
         android:layout_centerInParent="true"
@@ -26,6 +27,7 @@
 
     <Button
         android:id="@+id/rewind"
+        android:contentDescription="@string/rewind"
         android:layout_width="60dp"
         android:layout_height="60dp"
         android:layout_centerVertical="true"
@@ -46,6 +48,7 @@
 
     <Button
         android:id="@+id/fastForward"
+        android:contentDescription="@string/forward"
         android:layout_width="60dp"
         android:layout_height="60dp"
         android:layout_alignParentEnd="true"
@@ -76,6 +79,7 @@
 
         <ImageButton
             android:id="@+id/minimize"
+            android:contentDescription="@string/minimize"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:layout_marginEnd="5dp"
@@ -173,6 +177,7 @@
 
         <ImageButton
             android:id="@+id/download"
+            android:contentDescription="@string/download"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="@android:color/transparent"
@@ -183,6 +188,7 @@
 
         <ImageButton
             android:id="@+id/follow"
+            android:contentDescription="@string/follow_button"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="@android:color/transparent"
@@ -193,6 +199,7 @@
 
         <ImageButton
             android:id="@+id/sleepTimer"
+            android:contentDescription="@string/sleep_timer"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="@android:color/transparent"
@@ -203,6 +210,7 @@
 
         <TextView
             android:id="@+id/speed"
+            android:contentDescription="@string/playback_speed"
             android:layout_width="64dp"
             android:layout_height="40dp"
             android:layout_gravity="center_vertical"
@@ -245,6 +253,7 @@
 
         <ImageButton
             android:id="@+id/menu"
+            android:contentDescription="@string/player_menu"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="@android:color/transparent"
@@ -267,6 +276,7 @@
 
         <ImageButton
             android:id="@+id/restart"
+            android:contentDescription="@string/restart_player"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="@android:color/transparent"
@@ -277,6 +287,7 @@
 
         <ImageButton
             android:id="@+id/seekLive"
+            android:contentDescription="@string/seek_to_live"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="@android:color/transparent"
@@ -345,6 +356,7 @@
 
         <ImageButton
             android:id="@+id/audioCompressor"
+            android:contentDescription="@string/audio_compressor"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="@android:color/transparent"
@@ -355,6 +367,7 @@
 
         <ImageButton
             android:id="@+id/audioOnly"
+            android:contentDescription="@string/audio_only"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="@android:color/transparent"
@@ -376,6 +389,7 @@
 
         <ImageButton
             android:id="@+id/subtitles"
+            android:contentDescription="@string/toggle_subtitles"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="@android:color/transparent"
@@ -386,6 +400,7 @@
 
         <ImageButton
             android:id="@+id/toggleChatInput"
+            android:contentDescription="@string/toggle_chat_bar"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="@android:color/transparent"
@@ -407,6 +422,7 @@
 
         <ImageButton
             android:id="@+id/toggleChat"
+            android:contentDescription="@string/toggle_chat"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="@android:color/transparent"
@@ -417,6 +433,7 @@
 
         <ImageButton
             android:id="@+id/toggleFloatingChat"
+            android:contentDescription="@string/floating_chat"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="@android:color/transparent"
@@ -427,6 +444,7 @@
 
         <ImageButton
             android:id="@+id/fullscreen"
+            android:contentDescription="@string/fullscreen"
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="@android:color/transparent"

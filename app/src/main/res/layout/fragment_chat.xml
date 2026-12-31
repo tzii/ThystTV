@@ -127,6 +127,7 @@
 
             <ImageButton
                 android:id="@+id/emotes"
+                android:contentDescription="@string/chat_open_emotes"
                 android:layout_width="50dp"
                 android:layout_height="match_parent"
                 android:background="?android:selectableItemBackground"
@@ -136,6 +137,7 @@
 
             <ImageButton
                 android:id="@+id/send"
+                android:contentDescription="@string/chat_send_message"
                 android:layout_width="50dp"
                 android:layout_height="match_parent"
                 android:background="?android:selectableItemBackground"

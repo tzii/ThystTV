@@ -108,6 +108,10 @@
     <string name="download_pending">Pending</string>
     <string name="downloading_progress">Downloading: %d%%</string>
     <string name="pause">Pause</string>
+    <string name="player_play_or_pause" tools:ignore="MissingTranslation">Play or pause</string>
+    <string name="player_restore_mini" tools:ignore="MissingTranslation">Restore player</string>
+    <string name="chat_open_emotes" tools:ignore="MissingTranslation">Emotes</string>
+    <string name="chat_send_message" tools:ignore="MissingTranslation">Send message</string>
     <string name="resume">Resume</string>
     <string name="error_loading_user">Error loading user profile</string>
     <string name="reply">Reply</string>

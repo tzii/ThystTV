@@ -15,6 +15,20 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
 
 ## Checklist
 
+### TV focus, Media Stop and chapters
+
+- [ ] With a remote, pause a VoD while controls are hidden. Check that focus moves
+  to the controls. Minimize with Back, confirm the focused player is announced as
+  **Restore player**, then press OK. Verify **Player menu** is reachable by name.
+- [ ] With the TV player maximized and controls hidden, press Media Stop. It
+  should act like Close, leave no mini player, and offer Resume when eligible.
+  Confirm that holding Stop does not close a second player and that pressing
+  it inside an editor does not invoke the player shortcut.
+- [ ] On a recording with multiple games, open Chapters. The first card should
+  have focus without pressing Down. Jump to the second game while paused and
+  back across the boundary. The category and its destination should follow the
+  new game. Check that the original title stays protected with Spoiler Shield.
+
 ### 1.9.2 signed upgrade
 
 The feature sections below have the full step-by-step checks for `#216`–`#220`. Run this

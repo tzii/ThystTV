@@ -94,6 +94,7 @@ import com.github.andreyasadchy.xtra.databinding.LayoutPlayerVodResumePopupBindi
 import com.github.andreyasadchy.xtra.databinding.LayoutPlayerVolumeOverlayBinding
 import com.github.andreyasadchy.xtra.model.VideoQuality
 import com.github.andreyasadchy.xtra.model.ui.Clip
+import com.github.andreyasadchy.xtra.model.ui.Game
 import com.github.andreyasadchy.xtra.model.ui.OfflineVideo
 import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.model.ui.Video
@@ -196,6 +197,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private var boundTitle: String? = null
     private var boundGameId: String? = null
     private var boundGameName: String? = null
+    private var displayedChapter: Game? = null
 
     /** The latest live title, kept apart from the view, which may hide titles or show a label. */
     private var reportedTitle: String? = null
@@ -1370,6 +1372,14 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 }
                 true
             }
+            KeyEvent.KEYCODE_MEDIA_STOP -> {
+                if (activePlayerPopup != null || event.action != KeyEvent.ACTION_DOWN || event.isCanceled) return false
+                val close = binding.playerControls.closePlayer
+                if (!close.isVisible || !close.isEnabled || !close.hasOnClickListeners()) return false
+                if (event.repeatCount > 0) return true
+                tvRevealKeyCode = event.keyCode
+                close.performClick()
+            }
             KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
                 if (activePlayerPopup != null) return false
                 val target = if (event.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND) {
@@ -1424,6 +1434,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         binding.playerControls.root.clearFocus()
         binding.slidingLayout.apply {
             isFocusable = true
+            contentDescription = getString(R.string.player_restore_mini)
             applyTvFocusOutline()
             setOnKeyListener { _, keyCode, event ->
                 if (!isMaximized && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)) {
@@ -2298,29 +2309,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     title.setOnClickListener { showFullTitle(fullTitle) }
                 }
                 protectPlayerTitle(requireArguments().getString(KEY_GAME_ID), requireArguments().getString(KEY_GAME_NAME))
-                val gameName = requireArguments().getString(KEY_GAME_NAME)
-                if (!gameName.isNullOrBlank() && requireContext().prefs().getBoolean(C.PLAYER_CATEGORY, true)) {
-                    category.visibility = View.VISIBLE
-                    category.text = gameName
-                    category.setOnClickListener {
-                        findNavController().navigate(
-                            if (requireContext().prefs().getBoolean(C.UI_GAMEPAGER, true)) {
-                                GamePagerFragmentDirections.actionGlobalGamePagerFragment(
-                                    gameId = requireArguments().getString(KEY_GAME_ID),
-                                    gameSlug = requireArguments().getString(KEY_GAME_SLUG),
-                                    gameName = gameName
-                                )
-                            } else {
-                                GameMediaFragmentDirections.actionGlobalGameMediaFragment(
-                                    gameId = requireArguments().getString(KEY_GAME_ID),
-                                    gameSlug = requireArguments().getString(KEY_GAME_SLUG),
-                                    gameName = gameName
-                                )
-                            }
-                        )
-                        minimize()
-                    }
-                }
+                displayedChapter = null
+                bindOriginalCategory()
                 if (requireContext().prefs().getBoolean(C.PLAYER_MINIMIZE, true)) {
                     minimize.visibility = View.VISIBLE
                     minimize.setOnClickListener { minimize() }
@@ -2566,6 +2556,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                             repeatOnLifecycle(Lifecycle.State.STARTED) {
                                 viewModel.gamesList.collectLatest { list ->
                                     if (!list.isNullOrEmpty()) {
+                                        getCurrentPosition()?.let { updateVodCategory(it) }
                                         if (requireContext().prefs().getBoolean(C.PLAYER_GAMESBUTTON, true)) {
                                             vodGames.visibility = View.VISIBLE
                                             vodGames.setOnClickListener { showVodGames() }
@@ -4084,6 +4075,31 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             }
         }
         protectPlayerTitle(gameId, gameName)
+        bindCategory(gameId, gameSlug, gameName)
+    }
+
+    private fun bindOriginalCategory() {
+        val args = requireArguments()
+        bindCategory(args.getString(KEY_GAME_ID), args.getString(KEY_GAME_SLUG), args.getString(KEY_GAME_NAME))
+    }
+
+    /** A chapter changes the category link, never the subject protecting the original video title. */
+    protected fun updateVodCategory(position: Long, force: Boolean = false) {
+        if (videoType != VIDEO) return
+        val games = viewModel.gamesList.value ?: return
+        val chapter = vodChapterAt(games, position)
+        if (!force && chapter === displayedChapter) return
+        displayedChapter = chapter
+        if (chapter == null || isVodSpoilerHidden() ||
+            SpoilerShield.hidesTitle(requireContext().prefs(), playerSpoilerSubject(chapter.id, chapter.name))
+        ) {
+            bindOriginalCategory()
+        } else {
+            bindCategory(chapter.id, chapter.slug, chapter.name)
+        }
+    }
+
+    private fun bindCategory(gameId: String?, gameSlug: String?, gameName: String?) {
         binding.playerControls.category.apply {
             if (!gameName.isNullOrBlank() && requireContext().prefs().getBoolean(C.PLAYER_CATEGORY, true)) {
                 text = gameName
@@ -4278,6 +4294,11 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                                 if (view != null) {
                                     binding.playerControls.root.visibility = View.VISIBLE
                                     updateChatButtonIcon()
+                                    // A hardware Pause key can reveal controls without a D-pad event.
+                                    if (isMaximized && context?.isTelevision() == true && activePlayerPopup == null &&
+                                        binding.root.findFocus()?.onCheckIsTextEditor() != true &&
+                                        !binding.chatLayout.hasFocus() && !binding.playerControls.root.hasFocus()
+                                    ) focusTvController()
                                 }
                             }
 
@@ -4537,6 +4558,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             if (key == C.SPOILER_SHIELD_RULES || key == C.SPOILER_SHIELD_HIDE_TITLES || key == null) {
                 refreshPlayerTitleProtection()
             }
+            if (videoType == VIDEO && (key == null || key == C.SPOILER_SHIELD_RULES ||
+                    key == C.SPOILER_SHIELD_HIDE_TITLES || key == C.PLAYER_SPOILER_FREE_VODS || key == C.PLAYER_CATEGORY)
+            ) getCurrentPosition()?.let { updateVodCategory(it, force = true) }
             if (key in FLOATING_CHAT_APPEARANCE_KEYS || key == null) {
                 applyFloatingChatAppearance()
             }
@@ -5448,6 +5472,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             useController = true
             if (requireContext().isTelevision()) {
                 slidingLayout.isFocusable = false
+                slidingLayout.contentDescription = null
                 slidingLayout.setOnKeyListener(null)
                 showTvController()
             }
@@ -5883,7 +5908,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
         )
         private val TV_SHORTCUT_KEYS = setOf(
-            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO,
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_MEDIA_STOP,
             KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
         )
         protected const val AUTO_QUALITY = "auto"
