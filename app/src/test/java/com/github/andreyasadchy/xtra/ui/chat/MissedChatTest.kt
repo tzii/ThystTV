@@ -56,6 +56,30 @@ class MissedChatTest {
         assertTrue(collect().isEmpty())
     }
 
+    @Test fun `live moderation forgets obsolete entries but protects retained queued and recent rows`() {
+        val live = ChatModeration(store, recentLimit = 3)
+        store.append(line(10))
+        store.append(line(11, "MiXeD"))
+        store.drain()
+        store.append(line(12))
+        live.delete("10")
+        live.clear(ChatMessage(userLogin = "mixed", timestamp = 11))
+        live.delete("12")
+        live.clear(ChatMessage(timestamp = 1))
+        repeat(100) {
+            live.delete("old$it")
+            live.clear(ChatMessage(userId = "old$it", timestamp = 20))
+        }
+        store.drain()
+        assertTrue(store.messages.all(live::removed))
+        assertTrue(live.removed(line(1, "other")))
+        assertTrue(live.removed(ChatMessage(id = "old99", timestamp = 30)))
+        assertTrue(live.removed(line(15, "old99")))
+        assertTrue(!live.removed(ChatMessage(id = "old0", timestamp = 30)))
+        assertTrue(!live.removed(line(15, "old0")))
+        assertTrue(!live.removed(line(13, "MIXED")))
+    }
+
     @Test fun `filtered delayed and quoted lines do not enter context`() {
         var clock = 0L
         val delayed = DelayedChat({ clock }, { clock }).apply { delayMs = 500 }
