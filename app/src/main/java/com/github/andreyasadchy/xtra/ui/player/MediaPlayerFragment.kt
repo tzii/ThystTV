@@ -477,7 +477,7 @@ class MediaPlayerFragment : PlayerFragment() {
         player.prepareAsync()
         VodResumePolicy.recordStart(requireArguments(), position)
         service.videoId = newId
-        verifiedVodOwner()?.let(::confirmVodOwner)
+        vodOwner()?.let(::confirmVodOwner)
         service.title = playbackTitle()
         service.channelName = requireArguments().getString(KEY_CHANNEL_NAME)
         service.channelLogo = requireArguments().getString(KEY_CHANNEL_IMAGE)
@@ -547,7 +547,9 @@ class MediaPlayerFragment : PlayerFragment() {
         setPlayerSurfaceVisible(!suppress)
     }
 
-    override fun getCurrentPosition(): Long? = player?.currentPosition?.toLong()
+    override fun getCurrentPosition(): Long? =
+        // Until the initial seek runs, the player reports zero and a save would lose the position.
+        player?.let { playbackService?.seekPosition ?: it.currentPosition.toLong() }
 
     override fun getDuration() = player?.duration?.toLong() ?: 0L
 

@@ -5189,8 +5189,11 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
 
     internal open fun confirmVodOwner(owner: VodPositionOwner) {}
 
-    /** Only an automatic start attributed to this viewer can prove later local positions. */
-    internal fun verifiedVodOwner(): VodPositionOwner? {
+    /**
+     * The viewer behind an automatic start. Its saves count toward uploads only once Twitch's own
+     * history covers where that playback began; until then they carry their unverified origin.
+     */
+    internal fun vodOwner(): VodPositionOwner? {
         val args = arguments ?: return null
         if (!VodResumePolicy.syncStart(args) || !VodResumePolicy.isEligible(args) ||
             !isAdded || videoType != VIDEO || !requireContext().prefs().getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)
@@ -5200,12 +5203,16 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         val accountId = args.getString(TvResumeStore.ARG_OWNER) ?: return null
         val consent = TwitchVodResumeConsent(requireContext().tokenPrefs())
         if (!consent.canRead(accountId)) return null
-        val verified = VodResumePolicy.verifiedStart(args, accountId) { start ->
+        var origin = VodResumePolicy.origin(args) { start -> consent.originOf(accountId, videoId, start) } ?: return null
+        if (origin != 0L) {
             val read = (viewModel.vodResumeReadState.value as? PlayerViewModel.VodResumeReadState.Succeeded)
                 ?.takeIf { it.videoId == videoId && it.accountId == accountId }
-            consent.ownsStart(accountId, videoId, start, read?.remoteSeconds)
+            if (TwitchVodResumeConsent.coversOrigin(origin, read?.remoteSeconds)) {
+                VodResumePolicy.markOriginVerified(args)
+                origin = 0L
+            }
         }
-        return if (verified) VodPositionOwner(accountId, id, consent) else null
+        return VodPositionOwner(accountId, id, consent, origin)
     }
 
     protected fun onUserPausedVoD() {
@@ -5225,7 +5232,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 if (requireContext().prefs().getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)) {
                     args.getString(KEY_VIDEO_ID)?.toLongOrNull()?.let { id ->
                         getCurrentPosition()?.let { position ->
-                            val owner = verifiedVodOwner()?.also(::confirmVodOwner)
+                            val owner = vodOwner()?.also(::confirmVodOwner)
                             viewModel.saveVideoPosition(id, position, owner)
                             if (viewModel.loaded.value && requireContext().isTelevision() &&
                                 TvResumeStore.supportsPlayer(requireContext().prefs())
@@ -5275,7 +5282,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         }
         VodResumePolicy.markReadSucceeded(args, accountId)
         // The account read may finish after the source has already been accepted.
-        if (ownsVodSource()) verifiedVodOwner()?.let(::confirmVodOwner)
+        if (ownsVodSource()) vodOwner()?.let(::confirmVodOwner)
         if (remoteSeconds != null) {
             val existing = VodResumePolicy.getRemoteBaselineSeconds(args)
             if (existing == null || remoteSeconds > existing) {
@@ -5367,7 +5374,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         ) return
         seek(targetMs)
         args.getString(KEY_VIDEO_ID)?.toLongOrNull()?.let { id ->
-            viewModel.saveVideoPosition(id, targetMs, verifiedVodOwner())
+            viewModel.saveVideoPosition(id, targetMs, vodOwner())
         }
     }
 
@@ -5451,7 +5458,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         if (!consent.canWrite(account.id)) return
         val succeededRead = (viewModel.vodResumeReadState.value as? PlayerViewModel.VodResumeReadState.Succeeded)
             ?.takeIf { it.videoId == videoId && it.accountId == account.id }
-        if (verifiedVodOwner()?.accountId != account.id) return
+        if (vodOwner()?.takeIf { it.verified }?.accountId != account.id) return
         val durationMs = vodDurationMs(args)
         val isProcessing = VodResumePolicy.isProcessingVoD(args.getString(KEY_THUMBNAIL))
         val targetSeconds = VodResumePolicy.normalizeWriteSeconds(positionMs, durationMs, isProcessing)

@@ -578,7 +578,7 @@ class ExoPlayerFragment : PlayerFragment() {
             player.playWhenReady = true
             player.seekTo(position)
             playbackService?.videoId = newId
-            verifiedVodOwner()?.let(::confirmVodOwner)
+            vodOwner()?.let(::confirmVodOwner)
         }
     }
 

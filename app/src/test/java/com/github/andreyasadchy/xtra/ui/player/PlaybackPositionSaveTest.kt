@@ -14,6 +14,7 @@ import com.github.andreyasadchy.xtra.db.VideoPositionsDao
 import com.github.andreyasadchy.xtra.model.VideoPosition
 import com.github.andreyasadchy.xtra.repository.TwitchVodResumeConsent
 import com.github.andreyasadchy.xtra.repository.VodPositionOwner
+import com.github.andreyasadchy.xtra.repository.ownsStart
 import com.github.andreyasadchy.xtra.util.C as Prefs
 import com.github.andreyasadchy.xtra.repository.OfflineRepository
 import com.github.andreyasadchy.xtra.repository.PlayerRepository
@@ -81,6 +82,21 @@ class PlaybackPositionSaveTest {
         }
         PlaybackSessionOwner.register(player, confirmVodOwner = service::confirmVodOwner)
         try {
+            // The screen stopped before the service's result or Twitch's position reached it.
+            PlaybackSessionOwner.offerVodOwner("fresh", VodPositionOwner("7", 42L, consent, originMs = 35_000L))
+            service.acceptVideo(42L, "older")
+            save("updateSavedPosition", 40_000L)
+            assertFalse(consent.ownsStart("7", "42", 40_000L, 35L))
+            service.acceptVideo(42L, "fresh")
+            save("updateSavedPosition", 50_000L)
+            ReflectionHelpers.setField(service, "sourceRequest", null) // onTaskRemoved clears it before saving.
+            save("savePosition", 55_000L)
+            assertFalse(consent.ownsStart("7", "42", 55_000L, null))
+            assertFalse(consent.ownsStart("7", "42", 55_000L, 34L))
+            assertTrue(consent.ownsStart("7", "42", 55_000L, 35L))
+            assertEquals(null, PlaybackSessionOwner.takeVodOwner("fresh"))
+
+            service.acceptVideo(42L, "accepted")
             PlaybackSessionOwner.confirmVodOwner("stale", owner)
             PlaybackSessionOwner.confirmVodOwner("accepted", VodPositionOwner("7", 43L, consent))
             save("updateSavedPosition", 65_000L)

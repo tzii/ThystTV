@@ -659,13 +659,15 @@ class Media3Fragment : PlayerFragment() {
             pendingSourceStart = null
             // A new source is not owned until the service accepts it.
             acceptedStart = false
+            PlaybackSessionOwner.offerVodOwner(request,
+                if (command.customAction == PlaybackService.START_VIDEO) vodOwner() else null)
             sourceCommands.send(it, sourceCommand)
         }
     }
 
     private fun acceptSourceStart() {
         acceptedStart = true
-        verifiedVodOwner()?.let(::confirmVodOwner)
+        vodOwner()?.let(::confirmVodOwner)
         if (onlineVod) restorePlaybackQuality()
         applyPendingAudioOnly()
     }

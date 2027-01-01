@@ -99,6 +99,20 @@ class LiveRewindMediaPlayerFailureTest {
         owner.lifecycle.currentState = Lifecycle.State.DESTROYED
     }
 
+    @Test fun `closing before the initial seek keeps the requested position`() {
+        val player = mock<MediaPlayer>()
+        whenever(player.currentPosition).thenReturn(0)
+        val service = mock<MediaPlayerService>()
+        whenever(service.player).thenReturn(player)
+        whenever(service.seekPosition).thenReturn(600_000L)
+        val fragment = MediaPlayerFragment()
+        ReflectionHelpers.setField(fragment, "playbackService", service)
+        org.junit.Assert.assertEquals(600_000L, fragment.getCurrentPosition())
+        whenever(service.seekPosition).thenReturn(null)
+        whenever(player.currentPosition).thenReturn(601_000)
+        org.junit.Assert.assertEquals(601_000L, fragment.getCurrentPosition())
+    }
+
     @Test fun `child source exception inside async Android MediaPlayer startup returns to live`() = runTest {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)

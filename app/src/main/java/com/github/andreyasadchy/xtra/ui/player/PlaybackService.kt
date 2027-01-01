@@ -649,9 +649,7 @@ class PlaybackService : MediaSessionService() {
                                     startPositionMs = position,
                                 )
                                 if (!accepted) return Futures.immediateFuture(SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED))
-                                videoId = newId
-                                offlineVideoId = null
-                                sourceRequest = customCommand.customExtras.getString(SOURCE_REQUEST)
+                                acceptVideo(newId, customCommand.customExtras.getString(SOURCE_REQUEST))
                                 session.player.applyLocalPlaybackDefaults(prefs().getInt(C.PLAYER_VOLUME, 100) / 100f, prefs().getFloat(C.PLAYER_SPEED, 1f))
                                 session.player.prepare()
                                 session.player.playWhenReady = true
@@ -1049,6 +1047,14 @@ class PlaybackService : MediaSessionService() {
         sleepTimer?.cancel()
         sleepTimer = null
         sleepTimerEndTime = 0L
+    }
+
+    /** The screen may already be stopped, so its viewer is collected here rather than sent afterwards. */
+    internal fun acceptVideo(id: Long?, request: String?) {
+        videoId = id
+        offlineVideoId = null
+        sourceRequest = request
+        vodOwner = id?.let { PlaybackSessionOwner.takeVodOwner(request)?.currentFor(it) }
     }
 
     internal fun confirmVodOwner(request: String, owner: VodPositionOwner) {

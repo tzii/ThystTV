@@ -16,6 +16,7 @@ internal object PlaybackSessionOwner {
     private var bridge: WeakReference<PlayerCastBridge>? = null
     private var castStopper: (() -> Unit)? = null
     private var confirmOwner: ((String, VodPositionOwner) -> Unit)? = null
+    private var offeredOwner: Pair<String, VodPositionOwner>? = null
     private var stoppedRequest: String? = null
     @Volatile
     private var taskRemoved: Boolean = false
@@ -39,6 +40,20 @@ internal object PlaybackSessionOwner {
             castStopper = null
             confirmOwner = null
         }
+    }
+
+    /**
+     * Leaves the viewer for the service to collect when it accepts [request]. The screen can stop
+     * before that result returns, and background playback must still know whose position it saves.
+     */
+    fun offerVodOwner(request: String, owner: VodPositionOwner?) {
+        offeredOwner = owner?.let { request to it }
+    }
+
+    fun takeVodOwner(request: String?): VodPositionOwner? {
+        val offered = offeredOwner?.takeIf { it.first == request } ?: return null
+        offeredOwner = null
+        return offered.second
     }
 
     /** In-process only. Never put the account identity into public MediaSession metadata. */

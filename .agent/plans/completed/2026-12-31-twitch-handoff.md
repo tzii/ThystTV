@@ -34,6 +34,7 @@ Use synthetic accounts for automated checks. Real account comparisons require th
 
 - 2026-12-31 — Review follow-up covers a second device moving during a short session, revocation after queuing, retained media and local positions shared by accounts. Add regression cases for each boundary and check both flavors and lint in CI.
 - 2026-12-31 — Keep the installed platform recording's identity during playlist lookup. Carry verified account and recording ownership into service saves, including task removal and sleep timers. Verify the exact Room timestamp independently of upload permission.
+- 2027-01-01 — A recording left before Twitch answered or the service acknowledged its start could never upload again. Hand the viewer to the service with the start request and store the unverified origin beside each save, so any later read can settle it. Keep the requested position when the platform player closes before its initial seek.
 
 ## Decisions
 Display only events retained in chat. Keep local watch days separate. Read again before every otherwise eligible write. Twitch does not offer a single atomic read and update here.

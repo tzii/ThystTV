@@ -16,6 +16,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
 
+/** Whether a session opened at [startMs] may upload, given this viewer's Twitch position. */
+internal fun TwitchVodResumeConsent.ownsStart(accountId: String, videoId: String, startMs: Long, remoteSeconds: Long?) =
+    canRead(accountId) && TwitchVodResumeConsent.coversOrigin(originOf(accountId, videoId, startMs), remoteSeconds)
+
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [28])
 @ConscryptMode(ConscryptMode.Mode.OFF)
@@ -60,7 +64,6 @@ class TwitchVodResumeConsentTest {
         accounts.edit().putString(C.USER_ID, "42").apply()
         consent.setSync("42", true)
         consent.setWrite("42", true)
-        assertFalse(consent.ownsStart("42", "12", null, 20L))
         assertTrue(consent.ownsStart("42", "12", 0L, null))
         assertTrue(consent.ownsStart("42", "12", 20_999L, 20L))
         assertFalse(consent.ownsStart("42", "12", 900_000L, 20L))
@@ -98,6 +101,24 @@ class TwitchVodResumeConsentTest {
         consent.rememberSave("42", "12", 100_000L)
         consent.setSync("42", true)
         assertFalse(consent.ownsStart("42", "12", 100_000L, 35L))
+    }
+
+    @Test fun `saves made before Twitch answered keep the origin a later read must cover`() {
+        accounts.edit().putString(C.USER_ID, "42").apply()
+        consent.setSync("42", true)
+        // Opened at 35 s and played on while the read never finished.
+        VodPositionOwner("42", 12L, consent, consent.originOf("42", "12", 35_000L)).remember(12L, 95_000L)
+        assertFalse(consent.ownsStart("42", "12", 95_000L, null))
+        assertFalse(consent.ownsStart("42", "12", 95_000L, 34L))
+        assertTrue(consent.ownsStart("42", "12", 95_000L, 35L))
+        // A second offline session continues the same chain instead of starting a new claim.
+        VodPositionOwner("42", 12L, consent, consent.originOf("42", "12", 95_000L)).remember(12L, 150_000L)
+        assertFalse(consent.ownsStart("42", "12", 150_000L, 34L))
+        assertTrue(consent.ownsStart("42", "12", 150_000L, 35L))
+        // Another viewer finds the shared position but inherits nothing from it.
+        accounts.edit().putString(C.USER_ID, "99").apply()
+        consent.setSync("99", true)
+        assertFalse(consent.ownsStart("99", "12", 150_000L, 35L))
     }
 
     @Test fun `importing enabled settings does not grant consent or check either switch`() {

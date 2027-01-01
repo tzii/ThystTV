@@ -1727,6 +1727,9 @@ bright and dark video. Repeat the core rows with an RTL language.
   Repeat with a sleep timer, then with uploads off and verify Twitch stays
   unchanged. Switch accounts during playback and check neither account
   inherits another viewer's position.
+- [ ] On a slow connection, open a partly watched recording and go Home as soon
+  as sound starts, before Twitch's position loads. Swipe the app away after a
+  minute, reopen online, watch 20 seconds and pause. Check that Twitch advances.
 - [ ] Compare an already shared streak and Cheer in live chat on the same account
   and channel. No purchase is required. Confirm a different room, another account
   and historical messages cannot supply the viewer's personal summary. Local day

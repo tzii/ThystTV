@@ -11,6 +11,7 @@ import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.prefs
 import com.github.andreyasadchy.xtra.util.tokenPrefs
 import com.github.andreyasadchy.xtra.repository.TwitchVodResumeRepository
+import com.github.andreyasadchy.xtra.repository.TwitchVodResumeConsent
 import com.github.andreyasadchy.xtra.repository.TwitchVodResumeSync
 import com.github.andreyasadchy.xtra.ui.main.TvResumeStore
 import androidx.media3.common.DeviceInfo
@@ -151,6 +152,51 @@ class CastCloseSessionTest {
             args.putString(TvResumeStore.ARG_OWNER, "42")
             pause.invoke(fragment)
             verify(sync).enqueueWrite(TwitchVodResumeSync.WriteRequest(account, "12", 930L))
+
+            // Reopened at a background save whose session began at 15 s, before Twitch had answered.
+            val consent = TwitchVodResumeConsent(accounts)
+            fun reopen(originMs: Long) {
+                clearInvocations(sync)
+                consent.rememberSave("42", "12", 900_000L, originMs)
+                VodResumePolicy.beginLookup(args, sync = true)
+                VodResumePolicy.recordStart(args, 900_000L)
+                ReflectionHelpers.setField(fragment, "lastVodResumePauseWriteMs", 0L)
+                pause.invoke(fragment)
+            }
+            reopen(originMs = 21_000L) // Twitch's 20 s does not reach that start.
+            verify(sync, never()).enqueueWrite(any())
+            reopen(originMs = 15_000L)
+            verify(sync).enqueueWrite(TwitchVodResumeSync.WriteRequest(account, "12", 930L))
+        } finally {
+            accounts.edit {
+                remove(C.USER_ID)
+                remove(C.PLAYER_TWITCH_VOD_RESUME)
+                remove(C.PLAYER_TWITCH_VOD_RESUME_WRITE)
+                remove(TwitchVodResumeConsent.CHECKPOINTS)
+            }
+        }
+    }
+
+    @Test fun `a screen stopped before its start is acknowledged leaves the viewer with the service`() {
+        val accounts = RuntimeEnvironment.getApplication().tokenPrefs()
+        accounts.edit { putString(C.USER_ID, "42"); putString(C.PLAYER_TWITCH_VOD_RESUME, "42") }
+        try {
+            val controller = mock<MediaController>()
+            whenever(controller.sendCustomCommand(any(), any())).thenReturn(SettableFuture.create())
+            val (fragment, model) = currentFragment(controller)
+            whenever(model.vodResumeReadState).thenReturn(MutableStateFlow(PlayerViewModel.VodResumeReadState.Loading))
+            val args = Bundle().apply { putString("videoId", "12"); putString(TvResumeStore.ARG_OWNER, "42") }
+            VodResumePolicy.resolveAndPersistEligibility(args, true, false, true, false, -1L, "12")
+            VodResumePolicy.beginLookup(args, sync = true)
+            VodResumePolicy.recordStart(args, 35_000L)
+            doReturn(args).whenever(fragment).arguments
+            ReflectionHelpers.setField(fragment, "videoType", PlayerFragment.VIDEO)
+            invoke(fragment, "sendSourceCommand", SessionCommand::class.java, SessionCommand(PlaybackService.START_VIDEO, Bundle.EMPTY))
+            ReflectionHelpers.getField<PlayerSourceCommands>(fragment, "sourceCommands").cancel()
+            val owner = PlaybackSessionOwner.takeVodOwner(ReflectionHelpers.getField(fragment, "sourceRequest"))
+            org.junit.Assert.assertEquals("42", owner?.accountId)
+            org.junit.Assert.assertEquals(12L, owner?.videoId)
+            org.junit.Assert.assertEquals(35_000L, owner?.originMs)
         } finally {
             accounts.edit {
                 remove(C.USER_ID)

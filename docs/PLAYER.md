@@ -1200,9 +1200,16 @@ with Twitch's private GraphQL endpoints (`queryUserViewedVideo` / `updateUserVie
   keep the verified viewer and recording through background playback, task
   removal and sleep timers. Each successful local save records its exact
   timestamp while read consent is active, even with uploads off. Media3
-  checks the accepted request and video ID. The platform player keeps the
+  collects the viewer when it accepts the request, so a screen that stops before
+  the result arrives changes nothing. The platform player keeps the
   previous ID until it installs the replacement and retries from the requested
-  recording's position.
+  recording's position. Closing before its initial seek saves the requested
+  position, not the zero the player still reports.
+- A save made before Twitch's position is known stores where that viewer's
+  playback began beside it. Reopening from that exact save can upload once a
+  successful read shows Twitch already covers that origin. Until then it stays
+  local, and a later offline session keeps the same origin. Nothing waits on the
+  original read, so leaving or swiping the app away cannot strand a recording.
 - **More → Continue on Twitch** constructs a public channel link or a VoD link at
   the current whole second, including zero. TV renders the link as a QR code locally.
   A phone can share it or open a chooser on Android 7+. Shielded VoDs, downloaded

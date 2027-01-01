@@ -598,15 +598,16 @@ class MediaPlayerService : Service() {
     private fun savePosition() {
         player?.let { player ->
             if (player.duration != -1 && prefs().getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)) {
+                val position = seekPosition ?: player.currentPosition.toLong()
                 videoId?.let {
                     val owner = vodOwner?.currentFor(it)
                     runBlocking {
-                        playerRepository.saveVideoPosition(VideoPosition(it, player.currentPosition.toLong()), owner)
+                        playerRepository.saveVideoPosition(VideoPosition(it, position), owner)
                     }
                 } ?:
                 offlineVideoId?.let {
                     runBlocking {
-                        offlineRepository.updateVideoPosition(it, player.currentPosition.toLong())
+                        offlineRepository.updateVideoPosition(it, position)
                     }
                 }
             }
@@ -638,7 +639,7 @@ class MediaPlayerService : Service() {
     private fun updateSavedPosition() {
         player?.let { player ->
             if (player.duration != -1 && prefs().getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)) {
-                val currentPosition = player.currentPosition.toLong()
+                val currentPosition = seekPosition ?: player.currentPosition.toLong()
                 val savedPosition = lastSavedPosition
                 if (savedPosition == null || currentPosition - savedPosition !in 0..2000) {
                     lastSavedPosition = currentPosition
