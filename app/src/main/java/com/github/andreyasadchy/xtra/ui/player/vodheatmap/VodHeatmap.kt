@@ -1,6 +1,5 @@
 package com.github.andreyasadchy.xtra.ui.player.vodheatmap
 
-import com.github.andreyasadchy.xtra.ui.chat.ChatDisplayFilter
 import kotlin.math.roundToInt
 
 /** A moment when chat was far busier than usual for this recording. */
@@ -55,7 +54,7 @@ internal object VodHeatmap {
     }
 
     /** The busiest separate moments, in the order they happen. Empty when chat stays even. */
-    fun peaks(activity: VodChatActivity, durationMs: Long, filter: ChatDisplayFilter): List<ChatPeak> {
+    fun peaks(activity: VodChatActivity, durationMs: Long): List<ChatPeak> {
         if (durationMs < MIN_DURATION_MS) return emptyList()
         val seconds = seconds(durationMs)
         val before = IntArray(seconds + 1)
@@ -82,7 +81,7 @@ internal object VodHeatmap {
             var weighted = 0L
             for (second in start until end) weighted += second.toLong() * activity.count(second)
             val positionMs = weighted / windows[start] * 1000
-            val sample = activity.sample(start, end - 1, filter)
+            val sample = activity.sample(start, end - 1)
             ChatPeak(
                 positionMs = positionMs,
                 seekMs = seekTarget(positionMs, durationMs),

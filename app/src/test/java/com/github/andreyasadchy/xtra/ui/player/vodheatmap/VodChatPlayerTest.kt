@@ -9,12 +9,15 @@ import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
 import android.view.View
 import androidx.core.content.edit
+import androidx.fragment.app.FragmentManager
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.databinding.FragmentPlayerBinding
 import com.github.andreyasadchy.xtra.model.MutedSegment
 import com.github.andreyasadchy.xtra.model.ui.Game
 import com.github.andreyasadchy.xtra.ui.UiTestRender
-import com.github.andreyasadchy.xtra.ui.chat.ChatDisplayFilter
+import com.github.andreyasadchy.xtra.ui.chat.ChatFragment
+import com.github.andreyasadchy.xtra.ui.chat.VodChatSearchSheet
+import com.github.andreyasadchy.xtra.ui.chat.ChatViewModel
 import com.github.andreyasadchy.xtra.ui.chat.VodChatInsights
 import com.github.andreyasadchy.xtra.ui.common.ProtectedCategory
 import com.github.andreyasadchy.xtra.ui.common.ProtectedChannel
@@ -37,6 +40,7 @@ import org.mockito.Mockito
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
@@ -64,7 +68,6 @@ class VodChatPlayerTest {
             repeat(60) { add(600_000, "burst$it", "a", "A", "unbelievable ending") }
             markLoaded(0, 1000)
         },
-        ChatDisplayFilter(null, null),
         1,
     )
 
@@ -158,7 +161,7 @@ class VodChatPlayerTest {
         protect(SpoilerShieldRules(categories = listOf(ProtectedCategory(id = "g1", name = "Chess"))))
         assertHidden()
         protect(SpoilerShieldRules(categories = listOf(ProtectedCategory(id = "g2", name = "Racing"))))
-        assertShown()
+        assertHidden() // A download has no chapters, so Racing could come later in it.
         openAs(PlayerFragment.VIDEO)
         assertHidden() // Until the chapters are known.
         model.gamesList.value = listOf(Game(id = "g1", name = "Chess"))
@@ -167,6 +170,39 @@ class VodChatPlayerTest {
         model.gamesList.value = listOf(Game(id = "g1", name = "Chess"), Game(id = "g2", name = "Racing"))
         bar.onDurationChanged!!.invoke()
         assertHidden()
+    }
+
+    @Test fun `a downloaded clip has only its own category`() {
+        fragment.arguments!!.putBoolean("offlineClip", true)
+        protect(SpoilerShieldRules(categories = listOf(ProtectedCategory(id = "g2", name = "Racing"))))
+        assertNull(fragment.vodChatSpoilerLimit())
+        protect(SpoilerShieldRules(categories = listOf(ProtectedCategory(id = "g1", name = "Chess"))))
+        assertEquals(250_000L, fragment.vodChatSpoilerLimit())
+    }
+
+    @Test fun `a protection change reaches open search and highlights, and a seek reaches search`() {
+        val dialog = mock<VodHighlightsDialog>()
+        val fragments = mock<FragmentManager>()
+        doReturn(listOf(dialog)).whenever(fragments).fragments
+        doReturn(fragments).whenever(fragment).childFragmentManager
+        val sheet = mock<VodChatSearchSheet>()
+        val chat = mock<ChatFragment>(defaultAnswer = Mockito.CALLS_REAL_METHODS)
+        ReflectionHelpers.setField(chat, "viewModel\$delegate", lazyOf(mock<ChatViewModel>()))
+        ReflectionHelpers.setField(chat, "vodSearchPanel", sheet)
+        ReflectionHelpers.setField(fragment, "chatFragment", chat)
+
+        chat.updatePosition(5_000)
+        verify(sheet).onLimitChanged()
+        ReflectionHelpers.callInstanceMethod<Unit>(fragment, "refreshVodChatProtection")
+        verify(sheet, times(2)).onLimitChanged()
+        verify(dialog, never()).dismissAllowingStateLoss()
+        SpoilerShield.saveRules(context.prefs(), SpoilerShieldRules(channels = listOf(ProtectedChannel(id = "c1"))))
+        ReflectionHelpers.callInstanceMethod<Unit>(fragment, "refreshVodChatProtection")
+        verify(sheet, times(3)).onLimitChanged()
+        verify(dialog).dismissAllowingStateLoss()
+        // A filter change clears the chat behind the list.
+        fragment.onVodChatLoaded(null)
+        verify(dialog, times(2)).dismissAllowingStateLoss()
     }
 
     @Test fun `spoiler-free videos hide them too`() {

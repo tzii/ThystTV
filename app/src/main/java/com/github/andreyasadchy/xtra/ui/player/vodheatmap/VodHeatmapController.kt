@@ -31,7 +31,7 @@ internal class VodHeatmapController(
     fun peaks(): List<ChatPeak>? {
         val chat = chat ?: return null
         if (isProtected()) return null
-        return VodHeatmap.peaks(chat.activity, bar.durationMs, chat.filter)
+        return VodHeatmap.peaks(chat.activity, bar.durationMs)
     }
 
     fun hasHighlights(): Boolean = chat != null && !isProtected()

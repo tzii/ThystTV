@@ -3,6 +3,7 @@ package com.github.andreyasadchy.xtra.ui.chat
 import com.github.andreyasadchy.xtra.model.chat.ChatMessage
 import com.github.andreyasadchy.xtra.ui.player.vodheatmap.VodChatActivity
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
@@ -21,8 +22,11 @@ internal class VodChatArchive(
     private val removedIds: Set<String> = emptySet(),
 ) {
     /** Calls [visit] for each line a viewer wrote that is neither hidden by the user nor moderated. */
-    private inline fun forEachLine(filter: ChatDisplayFilter, visit: (ChatMessage, String, Long) -> Unit) {
-        for (row in messages) {
+    private suspend inline fun forEachLine(filter: ChatDisplayFilter, visit: (ChatMessage, String, Long) -> Unit) {
+        val context = currentCoroutineContext()
+        for ((index, row) in messages.withIndex()) {
+            // Before any filtering, so a scan over nothing but hidden chat stops too.
+            if (index % CANCEL_CHECK_ROWS == 0) context.ensureActive()
             // The quoted line above a reply is in the list as its own row too.
             if (row.isReply || row.timestamp == null || row.message.isNullOrBlank() || row.id in removedIds) continue
             val line = filter.visibleLine(row) ?: continue
@@ -52,9 +56,7 @@ internal class VodChatArchive(
         val last = minOf(durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE, throughMs ?: Long.MAX_VALUE)
         val hits = mutableListOf<VodChatHit>()
         fun result(hasMore: Boolean) = VodChatHits(hits.sortedBy { it.positionMs }, hasMore)
-        var checked = 0
         forEachLine(filter) { row, body, position ->
-            if (checked++ % CANCEL_CHECK_ROWS == 0) ensureActive()
             if (position <= last && (body.contains(text, ignoreCase = true) ||
                     row.userLogin?.contains(login, ignoreCase = true) == true ||
                     row.userName?.contains(login, ignoreCase = true) == true)
@@ -67,7 +69,8 @@ internal class VodChatArchive(
         result(hasMore = false)
     }
 
-    fun activity(filter: ChatDisplayFilter): VodChatActivity = VodChatActivity().also { activity ->
+    /** Stops soon after the caller is cancelled. */
+    suspend fun activity(filter: ChatDisplayFilter): VodChatActivity = VodChatActivity().also { activity ->
         forEachLine(filter) { row, text, position ->
             activity.add(position, row.id, row.userLogin, row.userName, text)
         }

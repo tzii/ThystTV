@@ -23,6 +23,12 @@ internal class VodChatMomentAdapter(
         override fun areContentsTheSame(oldItem: VodChatMoment, newItem: VodChatMoment) = true
     }
 ) {
+    /** Rows that are no longer allowed go now. The list adapter alone keeps them until its diff is done. */
+    fun show(rows: List<VodChatMoment>) {
+        if (!rows.toHashSet().containsAll(currentList)) submitList(null)
+        submitList(rows)
+    }
+
     class Holder(val item: VodChatMomentItemBinding) : RecyclerView.ViewHolder(item.root)
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {

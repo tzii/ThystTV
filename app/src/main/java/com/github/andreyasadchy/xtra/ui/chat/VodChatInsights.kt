@@ -22,7 +22,7 @@ internal class VodChatInsights(
     private val filter: () -> ChatDisplayFilter,
 ) {
     /** [revision] sets updates apart, as online chat keeps adding to one [activity]. */
-    data class Update(val activity: VodChatActivity, val filter: ChatDisplayFilter, val revision: Int)
+    data class Update(val activity: VodChatActivity, val revision: Int)
 
     private val _updates = MutableStateFlow<Update?>(null)
     val updates: StateFlow<Update?> = _updates
@@ -53,19 +53,19 @@ internal class VodChatInsights(
             if (filter.hidesContent(message.userLogin, text)) continue
             activity.add(offset * 1000L - startTimeMs, message.id, message.userLogin, message.userName, text)
         }
-        publish(activity, filter)
+        publish(activity)
     }
 
     /**
-     * A downloaded chat is counted again. Online messages aren't kept, so those already counted
-     * stay in the curve, but no sample line gets past the new filter.
+     * Counts and sample lines under the old filter go at once. A downloaded chat is counted again.
+     * Online messages aren't kept, so there the curve starts over with the next page.
      */
     fun onFilterChanged() {
+        _updates.value = null
+        online = null
         if (search.archive.value != null) {
-            search.refresh()
+            search.onFilterChanged()
             countArchive()
-        } else {
-            online?.let { publish(it, filter()) }
         }
     }
 
@@ -74,11 +74,11 @@ internal class VodChatInsights(
         val filter = filter()
         buildJob?.cancel()
         buildJob = scope.launch {
-            publish(withContext(dispatcher) { archive.activity(filter) }, filter)
+            publish(withContext(dispatcher) { archive.activity(filter) })
         }
     }
 
-    private fun publish(activity: VodChatActivity, filter: ChatDisplayFilter) {
-        if (activity.endSecond > 0) _updates.value = Update(activity, filter, ++revision) else _updates.value = null
+    private fun publish(activity: VodChatActivity) {
+        if (activity.endSecond > 0) _updates.value = Update(activity, ++revision) else _updates.value = null
     }
 }

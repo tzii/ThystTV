@@ -774,6 +774,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
             chat = binding,
             search = search,
             registerBack = { requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, it) },
+            hasRoom = { overlayStyle == null },
             onSeek = player::seekToVodChat,
         )
         viewLifecycleOwner.lifecycleScope.launch {
@@ -792,10 +793,16 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
 
     /** A floating chat card has no room to spare. There search is in the player's More menu. */
     private fun updateVodSearchButton() {
+        if (overlayStyle != null) vodSearchPanel?.close(restoreFocus = false)
         _binding?.vodChatSearch?.isVisible = vodSearchPanel != null && canSearchVodChat() && overlayStyle == null
     }
 
     internal fun canSearchVodChat(): Boolean = vodSearchPanel != null && viewModel.vodChat.search.archive.value != null
+
+    /** Spoiler protection changed, or playback jumped. */
+    internal fun onVodChatLimitChanged() {
+        vodSearchPanel?.onLimitChanged()
+    }
 
     internal fun openVodChatSearch() {
         if (!canSearchVodChat()) return
@@ -1020,6 +1027,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
 
     fun updatePosition(position: Long) {
         viewModel.updatePosition(position)
+        onVodChatLimitChanged()
     }
 
     fun updateSpeed(speed: Float) {

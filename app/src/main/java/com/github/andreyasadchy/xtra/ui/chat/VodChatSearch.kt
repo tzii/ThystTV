@@ -52,13 +52,25 @@ internal class VodChatSearch(
         run(query, TYPING_DELAY_MS)
     }
 
-    /** The chat, its filters or the spoiler rules changed under the same query. */
+    /** The chat or the spoiler rules changed under the same query. */
     fun refresh() = run(_state.value.query, 0)
 
-    /** Called about once a second while the sheet is open: with spoiler protection the limit follows playback. */
+    /** Nothing found under the old filter may stay up while the next scan runs. */
+    fun onFilterChanged() {
+        _state.update { it.copy(hits = emptyList(), hasMore = false, searching = it.query.isNotBlank() && archive.value != null) }
+        refresh()
+    }
+
+    /**
+     * With spoiler protection the limit follows playback. Called after a seek or a protection
+     * change, and about once a second while the sheet is open.
+     */
     fun onPositionTick() {
-        if (_state.value.query.isBlank()) return
         val limit = spoilerLimitMs()
+        if (_state.value.query.isBlank()) {
+            if ((limit != null) != _state.value.stopsAtPosition) refresh()
+            return
+        }
         val searched = searchedLimit
         when {
             limit == searched -> return
@@ -74,6 +86,7 @@ internal class VodChatSearch(
     private fun run(query: String, delayMs: Long) {
         job?.cancel()
         val limit = spoilerLimitMs()
+        val previous = searchedLimit
         searchedLimit = limit
         val archive = archive.value
         if (query.isBlank() || archive == null) {
@@ -82,17 +95,20 @@ internal class VodChatSearch(
         }
         _state.update {
             // Repeating a search as playback goes on shouldn't replace "No matches" with "Searching" each time.
-            it.copy(query = query, searching = it.searching || it.query != query, stopsAtPosition = limit != null).upTo(limit)
+            it.copy(query = query, searching = it.searching || it.query != query, stopsAtPosition = limit != null).upTo(limit, previous)
         }
         job = scope.launch {
             delay(delayMs)
             val found = archive.search(query, filter(), durationMs(), limit, dispatcher)
-            _state.value = State(query, found.hits, found.hasMore, false, limit != null).upTo(spoilerLimitMs())
+            _state.value = State(query, found.hits, found.hasMore, false, limit != null).upTo(spoilerLimitMs(), limit)
         }
     }
 
-    private fun State.upTo(limit: Long?) =
-        if (limit == null) this else copy(hits = hits.filter { it.positionMs <= limit })
+    /** [searched] is the limit these results came from. "There are more" would be about later chat if it was further on. */
+    private fun State.upTo(limit: Long?, searched: Long?) = if (limit == null) this else copy(
+        hits = hits.filter { it.positionMs <= limit },
+        hasMore = hasMore && searched != null && searched <= limit,
+    )
 
     private companion object {
         const val TYPING_DELAY_MS = 200L

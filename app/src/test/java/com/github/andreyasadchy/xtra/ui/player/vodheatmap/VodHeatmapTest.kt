@@ -1,6 +1,5 @@
 package com.github.andreyasadchy.xtra.ui.player.vodheatmap
 
-import com.github.andreyasadchy.xtra.ui.chat.ChatDisplayFilter
 import com.github.andreyasadchy.xtra.ui.common.ProtectedCategory
 import com.github.andreyasadchy.xtra.ui.common.ProtectedChannel
 import com.github.andreyasadchy.xtra.ui.common.SpoilerShieldRules
@@ -12,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VodHeatmapTest {
-    private val noFilter = ChatDisplayFilter(null, null)
     private val activity = VodChatActivity()
     private var nextId = 0
 
@@ -49,13 +47,13 @@ class VodHeatmapTest {
 
     @Test fun `empty, unknown-length and very short recordings have no heatmap or highlights`() {
         assertNull(VodHeatmap.levels(activity, 600_000))
-        assertTrue(VodHeatmap.peaks(activity, 600_000, noFilter).isEmpty())
+        assertTrue(VodHeatmap.peaks(activity, 600_000).isEmpty())
         activity.markLoaded(0, 600)
         assertNull(VodHeatmap.levels(activity, 600_000))
         chat(3, 40)
         for (duration in listOf(0L, -9_223_372_036_854_775_807L, 12_000L)) {
             assertNull(VodHeatmap.levels(activity, duration))
-            assertTrue(VodHeatmap.peaks(activity, duration, noFilter).isEmpty())
+            assertTrue(VodHeatmap.peaks(activity, duration).isEmpty())
         }
         assertEquals(6, VodHeatmap.levels(activity, 30_000)!!.size)
     }
@@ -63,7 +61,7 @@ class VodHeatmapTest {
     @Test fun `messages past the end of the recording are left out`() {
         quietChat(300)
         chat(900, 80)
-        assertTrue(VodHeatmap.peaks(activity, 300_000, noFilter).isEmpty())
+        assertTrue(VodHeatmap.peaks(activity, 300_000).isEmpty())
         assertEquals(1f, VodHeatmap.levels(activity, 300_000)!!.max(), 0f)
         chat(5000)
         assertNull(VodHeatmap.levels(VodChatActivity().apply { add(400_000, "x", "a", "A", "late") }, 300_000))
@@ -73,7 +71,7 @@ class VodHeatmapTest {
         quietChat(3600)
         chat(900, 20, "first big play")
         chat(2400, 41, "what a finish that was")
-        val peaks = VodHeatmap.peaks(activity, 3_600_000, noFilter)
+        val peaks = VodHeatmap.peaks(activity, 3_600_000)
         assertEquals(2, peaks.size)
         assertTrue(peaks[0].positionMs in 898_000..900_000)
         assertTrue(peaks[1].positionMs in 2_398_000..2_400_000)
@@ -86,16 +84,16 @@ class VodHeatmapTest {
 
     @Test fun `even chat has no highlight, and the slope of one burst is not a second one`() {
         for (second in 0 until 1800) chat(second, 3)
-        assertTrue(VodHeatmap.peaks(activity, 1_800_000, noFilter).isEmpty())
+        assertTrue(VodHeatmap.peaks(activity, 1_800_000).isEmpty())
         for (offset in -40..40) chat(900 + offset, 60 - kotlin.math.abs(offset))
-        val peak = VodHeatmap.peaks(activity, 1_800_000, noFilter).single()
+        val peak = VodHeatmap.peaks(activity, 1_800_000).single()
         assertTrue("${peak.positionMs}", peak.positionMs in 890_000..905_000)
     }
 
     @Test fun `highlights are capped to the busiest ones`() {
         quietChat(7200)
         for (i in 1..15) chat(i * 450, 10 + i)
-        val peaks = VodHeatmap.peaks(activity, 7_200_000, noFilter)
+        val peaks = VodHeatmap.peaks(activity, 7_200_000)
         assertEquals(VodHeatmap.MAX_PEAKS, peaks.size)
         assertTrue(peaks.first().positionMs > 5 * 450_000)
         assertEquals(peaks.sortedBy { it.positionMs }, peaks)
@@ -109,7 +107,7 @@ class VodHeatmapTest {
         assertEquals(0L, VodHeatmap.seekTarget(90_000, 0))
         quietChat(600)
         chat(1, 30)
-        assertEquals(0L, VodHeatmap.peaks(activity, 600_000, noFilter).first().seekMs)
+        assertEquals(0L, VodHeatmap.peaks(activity, 600_000).first().seekMs)
     }
 
     @Test fun `a page loaded again after a seek is counted once`() {
@@ -125,14 +123,15 @@ class VodHeatmapTest {
         assertEquals(0, activity.endSecond)
     }
 
-    @Test fun `a filter changed later still keeps its words and users out of sample lines`() {
-        quietChat(600)
-        activity.add(300_000, "s1", "spoiler_bot", "SpoilerBot", "the longest and therefore best line of this moment")
-        chat(300, 20, "nice round")
-        assertEquals("SpoilerBot", VodHeatmap.peaks(activity, 600_000, noFilter).single().sender)
-        for (filter in listOf(ChatDisplayFilter("spoiler_bot", null), ChatDisplayFilter(null, "longest"))) {
-            assertTrue(VodHeatmap.peaks(activity, 600_000, filter).single().sample != "the longest and therefore best line of this moment")
-        }
+    @Test fun `a sample line comes from its own moment and never from past the end of the video`() {
+        // A partial download saves the whole last page of chat.
+        chat(61, 6, "gg")
+        chat(63, 1, "what happens right after this download ends")
+        activity.markLoaded(0, 63)
+        assertNull(VodHeatmap.peaks(activity, 62_000).single().sample)
+        chat(58, 1, "nice round")
+        assertEquals("nice round", VodHeatmap.peaks(activity, 62_000).single().sample)
+        assertEquals("what happens right after this download ends", activity.sample(60, 63)!!.text)
     }
 
     @Test fun `samples prefer a readable line over commands, links and walls of text`() {

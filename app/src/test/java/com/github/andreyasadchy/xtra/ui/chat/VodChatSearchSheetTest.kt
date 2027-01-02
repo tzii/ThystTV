@@ -57,7 +57,7 @@ class VodChatSearchSheetTest {
     private fun createChat(theme: Int = R.style.BaseDarkTheme): Pair<FragmentChatBinding, VodChatSearchSheet> {
         val chat = FragmentChatBinding.inflate(LayoutInflater.from(ContextThemeWrapper(RuntimeEnvironment.getApplication(), theme)))
         MissedChatSheet(chat)
-        val sheet = VodChatSearchSheet(chat, search, dispatcher::addCallback, seeks::add)
+        val sheet = VodChatSearchSheet(chat, search, dispatcher::addCallback) { seeks.add(it) }
         scope.launch { search.state.collect(sheet::render) }
         chat.vodChatSearch.visibility = View.VISIBLE
         return chat to sheet
@@ -159,7 +159,10 @@ class VodChatSearchSheetTest {
         limit = 500_000
         chat.rows.getChildAt(0).performClick()
         assertTrue(seeks.isEmpty())
-        search.onPositionTick()
+        // What a seek does. The very next frame must not have the row, with no time for a list diff.
+        sheet.onLimitChanged()
+        assertEquals(0, chat.rows.adapter!!.itemCount)
+        assertEquals(chat.root.context.getString(R.string.vod_chat_search_none_spoilers), chat.status)
         settle(chat)
         assertEquals(0, chat.rows.childCount)
         assertEquals(chat.root.context.getString(R.string.vod_chat_search_none_spoilers), chat.status)

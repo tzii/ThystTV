@@ -1,6 +1,5 @@
 package com.github.andreyasadchy.xtra.ui.player.vodheatmap
 
-import com.github.andreyasadchy.xtra.ui.chat.ChatDisplayFilter
 import java.util.BitSet
 
 /**
@@ -12,7 +11,7 @@ import java.util.BitSet
  * Not thread-safe: fill it on one thread, then publish it.
  */
 internal class VodChatActivity {
-    class Sample(val login: String?, val sender: String, val text: String)
+    class Sample(val second: Int, val sender: String, val text: String)
 
     private var counts = IntArray(0)
     private val loaded = BitSet()
@@ -44,7 +43,7 @@ internal class VodChatActivity {
         val slot = second / SAMPLE_SLOT_SECONDS
         val best = samples[slot]
         if (best == null || sampleScore(text) > sampleScore(best.text)) {
-            samples[slot] = Sample(login, name?.takeIf(String::isNotBlank) ?: login.orEmpty(), text)
+            samples[slot] = Sample(second, name?.takeIf(String::isNotBlank) ?: login.orEmpty(), text)
         }
         return true
     }
@@ -53,11 +52,11 @@ internal class VodChatActivity {
 
     fun isLoaded(second: Int): Boolean = loaded[second]
 
-    /** A readable line from these seconds. The filter is checked again: it may have changed since. */
-    fun sample(fromSecond: Int, toSecond: Int, filter: ChatDisplayFilter): Sample? =
+    /** A readable line from exactly these seconds. A partial download's chat can run past its video. */
+    fun sample(fromSecond: Int, toSecond: Int): Sample? =
         (fromSecond.coerceAtLeast(0) / SAMPLE_SLOT_SECONDS..toSecond / SAMPLE_SLOT_SECONDS)
             .mapNotNull(samples::get)
-            .filterNot { filter.hidesContent(it.login, it.text) }
+            .filter { it.second in fromSecond..toSecond }
             .maxByOrNull { sampleScore(it.text) }
 
     /** FNV-1a. Message IDs are UUIDs, so 64 bits are plenty to tell them apart. */

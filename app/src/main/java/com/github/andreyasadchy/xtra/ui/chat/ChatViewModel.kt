@@ -2545,8 +2545,8 @@ class ChatViewModel @Inject constructor(
                                                         reader.beginArray().also { position += 1 }
                                                         while (reader.hasNext()) {
                                                             val message = reader.nextString().also { position += jsonSerializedStringCharLength(it) }
-                                                            when {
-                                                                message.contains("PRIVMSG") -> {
+                                                            when (ChatUtils.parseCommand(message)) {
+                                                                "PRIVMSG" -> {
                                                                     val chatMessage = ChatUtils.parseChatMessage(message, false)
                                                                     if (chatMessage.reply?.message != null) {
                                                                         messages.add(ChatMessage(
@@ -2557,7 +2557,7 @@ class ChatViewModel @Inject constructor(
                                                                     }
                                                                     messages.add(chatMessage)
                                                                 }
-                                                                message.contains("USERNOTICE") -> {
+                                                                "USERNOTICE" -> {
                                                                     val chatMessage = ChatUtils.parseChatMessage(message, true)
                                                                     if (chatMessage.reply?.message != null) {
                                                                         messages.add(ChatMessage(
@@ -2568,13 +2568,13 @@ class ChatViewModel @Inject constructor(
                                                                     }
                                                                     messages.add(chatMessage)
                                                                 }
-                                                                message.contains("CLEARMSG") -> {
+                                                                "CLEARMSG" -> {
                                                                     val pair = ChatUtils.parseClearMessage(message)
                                                                     pair.second?.let(fileModeration::delete)
                                                                     val deletedMessage = pair.second?.let { targetId -> messages.find { it.id == targetId } }
                                                                     messages.add(getClearMessage(pair.first, deletedMessage, nameDisplay))
                                                                 }
-                                                                message.contains("CLEARCHAT") -> messages.add(ChatUtils.parseClearChat(applicationContext, message).also(fileModeration::clear))
+                                                                "CLEARCHAT" -> messages.add(ChatUtils.parseClearChat(applicationContext, message).also(fileModeration::clear))
                                                             }
                                                             if (reader.peek() != JsonToken.END_ARRAY) {
                                                                 position += 1

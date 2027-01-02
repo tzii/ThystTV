@@ -80,6 +80,10 @@ class VodChatFileTest {
             privmsg("a", start + 30_000, "kept line"),
             privmsg("b", start + 40_000, "deleted line"),
             "@login=rowan;target-msg-id=b;tmi-sent-ts=${start + 41_000} :tmi.twitch.tv CLEARMSG #channel :deleted line",
+            privmsg("c", start + 50_000, "deleted PRIVMSG line"),
+            "@login=rowan;target-msg-id=c;tmi-sent-ts=${start + 51_000} :tmi.twitch.tv CLEARMSG #channel :deleted PRIVMSG line",
+            privmsg("d", start + 60_000, "deleted USERNOTICE line"),
+            "@login=rowan;target-msg-id=d;tmi-sent-ts=${start + 61_000} :tmi.twitch.tv CLEARMSG #channel :deleted USERNOTICE line",
         ).joinToString(",") { "\"$it\"" }}]}""")
         assertEquals(listOf(VodChatHit(30_000, "Rowan", "kept line")), find("line"))
     }

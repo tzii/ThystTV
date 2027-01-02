@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -93,7 +94,7 @@ class VodChatSearchTest {
         val start = 1_767_225_600_000
         val archive = VodChatArchive(listOf(ChatMessage(id = "1", userLogin = "a", message = "clock", timestamp = start + 90_500)), start)
         assertEquals(90_500L, find(archive, "clock", durationMs = 600_000).hits.single().positionMs)
-        assertEquals(1, archive.activity(noFilter).count(90))
+        runTest { assertEquals(1, archive.activity(noFilter).count(90)) }
     }
 
     @Test fun `results are capped and say so`() {
@@ -118,7 +119,7 @@ class VodChatSearchTest {
     @Test fun `an empty chat finds nothing and has no activity`() {
         val archive = VodChatArchive(emptyList(), 0)
         assertEquals(VodChatHits(emptyList(), false), find(archive, "x"))
-        assertEquals(0, archive.activity(noFilter).endSecond)
+        runTest { assertEquals(0, archive.activity(noFilter).endSecond) }
     }
 
     /** Runs each task when told to, to catch a scan in the middle. */
@@ -167,7 +168,17 @@ class VodChatSearchTest {
         assertEquals(VodChatSearch.State(), f.search.state.value)
     }
 
-    @Test fun `a cancelled search stops inside the scan`() = runTest {
+    @Test fun `a cancelled search stops inside the scan`() =
+        assertStopsWhenCancelled { it.search("zzz", noFilter, 0, null, Dispatchers.Default) }
+
+    @Test fun `a cancelled scan over nothing but hidden chat stops too`() {
+        val hidden = ChatDisplayFilter("rowan", null)
+        assertStopsWhenCancelled { it.search("zzz", hidden, 0, null, Dispatchers.Default) }
+        assertStopsWhenCancelled { withContext(Dispatchers.Default) { it.activity(hidden) } }
+        assertStopsWhenCancelled { withContext(Dispatchers.Default) { it.activity(noFilter) } }
+    }
+
+    private fun assertStopsWhenCancelled(scan: suspend (VodChatArchive) -> Unit) = runTest {
         var visited = 0
         lateinit var job: Job
         val rows = object : AbstractList<ChatMessage>() {
@@ -177,7 +188,7 @@ class VodChatSearchTest {
                 return line(index, 1, "x")
             }
         }
-        val search = async { VodChatArchive(rows, 0).search("zzz", noFilter, 0, null, Dispatchers.Default) }
+        val search = async { scan(VodChatArchive(rows, 0)) }
         job = search
         try {
             search.await()
@@ -221,6 +232,34 @@ class VodChatSearchTest {
         assertEquals(listOf("pog 0", "pog 1"), f.texts)
     }
 
+    @Test fun `a tighter limit doesn't hint at later matches`() = runTest {
+        // One more than fits, all but eight of them after the seek target.
+        val f = Fixture(this, List(VodChatArchive.MAX_HITS + 1) { line(it, it, "pog $it") })
+        fun settle() { testScheduler.advanceTimeBy(1_000); testScheduler.runCurrent() }
+        f.limit = 900_000
+        f.search.setQuery("pog")
+        settle()
+        assertTrue(f.search.state.value.hasMore)
+        f.limit = 950_000
+        f.search.onPositionTick()
+        assertTrue("Still true further on", f.search.state.value.hasMore)
+        f.limit = 7_000
+        f.search.onPositionTick()
+        assertEquals(8, f.texts.size)
+        assertFalse(f.search.state.value.hasMore)
+        settle()
+        assertEquals(8, f.texts.size)
+        assertFalse(f.search.state.value.hasMore)
+    }
+
+    @Test fun `the empty prompt follows protection too`() = runTest {
+        val f = Fixture(this, listOf(line(1, 1, "pog")))
+        assertFalse(f.search.state.value.stopsAtPosition)
+        f.limit = 5_000
+        f.search.onPositionTick()
+        assertTrue(f.search.state.value.stopsAtPosition)
+    }
+
     @Test fun `a seek back during a scan trims its result`() = runTest {
         val f = Fixture(this, List(100) { line(it, it, "pog $it") })
         f.limit = 50_000
@@ -252,15 +291,19 @@ class VodChatSearchTest {
         assertEquals(2, chat.updates.value!!.activity.count(1))
         filter = ChatDisplayFilter("loud", null)
         chat.onFilterChanged()
+        assertTrue("Nothing found under the old filter stays up", chat.search.state.value.hits.isEmpty())
+        assertTrue(chat.search.state.value.searching)
+        assertNull(chat.updates.value)
         settle()
         assertEquals("rowan", chat.search.state.value.hits.single().sender)
         assertEquals(1, chat.updates.value!!.activity.count(1))
     }
 
     @Test fun `online pages add up, repeat safely and keep hidden chat out`() = runTest {
+        var filter = ChatDisplayFilter("hidden", null)
         fun message(id: String, second: Int?, text: String?, login: String = "rowan") =
             VideoChatMessage(id, second, login, login, login, text, null, null, null, null)
-        val chat = VodChatInsights(backgroundScope, StandardTestDispatcher(testScheduler)) { ChatDisplayFilter("hidden", null) }
+        val chat = VodChatInsights(backgroundScope, StandardTestDispatcher(testScheduler)) { filter }
         chat.onPage(emptyList(), 0)
         assertNull(chat.updates.value)
         val page = listOf(message("a", 100, "hi"), message("b", 110, "hi", "hidden"), message("c", 120, null), message("d", null, "hi"))
@@ -275,5 +318,11 @@ class VodChatSearchTest {
         assertEquals(1, chat.updates.value!!.activity.count(100))
         assertEquals(1, chat.updates.value!!.activity.count(130))
         assertNull("Only a downloaded chat can be searched", chat.search.archive.value)
+        filter = ChatDisplayFilter("rowan", null)
+        chat.onFilterChanged()
+        assertNull("A burst from a user who is now hidden is no highlight", chat.updates.value)
+        chat.onPage(page, 0)
+        assertEquals(0, chat.updates.value!!.activity.count(100))
+        assertEquals(1, chat.updates.value!!.activity.count(110))
     }
 }

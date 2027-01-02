@@ -1096,9 +1096,9 @@ and the local rewind buffer on at 1 GB.
 - [ ] More → Chat highlights: tap a moment. Playback starts a few seconds before it, and chat follows. Repeat at the very start of a VoD and on TV with the remote.
 - [ ] In airplane mode open a downloaded VoD and tap **Search chat**. Type quickly, search a username, and tap several results in a row. Each one lands on its message, also in a partial download and in a stream recording.
 - [ ] Press Back with the keyboard open, then with the search sheet open, then again. The keyboard, the sheet and the player react in that order. Repeat after minimizing and restoring, after opening **Missed**, and with the sidebar hidden.
-- [ ] Rotate and fold while searching. On TV, type with the on-screen keyboard, move through the results and back to the video. With floating chat, use More → Search chat.
-- [ ] Protect the channel, then only the category, in Spoiler Shield. The curve and Chat highlights disappear, and search finds nothing after the current position, also after seeking back. Repeat with Spoiler-free VoDs, and with an online VoD where only one chapter is protected.
-- [ ] Hide a username and a word in Settings → Chat → Messages. Neither appears in results or highlight lines. A download without chat, or with a damaged chat file, shows no Search chat button.
+- [ ] Rotate and fold while searching. On TV, type with the on-screen keyboard, move through the results and back to the video. With floating chat, visible and hidden, use More → Search chat: chat docks beside the video, and the player controls still hide after a few seconds. Float the chat again: search closes.
+- [ ] Protect the channel, then only the category, in Spoiler Shield. The curve and Chat highlights disappear, and search finds nothing after the current position, also after seeking back. Rewinding with search open removes the later results at once. Repeat with Spoiler-free VoDs, and with an online VoD where only one chapter is protected. With any protected category, downloads have no curve and search stops at the current position.
+- [ ] Hide a username and a word in Settings → Chat → Messages. Neither appears in results or highlight lines, and an online VoD's curve starts over. A download without chat, or with a damaged chat file, shows no Search chat button.
 
 ### Chat animation and closed views
 

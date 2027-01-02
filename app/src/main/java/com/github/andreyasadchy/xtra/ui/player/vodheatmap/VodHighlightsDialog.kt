@@ -50,7 +50,7 @@ class VodHighlightsDialog : BottomSheetDialogFragment() {
         binding.highlightsList.layoutManager = LinearLayoutManager(requireContext())
         binding.highlightsList.adapter = adapter
         binding.highlightsEmpty.isVisible = peaks.isEmpty()
-        adapter.submitList(peaks.map { peak ->
+        adapter.show(peaks.map { peak ->
             VodChatMoment(
                 positionMs = peak.positionMs,
                 seekMs = peak.seekMs,

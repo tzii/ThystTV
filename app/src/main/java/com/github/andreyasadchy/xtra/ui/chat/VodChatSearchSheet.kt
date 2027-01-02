@@ -21,6 +21,8 @@ internal class VodChatSearchSheet(
     private val chat: FragmentChatBinding,
     private val search: VodChatSearch,
     private val registerBack: (OnBackPressedCallback) -> Unit = {},
+    /** False in a floating card: it is too small, and its header would cover the query. */
+    private val hasRoom: () -> Boolean = { true },
     private val onSeek: (Long) -> Unit,
 ) {
     private val context: Context = chat.root.context
@@ -66,20 +68,21 @@ internal class VodChatSearchSheet(
         // A recreated view shows the sheet again, unless its chat starts out hidden.
         if (search.isOpen.value) {
             search.isOpen.value = false
-            chat.root.post { if (chat.root.isAttachedToWindow && chat.root.isShown) open(showKeyboard = false) }
+            chat.root.post { if (chat.root.isAttachedToWindow && chat.root.isShown && hasRoom()) open(showKeyboard = false) }
         }
     }
 
     fun open(showKeyboard: Boolean = true) {
         if (!sheet.root.isVisible) {
+            // Filters and protection can have changed while it was closed.
+            search.refresh()
+            render(search.state.value)
             chat.chatContentColumn.visibility = View.INVISIBLE
             sheet.root.isVisible = true
             // The player registers its handler again when restored. The open sheet goes first.
             registerBack(back)
             back.isEnabled = true
             search.isOpen.value = true
-            // Filters and protection can have changed while it was closed.
-            search.refresh()
         }
         sheet.chatSearchQuery.requestFocus()
         if (showKeyboard) {
@@ -104,8 +107,14 @@ internal class VodChatSearchSheet(
     fun focus(): Boolean = sheet.root.isShown &&
         (sheet.chatSearchResults.takeIf { adapter.itemCount > 0 }?.requestFocus() == true || sheet.chatSearchQuery.requestFocus())
 
+    /** After a seek or a protection change. Draws now, as the next frame must not show later chat. */
+    fun onLimitChanged() {
+        search.onPositionTick()
+        render(search.state.value)
+    }
+
     fun render(state: VodChatSearch.State) {
-        adapter.submitList(state.hits.map { VodChatMoment(it.positionMs, it.positionMs, it.sender, it.text) })
+        adapter.show(state.hits.map { VodChatMoment(it.positionMs, it.positionMs, it.sender, it.text) })
         sheet.chatSearchStatus.text = when {
             state.query.isBlank() -> context.getString(
                 if (state.stopsAtPosition) R.string.vod_chat_search_prompt_spoilers else R.string.vod_chat_search_prompt
