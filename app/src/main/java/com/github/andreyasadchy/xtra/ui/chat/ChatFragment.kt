@@ -94,6 +94,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
     private var pipMode = false
     private val missedChat = MissedChat()
     private var missedPanel: MissedChatSheet? = null
+    private var vodSearchPanel: VodChatSearchSheet? = null
 
     private var isChatTouched = false
     private var showChatStatus = false
@@ -694,6 +695,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                     }
                     viewModel.onModerationChanged = ::updateMissed
                     updateMissed()
+                    if (!isLive) setupVodChat(hasFile = chatUrl != null)
                     applyOverlayStyle(rebind = false)
                     viewLifecycleOwner.lifecycleScope.launch {
                         repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -754,6 +756,51 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
                 }
             }
         }
+    }
+
+    /** Hands the chat of a recording to the player's seek bar, and offers search when it was downloaded. */
+    private fun setupVodChat(hasFile: Boolean) {
+        val player = parentFragment as? PlayerFragment ?: return
+        val search = viewModel.vodChat.search
+        viewLifecycleOwner.lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.vodChat.updates.collect { player.onVodChatLoaded(it) }
+            }
+        }
+        if (!hasFile) return
+        search.spoilerLimitMs = player::vodChatSpoilerLimit
+        search.durationMs = player::getDuration
+        vodSearchPanel = VodChatSearchSheet(
+            chat = binding,
+            search = search,
+            registerBack = { requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, it) },
+            onSeek = player::seekToVodChat,
+        )
+        viewLifecycleOwner.lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { search.state.collect { vodSearchPanel?.render(it) } }
+                launch { search.archive.collect { updateVodSearchButton() } }
+                search.isOpen.collectLatest { open ->
+                    while (open) {
+                        search.onPositionTick()
+                        delay(1000)
+                    }
+                }
+            }
+        }
+    }
+
+    /** A floating chat card has no room to spare. There search is in the player's More menu. */
+    private fun updateVodSearchButton() {
+        _binding?.vodChatSearch?.isVisible = vodSearchPanel != null && canSearchVodChat() && overlayStyle == null
+    }
+
+    internal fun canSearchVodChat(): Boolean = vodSearchPanel != null && viewModel.vodChat.search.archive.value != null
+
+    internal fun openVodChatSearch() {
+        if (!canSearchVodChat()) return
+        missedPanel?.close(restoreFocus = false)
+        vodSearchPanel?.open()
     }
 
     fun followsRewind(): Boolean = arguments?.getBoolean(KEY_FOLLOWS_REWIND) == true
@@ -879,6 +926,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
 
     internal fun focusChat(): Boolean {
         val chat = _binding ?: return false
+        if (vodSearchPanel?.focus() == true) return true
         return (chat.missed.isShown && chat.missed.requestFocus()) || chat.recyclerView.requestFocus()
     }
 
@@ -910,7 +958,10 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
     /** Keep the existing list and drafts; PiP displays messages without chat actions. */
     fun setPipMode(enabled: Boolean) {
         if (pipMode == enabled) return
-        if (enabled) missedPanel?.close()
+        if (enabled) {
+            missedPanel?.close()
+            vodSearchPanel?.close()
+        }
         pipMode = enabled
         applyPipChrome()
         updateGlideEnabled()
@@ -1128,6 +1179,7 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
         updateFadeReveal()
         applyComposerSurface()
         updateComposerVisibility()
+        updateVodSearchButton()
         updateGlideEnabled()
     }
 
@@ -1481,6 +1533,11 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
         viewModel.onModerationChanged = null
         _binding?.root?.onChatHidden = null
         missedPanel = null
+        if (vodSearchPanel != null) {
+            vodSearchPanel = null
+            viewModel.vodChat.search.spoilerLimitMs = { 0L }
+            viewModel.vodChat.search.durationMs = { 0L }
+        }
         missedChat.invalidate()
         viewModel.rewindClock = null
         viewModel.onRewindTick = null

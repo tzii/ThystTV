@@ -1089,6 +1089,17 @@ and the local rewind buffer on at 1 GB.
   Shade and Solid. Mentions, first messages, rewards and notices keep their own colors, and a
   hidden user or phrase stays hidden even when it is also highlighted.
 
+### VoD chat curve, highlights and search
+
+- [ ] Play a downloaded VoD with chat, full and partial. The curve above the seek bar covers the whole length in portrait, landscape, on a foldable and on TV. Scrubbing, seek previews, muted parts and chapters work as before.
+- [ ] Play an online VoD. The curve starts around the current position and grows as chat loads. Seek far ahead and back: earlier parts stay and don't grow taller. Minimize and restore, switch to another VoD, enter PiP, and return from the background.
+- [ ] More → Chat highlights: tap a moment. Playback starts a few seconds before it, and chat follows. Repeat at the very start of a VoD and on TV with the remote.
+- [ ] In airplane mode open a downloaded VoD and tap **Search chat**. Type quickly, search a username, and tap several results in a row. Each one lands on its message, also in a partial download and in a stream recording.
+- [ ] Press Back with the keyboard open, then with the search sheet open, then again. The keyboard, the sheet and the player react in that order. Repeat after minimizing and restoring, after opening **Missed**, and with the sidebar hidden.
+- [ ] Rotate and fold while searching. On TV, type with the on-screen keyboard, move through the results and back to the video. With floating chat, use More → Search chat.
+- [ ] Protect the channel, then only the category, in Spoiler Shield. The curve and Chat highlights disappear, and search finds nothing after the current position, also after seeking back. Repeat with Spoiler-free VoDs, and with an online VoD where only one chapter is protected.
+- [ ] Hide a username and a word in Settings → Chat → Messages. Neither appears in results or highlight lines. A download without chat, or with a damaged chat file, shows no Search chat button.
+
 ### Chat animation and closed views
 
 - [ ] In a busy chat with animated 7TV emotes and name paints, emotes animate on every visible
