@@ -56,8 +56,11 @@ object MultiStreamLayoutPolicy {
     }
 
     /**
-     * Computes how the content area below the top bar splits between the multi-stream video stage
-     * and the optional active chat pane.
+     * Computes how the content area splits between the multi-stream video stage and the optional
+     * active chat pane.
+     *
+     * Pass [windowWidthDp] and [windowHeightDp] (the unshrunk window size before IME insets) so
+     * opening the soft keyboard on a portrait phone never flips the chat into a narrow side pane.
      */
     fun computeChatPlacement(
         containerWidthPx: Int,
@@ -66,6 +69,8 @@ object MultiStreamLayoutPolicy {
         isTv: Boolean,
         isChatVisible: Boolean,
         hasActiveStream: Boolean,
+        windowWidthDp: Int? = null,
+        windowHeightDp: Int? = null,
     ): ChatPlacement {
         if (containerWidthPx <= 0 || containerHeightPx <= 0) {
             return ChatPlacement(ChatDockMode.NONE, 0, 0, 0, 0)
@@ -80,8 +85,8 @@ object MultiStreamLayoutPolicy {
             )
         }
         val safeDensity = density.coerceAtLeast(0.5f)
-        val widthDp = (containerWidthPx / safeDensity).roundToInt()
-        val heightDp = (containerHeightPx / safeDensity).roundToInt()
+        val widthDp = windowWidthDp?.takeIf { it > 0 } ?: (containerWidthPx / safeDensity).roundToInt()
+        val heightDp = windowHeightDp?.takeIf { it > 0 } ?: (containerHeightPx / safeDensity).roundToInt()
         val useSidePane = isWideFormFactor(widthDp, heightDp, isTv)
         return if (useSidePane) {
             val preferredPx = (SIDE_CHAT_PREFERRED_DP * safeDensity).roundToInt()
@@ -114,6 +119,9 @@ object MultiStreamLayoutPolicy {
 
     /**
      * Computes exact pixel bounds for each visible slot inside [stageWidthPx] x [stageHeightPx].
+     *
+     * Pass [preferWide] when the stable window orientation (excluding IME insets) should decide
+     * wide vs portrait layout so opening the keyboard does not flip tiles unexpectedly.
      */
     fun computeTileBounds(
         stageWidthPx: Int,
@@ -123,12 +131,13 @@ object MultiStreamLayoutPolicy {
         twoStreamArrangement: TwoStreamArrangement,
         largeSlotIndex: Int,
         gapPx: Int,
+        preferWide: Boolean? = null,
     ): List<TileBounds> {
         if (stageWidthPx <= 0 || stageHeightPx <= 0) return emptyList()
         val gap = gapPx.coerceAtLeast(0)
         val count = mode.maxSlots
         val clampedLarge = largeSlotIndex.coerceIn(0, count - 1)
-        val isWide = stageWidthPx > stageHeightPx
+        val isWide = preferWide ?: (stageWidthPx > stageHeightPx)
 
         return when (mode) {
             MultiStreamMode.TWO -> computeTwoStreamBounds(
@@ -232,7 +241,6 @@ object MultiStreamLayoutPolicy {
         val others = (0 until 4).filter { it != largeSlotIndex }
         val result = ArrayList<TileBounds>(4)
         if (isWide) {
-            // Large tile on the left, 3 small tiles stacked vertically on the right.
             val usableW = (stageWidthPx - gap).coerceAtLeast(0)
             val primaryW = (usableW * FOUR_FOCUS_PRIMARY_LANDSCAPE_RATIO).roundToInt().coerceIn(0, usableW)
             val sideW = usableW - primaryW
@@ -247,7 +255,6 @@ object MultiStreamLayoutPolicy {
                 result.add(TileBounds(slotIndex, sideLeft, top, sideW, height, isPrimaryLarge = false))
             }
         } else {
-            // Portrait phone: large tile on top, 3 small tiles in a horizontal strip below.
             val usableH = (stageHeightPx - gap).coerceAtLeast(0)
             val primaryH = (usableH * FOUR_FOCUS_PRIMARY_PORTRAIT_RATIO).roundToInt().coerceIn(0, usableH)
             val stripH = usableH - primaryH

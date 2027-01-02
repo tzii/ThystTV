@@ -1,7 +1,9 @@
 package com.github.andreyasadchy.xtra.ui.multistream
 
+import android.content.Context
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.HttpDataSource
+import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.model.VideoQuality
 
 /**
@@ -50,6 +52,7 @@ object MultiStreamQualityPolicy {
         isPrimaryLarge: Boolean,
         isActiveAudio: Boolean,
         decoderFallbackStep: Int = 0,
+        availableQualities: List<VideoQuality> = emptyList(),
     ): Int {
         val baseCap = when (mode) {
             MultiStreamMode.TWO -> when {
@@ -63,7 +66,7 @@ object MultiStreamQualityPolicy {
                 else -> CAP_360P
             }
         }
-        return applyDecoderStepDown(baseCap, decoderFallbackStep)
+        return applyDecoderStepDown(baseCap, decoderFallbackStep, availableQualities)
     }
 
     /**
@@ -80,7 +83,7 @@ object MultiStreamQualityPolicy {
         val explicit = slot.qualityCapHeightPx
         if (explicit != null) {
             return if (slot.decoderFallbackStep > 0) {
-                applyDecoderStepDown(explicit, slot.decoderFallbackStep)
+                applyDecoderStepDown(explicit, slot.decoderFallbackStep, slot.availableQualities)
             } else {
                 explicit
             }
@@ -93,7 +96,7 @@ object MultiStreamQualityPolicy {
             val res = overrideQuality.resolution
             if (res != null && res > 0) {
                 return if (slot.decoderFallbackStep > 0) {
-                    applyDecoderStepDown(res, slot.decoderFallbackStep)
+                    applyDecoderStepDown(res, slot.decoderFallbackStep, slot.availableQualities)
                 } else {
                     res
                 }
@@ -106,6 +109,7 @@ object MultiStreamQualityPolicy {
             isPrimaryLarge = isPrimaryLarge,
             isActiveAudio = isActiveAudio,
             decoderFallbackStep = slot.decoderFallbackStep,
+            availableQualities = slot.availableQualities,
         )
     }
 
@@ -123,24 +127,52 @@ object MultiStreamQualityPolicy {
 
     /**
      * Steps down to the next lower decoder-friendly quality cap.
+     *
+     * When [availableQualities] is known and contains no video rendition strictly below
+     * [currentCapPx] (e.g. a source-only channel without transcodes), jumps directly to
+     * [CAP_AUDIO_ONLY] instead of futilely reloading the same source.
      */
-    fun nextLowerCap(currentCapPx: Int): Int {
+    fun nextLowerCap(
+        currentCapPx: Int,
+        availableQualities: List<VideoQuality> = emptyList(),
+    ): Int {
         if (currentCapPx == CAP_AUDIO_ONLY) return CAP_AUDIO_ONLY
+        val videoHeights = availableQualities
+            .mapNotNull { q ->
+                if (q.name.equals("audio_only", ignoreCase = true) ||
+                    q.name.equals("chat_only", ignoreCase = true) ||
+                    q.name.equals("auto", ignoreCase = true)
+                ) null else q.resolution?.takeIf { it > 0 }
+            }
+            .distinct()
+            .sortedDescending()
+
+        if (videoHeights.isNotEmpty()) {
+            val upper = if (currentCapPx == CAP_UNCAPPED) videoHeights.first() else currentCapPx
+            val lowerAvailable = videoHeights.firstOrNull { it < upper }
+            return lowerAvailable ?: CAP_AUDIO_ONLY
+        }
+
         if (currentCapPx == CAP_UNCAPPED || currentCapPx > CAP_720P) return CAP_720P
         val next = STEP_DOWN_LADDER.firstOrNull { it != CAP_AUDIO_ONLY && it < currentCapPx }
         return next ?: CAP_AUDIO_ONLY
     }
 
-    private fun applyDecoderStepDown(baseCap: Int, steps: Int): Int {
+    private fun applyDecoderStepDown(
+        baseCap: Int,
+        steps: Int,
+        availableQualities: List<VideoQuality>,
+    ): Int {
         var cap = baseCap
         repeat(steps.coerceAtLeast(0)) {
-            cap = nextLowerCap(cap)
+            cap = nextLowerCap(cap, availableQualities)
         }
         return cap
     }
 
     /**
-     * Picks the best matching rendition from [qualities] for display or direct variant fallback.
+     * Picks the best matching rendition from [qualities] for display or direct variant playback
+     * (including audio-only HLS variant lookup so audio-only mode avoids downloading video).
      */
     fun pickBestMatchingQuality(qualities: List<VideoQuality>, capHeightPx: Int): VideoQuality? {
         if (qualities.isEmpty()) return null
@@ -226,6 +258,12 @@ object MultiStreamQualityPolicy {
     fun shortCapBadge(capHeightPx: Int): String = when (capHeightPx) {
         CAP_AUDIO_ONLY -> "Audio"
         CAP_UNCAPPED -> "Auto"
+        else -> "${capHeightPx}p"
+    }
+
+    fun localizedCapBadge(context: Context, capHeightPx: Int): String = when (capHeightPx) {
+        CAP_AUDIO_ONLY -> context.getString(R.string.audio_only)
+        CAP_UNCAPPED -> context.getString(R.string.auto)
         else -> "${capHeightPx}p"
     }
 }

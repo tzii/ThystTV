@@ -15,6 +15,14 @@ Agents should mark **Required** when a human should test an area. Mark **Complet
 
 ## Checklist
 
+### Multi-Stream Split View (2-Stream & 4-Stream)
+
+- [ ] **Entry points & handoff:** Open Multi-Stream from an active live stream (**More → Multi-stream**; verify Slot 1 carries the stream with no double audio) and from **Following → Live** (toolbar button). Promote a tile back to the single-stream player and confirm normal controls, PiP, minimize/restore, and gestures stay intact.
+- [ ] **2-stream & 4-stream layouts:** Test portrait phone (2-up stacked + bottom chat drawer; 4-up 2×2 + 1-large + 3-small focus toggle), landscape phone, unfolded foldable (e.g. HONOR Magic V5 — fold/unfold while playing, near-square toggle without layout jump when overlay hides), tablet, and typing in portrait chat (keyboard must not flip chat into a narrow side pane).
+- [ ] **Audio focus & becoming noisy:** Switch audio across all 4 tiles, toggle Mute all, test a transient call/assistant interruption (audio resumes on `AUDIOFOCUS_GAIN`), unplug headphones (mutes cleanly), and test background/screen-off return (>20 min session re-resolves stale Twitch tokens cleanly).
+- [ ] **Hardware decoder stress & recovery:** Play 4 concurrent live streams on physical phone/foldable and Android TV; confirm smart caps (480p/360p), per-tile quality overrides (including `Auto` after an exact quality and `Audio only` saving bandwidth), isolated decoder error overlay with step-down fallback, and Wi-Fi ↔ mobile network handover recovery.
+- [ ] **Android TV remote:** Navigate 2-stream and 4-stream tiles with D-pad (including reaching error tile actions), OK/Select for audio & chat focus, Menu/Long-press for Tile Actions, picker scrolling without focus jumping back to row 0, and Back exiting cleanly without trapping focus.
+
 ### TV focus, Media Stop and chapters
 
 - [ ] With a remote, pause a VoD while controls are hidden. Check that focus moves

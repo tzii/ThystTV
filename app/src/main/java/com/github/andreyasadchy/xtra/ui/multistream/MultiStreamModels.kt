@@ -48,6 +48,10 @@ data class MultiStreamSlot(
     val errorKind: SlotErrorKind? = null,
     val errorDetail: String? = null,
     val resolvedPlaylistUrl: String? = null,
+    /** Elapsed-realtime timestamp when [resolvedPlaylistUrl] was fetched (0 if unknown). */
+    val resolvedAtElapsedMs: Long = 0L,
+    /** One-way fallback to direct Twitch resolution when a custom stream proxy fails. */
+    val bypassCustomProxy: Boolean = false,
     val availableQualities: List<VideoQuality> = emptyList(),
     /**
      * Quality height cap in pixels:
@@ -61,11 +65,16 @@ data class MultiStreamSlot(
     val userOverrideQuality: VideoQuality? = null,
     val effectiveQualityLabel: String? = null,
     val decoderFallbackStep: Int = 0,
+    val autoNetworkRetries: Int = 0,
     val retryCount: Int = 0,
     val reloadToken: Long = 0L,
 ) {
     val isEmpty: Boolean get() = stream == null
     val isPopulated: Boolean get() = stream != null
+
+    /** Stable identity for reusing an active ExoPlayer across swaps and 4->2 re-indexing. */
+    val runtimeKey: String?
+        get() = stream?.let { "${it.channelIdentityKey()}#$reloadToken" }
 }
 
 data class MultiStreamUiState(

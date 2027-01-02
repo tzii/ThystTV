@@ -34,6 +34,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
+import androidx.window.layout.WindowMetricsCalculator
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.databinding.ActivityMultiStreamBinding
 import com.github.andreyasadchy.xtra.model.ui.Stream
@@ -53,6 +54,7 @@ import okhttp3.OkHttpClient
 import org.chromium.net.CronetEngine
 import java.util.concurrent.ExecutorService
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 /**
  * Full-screen 2-Stream and 4-Stream Multi-Stream Split View activity.
@@ -60,10 +62,10 @@ import javax.inject.Inject
  * Designed for complete isolation from the single-stream player lifecycle, PiP, and Cast:
  * - Supports portrait phone, landscape phone, unfolded foldables (e.g. HONOR Magic V5), tablets,
  *   and Android TV with full D-pad remote control.
- * - Preserves all slot state across rotation and fold/unfold via [MultiStreamViewModel] and
- *   `configChanges` without restarting decoders on orientation/posture changes.
- * - Releases all Media3 [ExoPlayer] instances, surfaces, audio focus, and chat fragments cleanly
- *   on stop/destroy/exit.
+ * - Preserves all slot state across rotation, fold/unfold, and process death via
+ *   [MultiStreamViewModel] + `SavedStateHandle` + `configChanges`.
+ * - Releases all Media3 players, surfaces, audio focus, becoming-noisy receiver, and chat
+ *   connections cleanly on stop/destroy/exit.
  */
 @OptIn(UnstableApi::class)
 @AndroidEntryPoint
@@ -104,11 +106,18 @@ class MultiStreamActivity : AppCompatActivity() {
     private var attachedChatChannelKey: String? = null
     private var autoPickerConsumed = false
     private var networkCallbackRegistered = false
+    private var lastKnownNetworkAvailable: Boolean? = null
 
     private val overlayHandler = Handler(Looper.getMainLooper())
     private val hideOverlaysRunnable = Runnable {
         val state = viewModel.uiState.value
         val hasOpenDialog = activePicker != null || activeModalDialog?.isShowing == true
+        val topBarHasFocus = currentFocus?.let { isDescendantOf(it, binding.multiStreamTopBar) } == true
+        if (topBarHasFocus) {
+            // Never yank focus out from under a TV/keyboard user navigating the top bar.
+            bumpOverlayAutoHide()
+            return@Runnable
+        }
         if (!hasOpenDialog && state.populatedVisibleCount > 0 && state.swapSourceSlotIndex == null) {
             viewModel.setOverlayControlsVisible(false)
         }
@@ -134,12 +143,17 @@ class MultiStreamActivity : AppCompatActivity() {
                 openStreamPicker(slotIndex)
                 return
             }
+            if (isTelevision() && slot.playbackState == SlotPlaybackState.ERROR) {
+                if (tileViews.getOrNull(slotIndex)?.focusPrimaryErrorAction() == true) {
+                    bumpOverlayAutoHide()
+                    return
+                }
+            }
             if (state.activeAudioSlotIndex != slotIndex || state.isAllMuted) {
                 viewModel.selectAudioSlot(slotIndex)
                 viewModel.setOverlayControlsVisible(true)
                 bumpOverlayAutoHide()
             } else {
-                // Tapping the already-active tile toggles overlays cleanly.
                 val nextVisible = !state.overlayControlsVisible
                 viewModel.setOverlayControlsVisible(nextVisible)
                 if (nextVisible) bumpOverlayAutoHide() else overlayHandler.removeCallbacks(hideOverlaysRunnable)
@@ -151,6 +165,11 @@ class MultiStreamActivity : AppCompatActivity() {
         }
 
         override fun onAddStreamClicked(slotIndex: Int) {
+            if (viewModel.uiState.value.swapSourceSlotIndex != null) {
+                viewModel.beginSwap(slotIndex)
+                bumpOverlayAutoHide()
+                return
+            }
             openStreamPicker(slotIndex)
         }
 
@@ -231,7 +250,8 @@ class MultiStreamActivity : AppCompatActivity() {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(EXTRA_INITIAL_STREAM)
         }
-        viewModel.initialize(initialStream)
+        val savedPlayerVolumeZero = prefs().getInt(C.PLAYER_VOLUME, 100) <= 0
+        viewModel.initialize(initialStream, startMuted = savedPlayerVolumeZero)
 
         playerPool = MultiStreamPlayerPool(
             context = this,
@@ -260,7 +280,11 @@ class MultiStreamActivity : AppCompatActivity() {
                     viewModel.onSlotError(slotIndex, errorKind, detail)
                 }
 
-                override fun onAudioFocusLost() {
+                override fun onPermanentAudioFocusLost() {
+                    runOnUiThread { viewModel.setAllMuted(true) }
+                }
+
+                override fun onAudioBecomingNoisy() {
                     runOnUiThread { viewModel.setAllMuted(true) }
                 }
             },
@@ -277,8 +301,12 @@ class MultiStreamActivity : AppCompatActivity() {
             autoPickerConsumed = true
             binding.root.post {
                 if (!isFinishing && !isDestroyed) {
-                    val targetSlot = if (initialStream != null) 1 else 0
-                    openStreamPicker(targetSlot)
+                    val firstEmpty = viewModel.uiState.value.visibleSlots
+                        .indexOfFirst { it.isEmpty }
+                        .takeIf { it >= 0 }
+                    if (firstEmpty != null) {
+                        openStreamPicker(firstEmpty)
+                    }
                 }
             }
         }
@@ -292,13 +320,17 @@ class MultiStreamActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         playerPool.start()
+        viewModel.refreshStaleUrlsIfNeeded()
         playerPool.sync(viewModel.uiState.value) { index -> tileViews.getOrNull(index)?.textureView }
         applySystemBarsForCurrentPosture()
+        if (viewModel.uiState.value.overlayControlsVisible) {
+            bumpOverlayAutoHide()
+        }
     }
 
     override fun onStop() {
         overlayHandler.removeCallbacks(hideOverlaysRunnable)
-        // Release all concurrent Media3 players & audio focus cleanly on background/stop.
+        // Release all concurrent Media3 players, becoming-noisy receiver, & audio focus cleanly.
         playerPool.releaseAll()
         super.onStop()
     }
@@ -322,9 +354,12 @@ class MultiStreamActivity : AppCompatActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (isTelevision() && event.action == KeyEvent.ACTION_DOWN) {
+            bumpOverlayAutoHide()
             val state = viewModel.uiState.value
             val focused = currentFocus
             val chatFocused = focused != null && isDescendantOf(focused, binding.multiStreamChatPane)
+            // Back routes through onBackPressedDispatcher (not handled here) so ChatFragment's
+            // emote-menu callback runs before MultiStreamActivity closes chat or exits.
             val action = MultiStreamTvPolicy.handleKeyDown(
                 keyCode = event.keyCode,
                 repeatCount = event.repeatCount,
@@ -348,20 +383,7 @@ class MultiStreamActivity : AppCompatActivity() {
                     viewModel.toggleMuteAll()
                     return true
                 }
-                MultiStreamTvPolicy.RemoteAction.CANCEL_SWAP -> {
-                    viewModel.cancelSwap()
-                    return true
-                }
-                MultiStreamTvPolicy.RemoteAction.CLOSE_CHAT_AND_FOCUS_TILE -> {
-                    viewModel.setChatVisible(false)
-                    tileViews.getOrNull(state.activeAudioSlotIndex)?.requestFocus()
-                    return true
-                }
-                MultiStreamTvPolicy.RemoteAction.EXIT_MULTI_STREAM -> {
-                    finish()
-                    return true
-                }
-                MultiStreamTvPolicy.RemoteAction.NONE -> Unit
+                else -> Unit
             }
         }
         return super.dispatchKeyEvent(event)
@@ -400,11 +422,12 @@ class MultiStreamActivity : AppCompatActivity() {
             if (state.mode == MultiStreamMode.FOUR) {
                 viewModel.toggleLayoutStyle()
             } else {
-                // In 2-stream mode: cycle Grid (Auto/Side/Stacked) -> Focus -> Grid
                 if (state.layoutStyle == MultiStreamLayoutStyle.FOCUS) {
                     viewModel.setLayoutStyle(MultiStreamLayoutStyle.GRID)
                 } else {
-                    val isCurrentlyWide = binding.multiStreamStage.width > binding.multiStreamStage.height
+                    val isCurrentlyWide = stableWindowSizeDp().let { (w, h) ->
+                        MultiStreamLayoutPolicy.isWideFormFactor(w, h, isTelevision())
+                    }
                     viewModel.cycleTwoStreamArrangement(isCurrentlyWide)
                 }
             }
@@ -475,10 +498,22 @@ class MultiStreamActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val state = viewModel.uiState.value
-                if (state.swapSourceSlotIndex != null) {
-                    viewModel.cancelSwap()
-                } else {
-                    finish()
+                val chatFocused = currentFocus?.let { isDescendantOf(it, binding.multiStreamChatPane) } == true
+                when (
+                    MultiStreamTvPolicy.handleKeyDown(
+                        keyCode = KeyEvent.KEYCODE_BACK,
+                        repeatCount = 0,
+                        isSwapActive = state.swapSourceSlotIndex != null,
+                        isChatVisible = state.isChatVisible,
+                        isChatFocused = isTelevision() && chatFocused,
+                    )
+                ) {
+                    MultiStreamTvPolicy.RemoteAction.CANCEL_SWAP -> viewModel.cancelSwap()
+                    MultiStreamTvPolicy.RemoteAction.CLOSE_CHAT_AND_FOCUS_TILE -> {
+                        viewModel.setChatVisible(false)
+                        tileViews.getOrNull(state.activeAudioSlotIndex)?.requestFocus()
+                    }
+                    else -> finish()
                 }
             }
         })
@@ -498,11 +533,10 @@ class MultiStreamActivity : AppCompatActivity() {
         val gestureColors = PlayerPanelTheme.gestureFeedback(this)
         val isTv = isTelevision()
 
-        // Top bar visibility & active states
         val showBar = state.overlayControlsVisible || state.populatedVisibleCount == 0 || state.swapSourceSlotIndex != null
         binding.multiStreamTopBar.isVisible = showBar
 
-        val isCompactBar = resources.configuration.screenWidthDp < 420
+        val isCompactBar = stableWindowSizeDp().first < 420
         binding.multiStreamTitle.text = if (isCompactBar) {
             "${state.populatedVisibleCount}/${state.mode.maxSlots}"
         } else {
@@ -549,18 +583,27 @@ class MultiStreamActivity : AppCompatActivity() {
         )
         binding.multiStreamChatToggle.isVisible = !prefs().getBoolean(C.CHAT_DISABLE, false)
 
-        // Stage geometry parameters
+        val (winW, winH) = stableWindowSizeDp()
+        binding.multiStreamStage.preferWide = MultiStreamLayoutPolicy.isWideFormFactor(winW, winH, isTv)
         binding.multiStreamStage.mode = state.mode
         binding.multiStreamStage.layoutStyle = state.layoutStyle
         binding.multiStreamStage.twoStreamArrangement = state.twoStreamArrangement
         binding.multiStreamStage.focusedLargeSlotIndex = state.focusedLargeSlotIndex
 
-        // Bind each tile
         val appPrefs = prefs()
+        val topBarInsetPx = if (showBar) {
+            binding.multiStreamTopBar.height.takeIf { it > 0 }
+                ?: (48 * resources.displayMetrics.density).roundToInt()
+        } else 0
         for (index in 0 until MultiStreamMode.FOUR.maxSlots) {
             val slot = state.slots[index]
             val cap = viewModel.effectiveCapForSlot(index)
             val spoiler = slot.stream?.let { MultiStreamSpoilerPolicy.maskStream(it, appPrefs) }
+            val isTopRow = binding.multiStreamStage.currentBounds
+                .firstOrNull { it.slotIndex == index }
+                ?.let { it.top <= binding.multiStreamStage.paddingTop + 2 }
+                ?: (index == 0)
+            tileViews[index].setTopBarInsetPx(if (isTopRow) topBarInsetPx else 0)
             tileViews[index].bind(
                 slot = slot,
                 state = state,
@@ -570,11 +613,9 @@ class MultiStreamActivity : AppCompatActivity() {
             )
         }
 
-        // Chat pane & adaptive stage sizing
         updateAdaptiveChatAndStageLayout(state)
         syncActiveChatFragment(state)
 
-        // Sync Media3 player pool
         playerPool.sync(state) { index -> tileViews.getOrNull(index)?.textureView }
     }
 
@@ -583,12 +624,26 @@ class MultiStreamActivity : AppCompatActivity() {
         view.setTextColor(if (selected) onAccent else 0xCCFFFFFF.toInt())
     }
 
+    /** Returns the unshrunk window width & height in dp (unaffected by IME keyboard insets). */
+    private fun stableWindowSizeDp(): Pair<Int, Int> {
+        val density = resources.displayMetrics.density.coerceAtLeast(0.5f)
+        val bounds = runCatching {
+            WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(this).bounds
+        }.getOrNull()
+        val widthDp = bounds?.width()?.takeIf { it > 0 }?.let { (it / density).roundToInt() }
+            ?: resources.configuration.screenWidthDp
+        val heightDp = bounds?.height()?.takeIf { it > 0 }?.let { (it / density).roundToInt() }
+            ?: resources.configuration.screenHeightDp
+        return widthDp to heightDp
+    }
+
     private fun updateAdaptiveChatAndStageLayout(state: MultiStreamUiState) {
         val body = binding.multiStreamBody
         val width = body.width
         val height = body.height
         val hasActive = state.activeSlot != null
         val chatAllowed = !prefs().getBoolean(C.CHAT_DISABLE, false)
+        val (winW, winH) = stableWindowSizeDp()
         val placement = MultiStreamLayoutPolicy.computeChatPlacement(
             containerWidthPx = width,
             containerHeightPx = height,
@@ -596,6 +651,8 @@ class MultiStreamActivity : AppCompatActivity() {
             isTv = isTelevision(),
             isChatVisible = state.isChatVisible && chatAllowed,
             hasActiveStream = hasActive,
+            windowWidthDp = winW,
+            windowHeightDp = winH,
         )
 
         val targetOrientation = when (placement.dockMode) {
@@ -611,7 +668,7 @@ class MultiStreamActivity : AppCompatActivity() {
 
         if (width <= 0 || height <= 0) return
 
-        val stageLp = binding.multiStreamStage.layoutParams as LinearLayout.LayoutParams
+        val stageLp = binding.multiStreamStageWrapper.layoutParams as LinearLayout.LayoutParams
         val chatLp = binding.multiStreamChatPane.layoutParams as LinearLayout.LayoutParams
 
         if (showChat) {
@@ -635,7 +692,7 @@ class MultiStreamActivity : AppCompatActivity() {
             stageLp.height = ViewGroup.LayoutParams.MATCH_PARENT
             stageLp.weight = 1f
         }
-        binding.multiStreamStage.layoutParams = stageLp
+        binding.multiStreamStageWrapper.layoutParams = stageLp
         binding.multiStreamChatPane.layoutParams = chatLp
     }
 
@@ -644,12 +701,12 @@ class MultiStreamActivity : AppCompatActivity() {
         val chatDisabled = prefs().getBoolean(C.CHAT_DISABLE, false)
         val activeStream = state.activeSlot?.stream
         if (!state.isChatVisible || chatDisabled || activeStream == null) {
-            if (attachedChatChannelKey != null) {
-                supportFragmentManager.findFragmentByTag(CHAT_FRAGMENT_TAG)?.let { existing ->
-                    supportFragmentManager.beginTransaction().remove(existing).commitAllowingStateLoss()
-                }
-                attachedChatChannelKey = null
+            // Always check FragmentManager unconditionally so a restored ChatFragment after
+            // process death is removed even when attachedChatChannelKey is null.
+            supportFragmentManager.findFragmentByTag(CHAT_FRAGMENT_TAG)?.let { existing ->
+                supportFragmentManager.beginTransaction().remove(existing).commitAllowingStateLoss()
             }
+            attachedChatChannelKey = null
             return
         }
 
@@ -713,19 +770,16 @@ class MultiStreamActivity : AppCompatActivity() {
         val actions = ArrayList<() -> Unit>()
         var checkedIndex = 0
 
-        // 0: Smart Auto cap
-        labels.add(getString(R.string.multi_stream_quality_smart, MultiStreamQualityPolicy.shortCapBadge(smartCap)))
+        labels.add(getString(R.string.multi_stream_quality_smart, MultiStreamQualityPolicy.localizedCapBadge(this, smartCap)))
         actions.add { viewModel.setSlotQualityCap(slotIndex, null) }
         if (slot.qualityCapHeightPx == null && slot.userOverrideQuality == null) checkedIndex = 0
 
-        // 1: Auto uncapped
         labels.add(getString(R.string.multi_stream_quality_auto_uncapped))
         actions.add { viewModel.setSlotQualityCap(slotIndex, MultiStreamQualityPolicy.CAP_UNCAPPED) }
         if (slot.qualityCapHeightPx == MultiStreamQualityPolicy.CAP_UNCAPPED && slot.userOverrideQuality == null) {
             checkedIndex = labels.lastIndex
         }
 
-        // Stream's reported HLS qualities if available, else standard preset caps
         val discoveredVideo = slot.availableQualities.filter {
             !it.name.equals("auto", ignoreCase = true) &&
                 !it.name.equals("audio_only", ignoreCase = true) &&
@@ -756,7 +810,6 @@ class MultiStreamActivity : AppCompatActivity() {
             }
         }
 
-        // Audio only
         labels.add(getString(R.string.audio_only))
         actions.add { viewModel.setSlotQualityCap(slotIndex, MultiStreamQualityPolicy.CAP_AUDIO_ONLY) }
         if (slot.qualityCapHeightPx == MultiStreamQualityPolicy.CAP_AUDIO_ONLY) {
@@ -788,6 +841,16 @@ class MultiStreamActivity : AppCompatActivity() {
         val channelName = slot.stream?.channelName ?: slot.stream?.channelLogin.orEmpty()
         val items = ArrayList<Pair<String, () -> Unit>>()
 
+        if (slot.errorKind == SlotErrorKind.DECODER_INIT_FAILED) {
+            val currentCap = viewModel.effectiveCapForSlot(slotIndex)
+            if (currentCap != MultiStreamQualityPolicy.CAP_AUDIO_ONLY) {
+                val nextCap = MultiStreamQualityPolicy.nextLowerCap(currentCap, slot.availableQualities)
+                val nextLabel = MultiStreamQualityPolicy.localizedCapBadge(this, nextCap)
+                items.add(getString(R.string.multi_stream_try_lower_quality, nextLabel) to {
+                    viewModel.retrySlot(slotIndex, stepDownQuality = true)
+                })
+            }
+        }
         if (state.activeAudioSlotIndex != slotIndex || state.isAllMuted) {
             items.add(getString(R.string.multi_stream_action_focus_audio) to { viewModel.selectAudioSlot(slotIndex) })
         }
@@ -802,7 +865,9 @@ class MultiStreamActivity : AppCompatActivity() {
         items.add(getString(R.string.multi_stream_action_promote) to {
             slot.stream?.let(::promoteToSinglePlayer)
         })
-        items.add(getString(R.string.multi_stream_action_reload) to { viewModel.retrySlot(slotIndex) })
+        items.add(getString(R.string.multi_stream_action_reload) to {
+            viewModel.retrySlot(slotIndex, forceReResolve = true)
+        })
         items.add(getString(R.string.multi_stream_action_remove) to { viewModel.removeSlot(slotIndex) })
 
         activeModalDialog?.dismiss()
@@ -895,7 +960,12 @@ class MultiStreamActivity : AppCompatActivity() {
         val available = caps != null &&
             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val wasOffline = lastKnownNetworkAvailable == false
+        lastKnownNetworkAvailable = available
         mainViewModel.isNetworkAvailable.value = available
+        if (available && wasOffline) {
+            runOnUiThread { viewModel.onNetworkRestored() }
+        }
     }
 
     private fun focusedTileIndex(): Int? {

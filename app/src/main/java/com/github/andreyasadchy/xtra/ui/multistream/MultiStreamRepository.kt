@@ -25,7 +25,7 @@ import javax.inject.Singleton
  * search repositories so [MultiStreamViewModel] can be thoroughly unit-tested without network I/O.
  */
 interface MultiStreamStreamResolver {
-    suspend fun resolveLivePlaylistUrl(channelLogin: String): Result<String>
+    suspend fun resolveLivePlaylistUrl(channelLogin: String, bypassCustomProxy: Boolean = false): Result<String>
     suspend fun loadFollowedLiveStreams(): Result<List<Stream>>
     suspend fun loadPopularLiveStreams(): Result<List<Stream>>
     suspend fun searchLiveStreams(query: String): Result<List<Stream>>
@@ -40,13 +40,13 @@ class DefaultMultiStreamStreamResolver @Inject constructor(
     private val localFollowsChannel: LocalFollowChannelRepository,
 ) : MultiStreamStreamResolver {
 
-    override suspend fun resolveLivePlaylistUrl(channelLogin: String): Result<String> {
+    override suspend fun resolveLivePlaylistUrl(channelLogin: String, bypassCustomProxy: Boolean): Result<String> {
         val cleanLogin = channelLogin.trim()
         if (cleanLogin.isEmpty()) {
             return Result.failure(IllegalArgumentException("Blank channel login"))
         }
         val prefs = context.prefs()
-        val useCustomProxy = prefs.getBoolean(C.PLAYER_STREAM_PROXY, false)
+        val useCustomProxy = !bypassCustomProxy && prefs.getBoolean(C.PLAYER_STREAM_PROXY, false)
         val proxyUrl = prefs.getString(C.PLAYER_PROXY_URL, "")
         if (useCustomProxy && !proxyUrl.isNullOrBlank()) {
             return Result.success(proxyUrl.replace("\$channel", cleanLogin))
@@ -155,6 +155,8 @@ class DefaultMultiStreamStreamResolver @Inject constructor(
                         nextKey = result.nextKey
                     }
                     is PagingSource.LoadResult.Error -> {
+                        // DataSources catch Exception broadly; never swallow coroutine cancellation.
+                        if (result.throwable is CancellationException) throw result.throwable
                         if (allStreams.isEmpty()) return Result.failure(result.throwable)
                         break
                     }

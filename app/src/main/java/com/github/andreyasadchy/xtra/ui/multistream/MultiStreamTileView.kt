@@ -27,8 +27,8 @@ import kotlin.math.roundToInt
  * Self-contained tile view for a single Multi-Stream slot (0..3).
  *
  * Renders the video canvas, active audio/focus border, auto-hiding overlay chrome, compact mode
- * for small phone 1+3 tiles, empty "+ Add stream" callout, loading spinner, and per-tile isolated
- * error overlay (including lower-quality fallback for hardware MediaCodec errors).
+ * for small phone 1+3 tiles and compact error layouts (including at 200% font scale), empty
+ * "+ Add stream" callout, loading spinner, and per-tile isolated error overlay.
  */
 @OptIn(UnstableApi::class)
 class MultiStreamTileView @JvmOverloads constructor(
@@ -58,9 +58,9 @@ class MultiStreamTileView @JvmOverloads constructor(
 
     private var slotIndex: Int = 0
     private var callbacks: Callbacks? = null
-    private var lastCompact: Boolean? = null
-    private var lastControlsVisible: Boolean = true
     private var lastPopulated: Boolean = false
+    private var lastIsError: Boolean = false
+    private var lastShowStepDown: Boolean = false
 
     private val borderDrawable = GradientDrawable().apply {
         setColor(Color.TRANSPARENT)
@@ -83,7 +83,8 @@ class MultiStreamTileView @JvmOverloads constructor(
         if (isTv) {
             applyTvFocusOutline()
             // Keep D-pad focus on the tile root so remote navigation moves cleanly tile-to-tile;
-            // Menu / Long-press OK opens the full Tile Actions dialog.
+            // pressing OK on an error tile enters its Retry/Lower Quality actions, and Menu /
+            // Long-press OK opens the full Tile Actions dialog.
             listOf(
                 binding.tileEmptyContainer,
                 binding.tileAudioBadge,
@@ -98,6 +99,7 @@ class MultiStreamTileView @JvmOverloads constructor(
                 binding.tileErrorRetry,
                 binding.tileErrorLowerQuality,
                 binding.tileErrorRemove,
+                binding.tileErrorMore,
             ).forEach { it.applyTvFocusOutline() }
         }
         setOnClickListener {
@@ -122,11 +124,34 @@ class MultiStreamTileView @JvmOverloads constructor(
         binding.tileErrorRetry.setOnClickListener { callbacks.onRetryClicked(slotIndex, stepDownQuality = false) }
         binding.tileErrorLowerQuality.setOnClickListener { callbacks.onRetryClicked(slotIndex, stepDownQuality = true) }
         binding.tileErrorRemove.setOnClickListener { callbacks.onRemoveClicked(slotIndex) }
+        binding.tileErrorMore.setOnClickListener { callbacks.onMoreActionsClicked(slotIndex) }
+    }
+
+    /** Moves focus into the tile's primary visible error action (used for Android TV OK on error tiles). */
+    fun focusPrimaryErrorAction(): Boolean {
+        if (!binding.tileErrorContainer.isVisible) return false
+        val target = when {
+            binding.tileErrorLowerQuality.isVisible -> binding.tileErrorLowerQuality
+            binding.tileErrorRetry.isVisible -> binding.tileErrorRetry
+            binding.tileErrorMore.isVisible -> binding.tileErrorMore
+            else -> null
+        } ?: return false
+        return target.requestFocus()
     }
 
     fun setVideoAspectRatio(ratio: Float) {
         if (ratio.isFinite() && ratio > 0f) {
             binding.tileAspectFrame.setAspectRatio(ratio)
+        }
+    }
+
+    /** Offsets the top scrim below the overlaid activity top bar on top-row tiles without resizing video. */
+    fun setTopBarInsetPx(insetPx: Int) {
+        val lp = binding.tileTopOverlay.layoutParams as FrameLayout.LayoutParams
+        val target = insetPx.coerceAtLeast(0)
+        if (lp.topMargin != target) {
+            lp.topMargin = target
+            binding.tileTopOverlay.layoutParams = lp
         }
     }
 
@@ -152,9 +177,8 @@ class MultiStreamTileView @JvmOverloads constructor(
         val isSwapTarget = state.swapSourceSlotIndex != null && state.swapSourceSlotIndex != slot.slotIndex
 
         lastPopulated = isPopulated
-        lastControlsVisible = state.overlayControlsVisible
+        lastIsError = isPopulated && slot.playbackState == SlotPlaybackState.ERROR
 
-        // Border reflects active audio focus or swap-mode selection.
         val (strokeWidthDp, strokeColor) = when {
             isSwapSource -> 3f to Color.parseColor("#FFB74D")
             isSwapTarget -> 2f to ColorUtils.setAlphaComponent(gestureColors.accent, 0xB0)
@@ -166,13 +190,13 @@ class MultiStreamTileView @JvmOverloads constructor(
 
         // Layer visibility
         binding.tileEmptyContainer.isVisible = !isPopulated
-        binding.tileAspectFrame.isVisible = isPopulated && slot.playbackState != SlotPlaybackState.ERROR &&
+        binding.tileAspectFrame.isVisible = isPopulated && !lastIsError &&
             effectiveCapHeightPx != MultiStreamQualityPolicy.CAP_AUDIO_ONLY
-        binding.tileAudioOnlyPlaceholder.isVisible = isPopulated && slot.playbackState != SlotPlaybackState.ERROR &&
+        binding.tileAudioOnlyPlaceholder.isVisible = isPopulated && !lastIsError &&
             effectiveCapHeightPx == MultiStreamQualityPolicy.CAP_AUDIO_ONLY
         binding.tileLoadingContainer.isVisible = isPopulated &&
             (slot.playbackState == SlotPlaybackState.LOADING || slot.playbackState == SlotPlaybackState.BUFFERING)
-        binding.tileErrorContainer.isVisible = isPopulated && slot.playbackState == SlotPlaybackState.ERROR
+        binding.tileErrorContainer.isVisible = lastIsError
 
         if (!isPopulated) {
             binding.tileTopOverlay.isVisible = false
@@ -193,7 +217,6 @@ class MultiStreamTileView @JvmOverloads constructor(
         binding.tileAudioOnlyChannel.text = channelName
         binding.tileLoadingChannel.text = channelName
 
-        // Live status + viewer count (masked if Spoiler Shielded)
         val truncate = context.prefs().getBoolean(C.UI_TRUNCATEVIEWCOUNT, true)
         val viewerCount = spoilerDisplay?.viewerCount
         binding.tileStatusBadge.text = if (viewerCount != null && viewerCount > 0) {
@@ -202,7 +225,6 @@ class MultiStreamTileView @JvmOverloads constructor(
             context.getString(R.string.multi_stream_live_badge)
         }
 
-        // Speaker / audio focus indicator
         binding.tileAudioBadge.setImageResource(
             if (isAudible) R.drawable.baseline_volume_up_black_24 else R.drawable.baseline_volume_off_black_24
         )
@@ -214,9 +236,8 @@ class MultiStreamTileView @JvmOverloads constructor(
             channelName,
         )
 
-        // Quality pill badge
         val qualityLabel = slot.effectiveQualityLabel
-            ?: MultiStreamQualityPolicy.shortCapBadge(effectiveCapHeightPx)
+            ?: MultiStreamQualityPolicy.localizedCapBadge(context, effectiveCapHeightPx)
         binding.tileQualityChip.text = qualityLabel
         binding.tileQualityChip.contentDescription = context.getString(
             R.string.multi_stream_quality_cd,
@@ -224,7 +245,6 @@ class MultiStreamTileView @JvmOverloads constructor(
             qualityLabel,
         )
 
-        // Swap banner
         binding.tileSwapBanner.isVisible = isSwapSource || isSwapTarget
         if (isSwapSource) {
             binding.tileSwapBanner.text = context.getString(R.string.multi_stream_swap_source_hint)
@@ -232,7 +252,6 @@ class MultiStreamTileView @JvmOverloads constructor(
             binding.tileSwapBanner.text = context.getString(R.string.multi_stream_tap_to_swap_here)
         }
 
-        // Focus / expand icon reflects current role
         binding.tileBtnFocus.setImageResource(
             if (isPrimaryLarge) R.drawable.ic_multistream_grid_24 else R.drawable.ic_multistream_focus_24
         )
@@ -240,9 +259,7 @@ class MultiStreamTileView @JvmOverloads constructor(
             if (isPrimaryLarge) R.string.multi_stream_layout_grid else R.string.multi_stream_expand_focus,
         )
 
-        // Error overlay text & decoder step-down button
-        if (slot.playbackState == SlotPlaybackState.ERROR) {
-            binding.tileErrorChannel.text = channelName
+        if (lastIsError) {
             val errorRes = when (slot.errorKind) {
                 SlotErrorKind.DECODER_INIT_FAILED -> R.string.multi_stream_error_decoder
                 SlotErrorKind.OFFLINE -> R.string.multi_stream_error_offline
@@ -253,24 +270,23 @@ class MultiStreamTileView @JvmOverloads constructor(
             binding.tileErrorMessage.text = context.getString(errorRes)
             val showStepDown = slot.errorKind == SlotErrorKind.DECODER_INIT_FAILED &&
                 effectiveCapHeightPx != MultiStreamQualityPolicy.CAP_AUDIO_ONLY
-            binding.tileErrorLowerQuality.isVisible = showStepDown
+            lastShowStepDown = showStepDown
             if (showStepDown) {
-                val nextCap = MultiStreamQualityPolicy.nextLowerCap(effectiveCapHeightPx)
-                val nextLabel = MultiStreamQualityPolicy.shortCapBadge(nextCap)
+                val nextCap = MultiStreamQualityPolicy.nextLowerCap(effectiveCapHeightPx, slot.availableQualities)
+                val nextLabel = MultiStreamQualityPolicy.localizedCapBadge(context, nextCap)
                 binding.tileErrorLowerQuality.text = context.getString(R.string.multi_stream_try_lower_quality, nextLabel)
             }
+        } else {
+            lastShowStepDown = false
         }
 
-        // Overlay chrome visibility: always show top info while loading/error; auto-hide on video.
         val showOverlays = state.overlayControlsVisible ||
             slot.playbackState == SlotPlaybackState.LOADING ||
-            slot.playbackState == SlotPlaybackState.ERROR ||
+            lastIsError ||
             isSwapSource ||
             isSwapTarget
         binding.tileTopOverlay.isVisible = showOverlays
-        // On TV, tile child buttons stay non-focusable so D-pad moves cleanly tile-to-tile;
-        // Menu / Long-press OK opens the full Tile Actions dialog!
-        val showBottomActionBar = showOverlays && !isTv && slot.playbackState != SlotPlaybackState.ERROR
+        val showBottomActionBar = showOverlays && !isTv && !lastIsError
         binding.tileBottomOverlay.isVisible = showBottomActionBar
         updateCompactChrome(width, height)
 
@@ -284,17 +300,23 @@ class MultiStreamTileView @JvmOverloads constructor(
     private fun updateCompactChrome(w: Int, h: Int) {
         if (w <= 0 || h <= 0) return
         val density = resources.displayMetrics.density
+        val fontScale = resources.configuration.fontScale.coerceAtLeast(1f)
         val widthDp = w / density
         val heightDp = h / density
-        // Small tiles (e.g. 3-up bottom strip on portrait phone) collapse bottom quick buttons
-        // into a single More button + Remove so nothing clips or overlaps.
-        val compact = widthDp < 220f || heightDp < 150f
-        lastCompact = compact
+        val compactControls = widthDp < 220f || heightDp < 150f
         binding.tileStatusBadge.isVisible = widthDp >= 150f
         binding.tileQualityChip.isVisible = widthDp >= 180f
-        binding.tileBtnFocus.isVisible = !compact
-        binding.tileBtnSwap.isVisible = !compact
-        binding.tileBtnPromote.isVisible = !compact
-        binding.tileBtnMore.isVisible = compact
+        binding.tileBtnFocus.isVisible = !compactControls
+        binding.tileBtnSwap.isVisible = !compactControls
+        binding.tileBtnPromote.isVisible = !compactControls
+        binding.tileBtnMore.isVisible = compactControls
+
+        // Compact error layout prevents button clipping on narrow 1+3 phone strips, short 360dp
+        // landscape 4-up tiles, or 200% font scale.
+        val compactError = widthDp < 210f || heightDp < (175f * fontScale.coerceAtMost(1.5f))
+        binding.tileErrorMessage.maxLines = if (compactError) 2 else 3
+        binding.tileErrorRemove.isVisible = !compactError
+        binding.tileErrorMore.isVisible = compactError
+        binding.tileErrorLowerQuality.isVisible = lastShowStepDown && !compactError
     }
 }

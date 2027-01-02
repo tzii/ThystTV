@@ -64,7 +64,7 @@
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".ui.multistream.MultiStreamActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden|navigation|density"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 

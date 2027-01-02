@@ -2,7 +2,6 @@ package com.github.andreyasadchy.xtra.ui.multistream
 
 import android.content.Context
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
@@ -11,7 +10,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
 import coil3.request.crossfade
@@ -30,13 +31,16 @@ import com.github.andreyasadchy.xtra.util.isTelevision
 import com.github.andreyasadchy.xtra.util.prefs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
  * In-view stream picker for adding or replacing a Multi-Stream slot from followed live channels,
  * popular live streams (fallback when signed out), or live channel search.
  *
- * Works seamlessly with both touch and Android TV D-pad navigation, and respects Spoiler Shield.
+ * Uses [distinctUntilChanged] on active channel keys + [ListAdapter]/[DiffUtil] so background
+ * player state transitions on active tiles never reset Android TV D-pad focus or drop touch taps.
  */
 internal class MultiStreamPickerDialog(
     private val context: Context,
@@ -61,6 +65,7 @@ internal class MultiStreamPickerDialog(
         )
 
         binding.pickerRecycler.layoutManager = LinearLayoutManager(context)
+        binding.pickerRecycler.itemAnimator = null
         binding.pickerRecycler.adapter = adapter
 
         binding.pickerSearchInput.doAfterTextChanged { editable ->
@@ -83,14 +88,14 @@ internal class MultiStreamPickerDialog(
             binding.pickerRetryButton.applyTvFocusOutline()
         }
 
-        val titleRes = if (targetSlotIndex != null) {
+        val titleText = if (targetSlotIndex != null) {
             context.getString(R.string.multi_stream_pick_for_slot, targetSlotIndex + 1)
         } else {
             context.getString(R.string.multi_stream_add_stream)
         }
 
         val alert = context.getAlertDialogBuilder()
-            .setTitle(titleRes)
+            .setTitle(titleText)
             .setView(binding.root)
             .setNegativeButton(R.string.close, null)
             .create()
@@ -107,55 +112,34 @@ internal class MultiStreamPickerDialog(
         alert.show()
         viewModel.loadPickerStreams()
 
+        val activeChannelKeysFlow = viewModel.uiState
+            .map { state -> state.visibleSlots.mapNotNull { it.stream?.channelIdentityKey() }.toSet() }
+            .distinctUntilChanged()
+
         observeJob = lifecycleOwner.lifecycleScope.launch {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 combine(
-                    viewModel.uiState,
+                    activeChannelKeysFlow,
                     viewModel.followedLiveState,
                     viewModel.popularLiveState,
                     viewModel.searchState,
-                ) { uiState, followed, popular, search ->
-                    PickerSnapshot(uiState, followed, popular, search)
+                ) { activeKeys, followed, popular, search ->
+                    PickerSnapshot(activeKeys, followed, popular, search)
                 }.collect { snap ->
-                    val activeKeys = snap.uiState.visibleSlots
-                        .mapNotNull { it.stream?.channelIdentityKey() }
-                        .toSet()
                     val query = binding.pickerSearchInput.text?.toString().orEmpty().trim()
-                    val rows = buildList {
-                        if (query.isNotEmpty()) {
-                            when (val s = snap.search) {
-                                is PickerLoadState.Loaded -> {
-                                    s.streams.forEach { stream ->
-                                        add(PickerRow.StreamItem(stream, stream.channelIdentityKey() in activeKeys))
-                                    }
-                                }
-                                else -> Unit
-                            }
-                        } else {
-                            val followedList = (snap.followed as? PickerLoadState.Loaded)?.streams.orEmpty()
-                            val popularList = (snap.popular as? PickerLoadState.Loaded)?.streams.orEmpty()
-                            val followedKeys = followedList.map { it.channelIdentityKey() }.toSet()
-
-                            if (followedList.isNotEmpty()) {
-                                add(PickerRow.SectionHeader(context.getString(R.string.multi_stream_picker_followed)))
-                                followedList.forEach { stream ->
-                                    add(PickerRow.StreamItem(stream, stream.channelIdentityKey() in activeKeys))
-                                }
-                            }
-                            val extraPopular = popularList.filter { it.channelIdentityKey() !in followedKeys }
-                            if (extraPopular.isNotEmpty()) {
-                                add(PickerRow.SectionHeader(context.getString(R.string.multi_stream_picker_popular)))
-                                extraPopular.forEach { stream ->
-                                    add(PickerRow.StreamItem(stream, stream.channelIdentityKey() in activeKeys))
-                                }
-                            }
-                        }
-                    }
+                    val rows = buildPickerRows(
+                        context = context,
+                        query = query,
+                        activeKeys = snap.activeKeys,
+                        followed = snap.followed,
+                        popular = snap.popular,
+                        search = snap.search,
+                    )
 
                     val isLoading = if (query.isNotEmpty()) {
                         snap.search is PickerLoadState.Loading
                     } else {
-                        snap.followed is PickerLoadState.Loading && rows.isEmpty()
+                        (snap.followed is PickerLoadState.Loading || snap.popular is PickerLoadState.Loading) && rows.isEmpty()
                     }
                     val isError = if (query.isNotEmpty()) {
                         snap.search is PickerLoadState.Error
@@ -172,7 +156,7 @@ internal class MultiStreamPickerDialog(
                         query.isNotEmpty() -> context.getString(R.string.multi_stream_picker_no_results)
                         else -> context.getString(R.string.multi_stream_picker_empty)
                     }
-                    adapter.submit(rows)
+                    adapter.submitList(rows)
                 }
             }
         }
@@ -183,32 +167,33 @@ internal class MultiStreamPickerDialog(
     }
 
     private data class PickerSnapshot(
-        val uiState: MultiStreamUiState,
+        val activeKeys: Set<String>,
         val followed: PickerLoadState,
         val popular: PickerLoadState,
         val search: PickerLoadState,
     )
 
-    private sealed interface PickerRow {
-        data class SectionHeader(val title: String) : PickerRow
-        data class StreamItem(val stream: Stream, val alreadyActive: Boolean) : PickerRow
-    }
+    internal sealed interface PickerRow {
+        val stableKey: String
 
-    private class PickerAdapter(
-        private val isTv: Boolean,
-        private val onStreamClick: (Stream) -> Unit,
-    ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-
-        private var items: List<PickerRow> = emptyList()
-
-        fun submit(rows: List<PickerRow>) {
-            items = rows
-            notifyDataSetChanged()
+        data class SectionHeader(val title: String) : PickerRow {
+            override val stableKey: String get() = "header:$title"
         }
 
-        override fun getItemCount(): Int = items.size
+        data class StreamItem(
+            val stream: Stream,
+            val alreadyActive: Boolean,
+        ) : PickerRow {
+            override val stableKey: String get() = "stream:${stream.channelIdentityKey()}"
+        }
+    }
 
-        override fun getItemViewType(position: Int): Int = when (items[position]) {
+    internal class PickerAdapter(
+        private val isTv: Boolean,
+        private val onStreamClick: (Stream) -> Unit,
+    ) : ListAdapter<PickerRow, RecyclerView.ViewHolder>(DIFF_CALLBACK) {
+
+        override fun getItemViewType(position: Int): Int = when (getItem(position)) {
             is PickerRow.SectionHeader -> TYPE_HEADER
             is PickerRow.StreamItem -> TYPE_STREAM
         }
@@ -223,7 +208,7 @@ internal class MultiStreamPickerDialog(
         }
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            when (val row = items[position]) {
+            when (val row = getItem(position)) {
                 is PickerRow.SectionHeader -> (holder as HeaderVH).bind(row.title)
                 is PickerRow.StreamItem -> (holder as StreamVH).bind(row.stream, row.alreadyActive)
             }
@@ -259,7 +244,7 @@ internal class MultiStreamPickerDialog(
                     masked.viewerCount?.let {
                         add(context.getString(R.string.multi_stream_viewers_format, TwitchApiHelper.formatCount(it, truncate)))
                     }
-                    if (masked.isShielded) {
+                    if (masked.hideTitle) {
                         add(context.getString(R.string.spoiler_shield_title_hidden))
                     }
                 }
@@ -287,6 +272,62 @@ internal class MultiStreamPickerDialog(
         private companion object {
             const val TYPE_HEADER = 0
             const val TYPE_STREAM = 1
+
+            val DIFF_CALLBACK = object : DiffUtil.ItemCallback<PickerRow>() {
+                override fun areItemsTheSame(oldItem: PickerRow, newItem: PickerRow): Boolean =
+                    oldItem.stableKey == newItem.stableKey
+
+                override fun areContentsTheSame(oldItem: PickerRow, newItem: PickerRow): Boolean {
+                    return when {
+                        oldItem is PickerRow.SectionHeader && newItem is PickerRow.SectionHeader ->
+                            oldItem.title == newItem.title
+                        oldItem is PickerRow.StreamItem && newItem is PickerRow.StreamItem ->
+                            oldItem.alreadyActive == newItem.alreadyActive &&
+                                oldItem.stream.channelName == newItem.stream.channelName &&
+                                oldItem.stream.gameName == newItem.stream.gameName &&
+                                oldItem.stream.title == newItem.stream.title &&
+                                oldItem.stream.viewerCount == newItem.stream.viewerCount
+                        else -> false
+                    }
+                }
+            }
+        }
+    }
+
+    internal companion object {
+        fun buildPickerRows(
+            context: Context,
+            query: String,
+            activeKeys: Set<String>,
+            followed: PickerLoadState,
+            popular: PickerLoadState,
+            search: PickerLoadState,
+        ): List<PickerRow> = buildList {
+            if (query.isNotEmpty()) {
+                if (search is PickerLoadState.Loaded) {
+                    search.streams.forEach { stream ->
+                        add(PickerRow.StreamItem(stream, stream.channelIdentityKey() in activeKeys))
+                    }
+                }
+            } else {
+                val followedList = (followed as? PickerLoadState.Loaded)?.streams.orEmpty()
+                val popularList = (popular as? PickerLoadState.Loaded)?.streams.orEmpty()
+                val followedKeys = followedList.map { it.channelIdentityKey() }.toSet()
+
+                if (followedList.isNotEmpty()) {
+                    add(PickerRow.SectionHeader(context.getString(R.string.multi_stream_picker_followed)))
+                    followedList.forEach { stream ->
+                        add(PickerRow.StreamItem(stream, stream.channelIdentityKey() in activeKeys))
+                    }
+                }
+                val extraPopular = popularList.filter { it.channelIdentityKey() !in followedKeys }
+                if (extraPopular.isNotEmpty()) {
+                    add(PickerRow.SectionHeader(context.getString(R.string.multi_stream_picker_popular)))
+                    extraPopular.forEach { stream ->
+                        add(PickerRow.StreamItem(stream, stream.channelIdentityKey() in activeKeys))
+                    }
+                }
+            }
         }
     }
 }

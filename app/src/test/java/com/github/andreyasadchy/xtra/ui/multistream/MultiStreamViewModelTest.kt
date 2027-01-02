@@ -1,10 +1,13 @@
 package com.github.andreyasadchy.xtra.ui.multistream
 
+import androidx.lifecycle.SavedStateHandle
 import com.github.andreyasadchy.xtra.model.VideoQuality
 import com.github.andreyasadchy.xtra.model.ui.Stream
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -24,12 +27,14 @@ class MultiStreamViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var fakeResolver: FakeMultiStreamResolver
     private lateinit var viewModel: MultiStreamViewModel
+    private var fakeClockMs = 1_000L
 
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
+        fakeClockMs = 1_000L
         fakeResolver = FakeMultiStreamResolver()
-        viewModel = MultiStreamViewModel(fakeResolver)
+        viewModel = MultiStreamViewModel(fakeResolver, SavedStateHandle()) { fakeClockMs }
     }
 
     @After
@@ -308,15 +313,156 @@ class MultiStreamViewModelTest {
         assertEquals(PickerLoadState.Idle, viewModel.searchState.value)
     }
 
+    @Test
+    fun `stale playlist URLs refresh after 12 minutes and custom proxy falls back on retry`() = runTest {
+        viewModel.setSlotStream(0, sampleStream(1))
+        advanceUntilIdle()
+        assertEquals(1, fakeResolver.resolveCalls["streamer1"])
+        assertEquals(false, fakeResolver.lastBypassProxy["streamer1"])
+
+        // Within 12 minutes, refreshStaleUrlsIfNeeded is a no-op.
+        fakeClockMs += 5 * 60_000L
+        viewModel.refreshStaleUrlsIfNeeded()
+        advanceUntilIdle()
+        assertEquals(1, fakeResolver.resolveCalls["streamer1"])
+
+        // After 12+ minutes (before Twitch ~20m token expiry), URL is re-resolved with a new reloadToken.
+        val tokenBefore = viewModel.uiState.value.slots[0].reloadToken
+        fakeClockMs += 10 * 60_000L
+        viewModel.refreshStaleUrlsIfNeeded()
+        advanceUntilIdle()
+        assertEquals(2, fakeResolver.resolveCalls["streamer1"])
+        assertNotEquals(tokenBefore, viewModel.uiState.value.slots[0].reloadToken)
+
+        // Network/playback error retry sets bypassCustomProxy = true (one-way fallback).
+        viewModel.onSlotError(0, SlotErrorKind.PLAYBACK_ERROR, "proxy 403")
+        viewModel.retrySlot(0)
+        advanceUntilIdle()
+        assertEquals(true, fakeResolver.lastBypassProxy["streamer1"])
+    }
+
+    @Test
+    fun `bounded auto network recovery retries 3 times then recovers on validated network return`() = runTest {
+        viewModel.setSlotStream(0, sampleStream(1))
+        advanceUntilIdle()
+        assertEquals(1, fakeResolver.resolveCalls["streamer1"])
+
+        // 3 transient network errors trigger bounded automatic retries.
+        repeat(MultiStreamViewModel.MAX_AUTO_NETWORK_RETRIES) {
+            viewModel.onSlotError(0, SlotErrorKind.NETWORK_ERROR, "timeout")
+            assertEquals(SlotPlaybackState.LOADING, viewModel.uiState.value.slots[0].playbackState)
+            advanceUntilIdle()
+        }
+        assertEquals(1 + MultiStreamViewModel.MAX_AUTO_NETWORK_RETRIES, fakeResolver.resolveCalls["streamer1"])
+
+        // 4th network error enters terminal ERROR state without looping forever.
+        viewModel.onSlotError(0, SlotErrorKind.NETWORK_ERROR, "still offline")
+        assertEquals(SlotPlaybackState.ERROR, viewModel.uiState.value.slots[0].playbackState)
+        advanceTimeBy(30_000L)
+        assertEquals(1 + MultiStreamViewModel.MAX_AUTO_NETWORK_RETRIES, fakeResolver.resolveCalls["streamer1"])
+
+        // Validated connectivity returning re-resolves and recovers automatically.
+        viewModel.onNetworkRestored()
+        advanceUntilIdle()
+        assertEquals(2 + MultiStreamViewModel.MAX_AUTO_NETWORK_RETRIES, fakeResolver.resolveCalls["streamer1"])
+        assertEquals(SlotPlaybackState.BUFFERING, viewModel.uiState.value.slots[0].playbackState)
+    }
+
+    @Test
+    fun `SavedStateHandle restores mode slots audio and chat visibility across process death`() = runTest {
+        val handle = SavedStateHandle()
+        val vm1 = MultiStreamViewModel(fakeResolver, handle) { fakeClockMs }
+        vm1.initialize(sampleStream(1))
+        vm1.setMode(MultiStreamMode.FOUR)
+        vm1.setSlotStream(1, sampleStream(2))
+        vm1.setSlotStream(2, sampleStream(3))
+        vm1.selectAudioSlot(2)
+        vm1.setChatVisible(true)
+        vm1.setSlotQualityCap(1, MultiStreamQualityPolicy.CAP_480P)
+        advanceUntilIdle()
+
+        // Simulate process death: brand new ViewModel instance with the same SavedStateHandle.
+        val vm2 = MultiStreamViewModel(fakeResolver, handle) { fakeClockMs }
+        vm2.initialize(sampleStream(1))
+        advanceUntilIdle()
+
+        val restored = vm2.uiState.value
+        assertEquals(MultiStreamMode.FOUR, restored.mode)
+        assertEquals("streamer1", restored.slots[0].stream?.channelLogin)
+        assertEquals("streamer2", restored.slots[1].stream?.channelLogin)
+        assertEquals("streamer3", restored.slots[2].stream?.channelLogin)
+        assertEquals(2, restored.activeAudioSlotIndex)
+        assertTrue(restored.isChatVisible)
+        assertEquals(MultiStreamQualityPolicy.CAP_480P, restored.slots[1].qualityCapHeightPx)
+    }
+
+    @Test
+    fun `swap mid-resolve and cancelled search never produce stale state`() = runTest {
+        val gate1 = CompletableDeferred<Result<String>>()
+        fakeResolver.pendingResolves["streamer1"] = gate1
+        viewModel.setSlotStream(0, sampleStream(1))
+        viewModel.setSlotStream(1, sampleStream(2))
+
+        // Swap slot 0 <-> slot 1 while streamer1 is actually suspended mid-resolve on gate1.
+        testDispatcher.scheduler.runCurrent()
+        viewModel.swapSlots(0, 1)
+        gate1.complete(Result.success("https://usher.test/streamer1-stale.m3u8"))
+        advanceUntilIdle()
+
+        assertEquals("streamer2", viewModel.uiState.value.slots[0].stream?.channelLogin)
+        assertEquals("streamer1", viewModel.uiState.value.slots[1].stream?.channelLogin)
+        assertEquals("https://usher.test/streamer1.m3u8", viewModel.uiState.value.slots[1].resolvedPlaylistUrl)
+
+        // Cancelled search must not overwrite a newer search query with an error.
+        val searchGate = CompletableDeferred<Result<List<Stream>>>()
+        fakeResolver.pendingSearches["old"] = searchGate
+        fakeResolver.searchStreams = listOf(sampleStream(4))
+
+        viewModel.searchLiveStreams("old", debounceMs = 0L)
+        advanceTimeBy(10L)
+        viewModel.searchLiveStreams("new", debounceMs = 100L)
+        searchGate.complete(Result.failure(RuntimeException("cancelled error")))
+        advanceUntilIdle()
+
+        val loaded = viewModel.searchState.value as PickerLoadState.Loaded
+        assertEquals("streamer4", loaded.streams.single().channelLogin)
+    }
+
+    @Test
+    fun `source-only channel step-down jumps straight to audio-only and quality change retries failed tile`() = runTest {
+        viewModel.setSlotStream(0, sampleStream(1))
+        advanceUntilIdle()
+        viewModel.onSlotQualitiesAvailable(
+            0,
+            listOf(
+                VideoQuality("1080p60", "avc1", "https://u/1080", 6000, 1080, 60f),
+                VideoQuality("audio_only", "mp4a", "https://u/audio", 128, null, null),
+            ),
+        )
+        viewModel.onSlotError(0, SlotErrorKind.DECODER_INIT_FAILED, "codec limit")
+        // Next lower cap on a source-only (1080p-only) channel skips directly to Audio-only.
+        val nextCap = MultiStreamQualityPolicy.nextLowerCap(720, viewModel.uiState.value.slots[0].availableQualities)
+        assertEquals(MultiStreamQualityPolicy.CAP_AUDIO_ONLY, nextCap)
+
+        // Manually changing quality on a failed tile triggers an automatic retry.
+        viewModel.setSlotQualityCap(0, MultiStreamQualityPolicy.CAP_AUDIO_ONLY)
+        assertEquals(SlotPlaybackState.LOADING, viewModel.uiState.value.slots[0].playbackState)
+    }
+
     private class FakeMultiStreamResolver : MultiStreamStreamResolver {
         val resolveCalls = mutableMapOf<String, Int>()
+        val lastBypassProxy = mutableMapOf<String, Boolean>()
         val failNextResolveFor = mutableSetOf<String>()
+        val pendingResolves = mutableMapOf<String, CompletableDeferred<Result<String>>>()
+        val pendingSearches = mutableMapOf<String, CompletableDeferred<Result<List<Stream>>>>()
         var followedStreams: List<Stream> = emptyList()
         var popularStreams: List<Stream> = emptyList()
         var searchStreams: List<Stream> = emptyList()
 
-        override suspend fun resolveLivePlaylistUrl(channelLogin: String): Result<String> {
+        override suspend fun resolveLivePlaylistUrl(channelLogin: String, bypassCustomProxy: Boolean): Result<String> {
             resolveCalls[channelLogin] = (resolveCalls[channelLogin] ?: 0) + 1
+            lastBypassProxy[channelLogin] = bypassCustomProxy
+            pendingResolves.remove(channelLogin)?.let { return it.await() }
             if (failNextResolveFor.remove(channelLogin)) {
                 return Result.failure(RuntimeException("network error"))
             }
@@ -325,6 +471,9 @@ class MultiStreamViewModelTest {
 
         override suspend fun loadFollowedLiveStreams(): Result<List<Stream>> = Result.success(followedStreams)
         override suspend fun loadPopularLiveStreams(): Result<List<Stream>> = Result.success(popularStreams)
-        override suspend fun searchLiveStreams(query: String): Result<List<Stream>> = Result.success(searchStreams)
+        override suspend fun searchLiveStreams(query: String): Result<List<Stream>> {
+            pendingSearches.remove(query)?.let { return it.await() }
+            return Result.success(searchStreams)
+        }
     }
 }

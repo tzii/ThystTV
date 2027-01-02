@@ -183,6 +183,18 @@
                 android:text="@string/multi_stream_action_remove"
                 android:textColor="#CCFFFFFF"
                 android:textSize="12sp" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/tileErrorMore"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/multi_stream_tile_actions_cd"
+                android:padding="6dp"
+                android:src="@drawable/baseline_more_vert_black_24"
+                android:visibility="gone"
+                app:tint="@android:color/white" />
         </LinearLayout>
 
         <com.google.android.material.button.MaterialButton

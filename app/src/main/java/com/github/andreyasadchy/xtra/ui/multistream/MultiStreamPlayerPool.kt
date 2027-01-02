@@ -1,6 +1,9 @@
 package com.github.andreyasadchy.xtra.ui.multistream
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes as PlatformAudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -10,6 +13,7 @@ import android.os.ext.SdkExtensions
 import android.util.Log
 import android.view.TextureView
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C as Media3C
@@ -54,101 +58,226 @@ import java.util.concurrent.ExecutorService
 import kotlin.math.roundToInt
 
 /**
+ * Thin player seam so [MultiStreamPlayerPool] lifecycle, swap reuse, audio focus, ducking,
+ * becoming-noisy, audio-only variant switching, and TrackSelectionParameters caps can be
+ * exhaustively unit-tested without native MediaCodec hardware.
+ */
+internal interface MultiStreamSlotPlayer {
+    var volume: Float
+    fun setTextureView(textureView: TextureView?)
+    fun clearTextureView(textureView: TextureView?)
+    fun applyQualitySelection(capHeightPx: Int, overrideQuality: VideoQuality?)
+    fun loadSource(url: String)
+    fun seekToLiveEdgeAndPrepare()
+    fun stopAndRelease()
+}
+
+internal interface MultiStreamAudioFocusController {
+    fun requestFocus(listener: AudioManager.OnAudioFocusChangeListener): Boolean
+    fun abandonFocus(listener: AudioManager.OnAudioFocusChangeListener)
+}
+
+/**
  * Owns up to 4 concurrent Media3 [ExoPlayer] instances for Multi-Stream Split View.
  *
  * Key Android stability guarantees:
+ * - Players are keyed by [MultiStreamSlot.runtimeKey] (`channelKey#reloadToken`), so swapping tiles
+ *   or shrinking 4->2 transfers the live player and its `TextureView` in place with zero rebuffering.
  * - Single shared [AudioManager] focus request owned by the pool; individual players disable
  *   internal audio focus so concurrent tiles never steal focus from each other.
- * - Strict single-active-audio volume enforcement across all slots on every sync.
- * - Decoder fallback enabled (`setEnableDecoderFallback(true)`) + memory-bounded `DefaultLoadControl`.
- * - Smart quality height & frame-rate caps applied in-place via `TrackSelectionParameters`.
- * - Per-slot error isolation: a `MediaCodec` failure releases only that slot's player without
- *   affecting sibling tiles.
- * - Clean full release of players, surfaces, listeners, and audio focus on stop/destroy.
+ * - Transient audio focus loss (`LOSS_TRANSIENT`) and ducking (`LOSS_TRANSIENT_CAN_DUCK`) are
+ *   tracked separately from the viewer's mute state and restored cleanly on `AUDIOFOCUS_GAIN`.
+ * - Single `ACTION_AUDIO_BECOMING_NOISY` receiver mutes all tiles when headphones unplug (honoring
+ *   [C.PLAYER_HANDLE_AUDIO_BECOMING_NOISY], default true).
+ * - Audio-only mode switches to the discovered `audio_only` HLS rendition URL when available (saving
+ *   both hardware video decoder AND video bandwidth).
+ * - Auto (uncapped) clears BOTH max and min video size constraints so streams can adapt down cleanly.
  */
 @OptIn(UnstableApi::class)
-internal class MultiStreamPlayerPool(
+internal class MultiStreamPlayerPool internal constructor(
     private val context: Context,
-    private val httpEngine: Lazy<HttpEngine>?,
-    private val cronetEngine: Lazy<CronetEngine>?,
-    private val cronetExecutor: ExecutorService,
-    private val okHttpClient: OkHttpClient,
     private val callbacks: Callbacks,
+    private val playerFactory: (mode: MultiStreamMode, listenerProvider: () -> Player.Listener) -> MultiStreamSlotPlayer,
+    private val audioFocusController: MultiStreamAudioFocusController,
+    private val shouldRequestAudioFocus: () -> Boolean,
+    private val shouldHandleNoisyAudio: () -> Boolean,
+    private val masterVolumeProvider: () -> Float,
+    private val registerNoisyReceiver: (BroadcastReceiver) -> Unit,
+    private val unregisterNoisyReceiver: (BroadcastReceiver) -> Unit,
 ) {
+    constructor(
+        context: Context,
+        httpEngine: Lazy<HttpEngine>?,
+        cronetEngine: Lazy<CronetEngine>?,
+        cronetExecutor: ExecutorService,
+        okHttpClient: OkHttpClient,
+        callbacks: Callbacks,
+    ) : this(
+        context = context,
+        callbacks = callbacks,
+        playerFactory = { mode, listenerProvider ->
+            ExoSlotPlayer(
+                context = context,
+                mode = mode,
+                httpEngine = httpEngine,
+                cronetEngine = cronetEngine,
+                cronetExecutor = cronetExecutor,
+                okHttpClient = okHttpClient,
+                listener = listenerProvider(),
+            )
+        },
+        audioFocusController = PlatformAudioFocusController(
+            context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        ),
+        // Match PlaybackService.kt:193 default (false).
+        shouldRequestAudioFocus = { context.prefs().getBoolean(C.PLAYER_AUDIO_FOCUS, false) },
+        shouldHandleNoisyAudio = { context.prefs().getBoolean(C.PLAYER_HANDLE_AUDIO_BECOMING_NOISY, true) },
+        masterVolumeProvider = {
+            val saved = context.prefs().getInt(C.PLAYER_VOLUME, 100).coerceIn(0, 100)
+            // When user explicitly unmutes in Multi-Stream after single-player mute (0), use audible 1.0f.
+            if (saved > 0) saved / 100f else 1f
+        },
+        registerNoisyReceiver = { receiver ->
+            ContextCompat.registerReceiver(
+                context,
+                receiver,
+                IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        },
+        unregisterNoisyReceiver = { receiver ->
+            try {
+                context.unregisterReceiver(receiver)
+            } catch (_: Exception) {
+            }
+        },
+    )
+
     interface Callbacks {
         fun onPlaybackStateChanged(slotIndex: Int, state: SlotPlaybackState)
         fun onQualitiesAvailable(slotIndex: Int, qualities: List<VideoQuality>)
         fun onEffectiveQualityChanged(slotIndex: Int, label: String?)
         fun onVideoSizeChanged(slotIndex: Int, aspectRatio: Float)
         fun onSlotError(slotIndex: Int, errorKind: SlotErrorKind, detail: String?)
-        fun onAudioFocusLost()
+        fun onPermanentAudioFocusLost()
+        fun onAudioBecomingNoisy()
     }
 
     private data class SlotRuntime(
-        val player: ExoPlayer,
-        val listener: Player.Listener,
-        var sourceUrl: String,
-        var reloadToken: Long,
+        val runtimeKey: String,
+        val player: MultiStreamSlotPlayer,
+        var currentSlotIndex: Int,
+        var loadedMediaUrl: String,
         var appliedCapHeightPx: Int,
         var appliedExactQuality: VideoQuality?,
         var boundTextureView: TextureView? = null,
+        var behindLiveRetries: Int = 0,
     )
 
-    private val runtimes = arrayOfNulls<SlotRuntime>(MultiStreamMode.FOUR.maxSlots)
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private var audioFocusRequest: AudioFocusRequest? = null
-    private var hasAudioFocus = false
+    private val runtimesByKey = LinkedHashMap<String, SlotRuntime>(MultiStreamMode.FOUR.maxSlots)
+    private var lastSyncedState: MultiStreamUiState? = null
     private var activePool = false
+    private var hasAudioFocus = false
+    private var transientFocusSuppressed = false
+    private var transientDucked = false
+    private var noisyReceiverRegistered = false
 
-    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && shouldHandleNoisyAudio()) {
+                callbacks.onAudioBecomingNoisy()
+            }
+        }
+    }
+
+    internal val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
-            AudioManager.AUDIOFOCUS_LOSS,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-            -> {
-                hasAudioFocus = false
-                callbacks.onAudioFocusLost()
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                abandonAudioFocus()
+                transientFocusSuppressed = true
+                transientDucked = false
+                applyHardwareVolumes()
+                callbacks.onPermanentAudioFocusLost()
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                // Keep the focus request alive so the system sends AUDIOFOCUS_GAIN when the interruption ends.
+                transientFocusSuppressed = true
+                transientDucked = false
+                applyHardwareVolumes()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                runtimes.forEach { rt ->
-                    if (rt != null && rt.player.volume > 0f) {
-                        rt.player.volume = (masterVolume() * 0.25f)
-                    }
-                }
+                transientDucked = true
+                applyHardwareVolumes()
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
                 hasAudioFocus = true
+                transientFocusSuppressed = false
+                transientDucked = false
+                applyHardwareVolumes()
             }
         }
     }
 
     fun start() {
         activePool = true
+        if (!noisyReceiverRegistered) {
+            runCatching {
+                registerNoisyReceiver(noisyReceiver)
+                noisyReceiverRegistered = true
+            }
+        }
     }
 
     /**
-     * Reconciles all 4 player slots with the latest [MultiStreamUiState] and attached [TextureView]s.
+     * Reconciles all live players with [state] and attached [TextureView]s.
+     *
+     * Existing players are matched by [MultiStreamSlot.runtimeKey], so swaps and 4->2 shrinks keep
+     * playing smoothly without tearing down decoders or rebuffering.
      */
     fun sync(
         state: MultiStreamUiState,
         textureViews: (Int) -> TextureView?,
     ) {
+        lastSyncedState = state
         if (!activePool) return
         val visibleCount = state.mode.maxSlots
-        var anyAudible = false
+        val desiredKeys = HashSet<String>(visibleCount)
 
-        for (slotIndex in 0 until MultiStreamMode.FOUR.maxSlots) {
-            val slot = state.slots.getOrNull(slotIndex)
-            if (slotIndex >= visibleCount || slot == null || slot.isEmpty || slot.playbackState == SlotPlaybackState.ERROR) {
-                releaseSlot(slotIndex)
-                continue
+        // Pass 1: Identify desired keys and release any runtimes no longer needed FIRST to free codecs.
+        for (slotIndex in 0 until visibleCount) {
+            val slot = state.slots.getOrNull(slotIndex) ?: continue
+            val key = slot.runtimeKey ?: continue
+            if (slot.isPopulated &&
+                slot.playbackState != SlotPlaybackState.ERROR &&
+                !slot.resolvedPlaylistUrl.isNullOrBlank()
+            ) {
+                desiredKeys.add(key)
             }
+        }
+        val toRelease = runtimesByKey.keys.filter { it !in desiredKeys }
+        for (staleKey in toRelease) {
+            releaseRuntimeByKey(staleKey)
+        }
 
-            val url = slot.resolvedPlaylistUrl
-            if (url.isNullOrBlank()) {
-                // Still resolving playlist URL; ensure no stale previous stream keeps playing.
-                releaseSlot(slotIndex)
-                continue
+        // Pass 2: Detach TextureViews from any runtime that moved to a different TextureView so two
+        // players never hold the same TextureView simultaneously during a swap.
+        for (slotIndex in 0 until visibleCount) {
+            val slot = state.slots.getOrNull(slotIndex) ?: continue
+            val key = slot.runtimeKey ?: continue
+            val rt = runtimesByKey[key] ?: continue
+            val targetView = textureViews(slotIndex)
+            if (rt.boundTextureView !== targetView && rt.boundTextureView != null) {
+                rt.player.clearTextureView(rt.boundTextureView)
+                rt.boundTextureView = null
             }
+        }
+
+        // Pass 3: Create missing runtimes and reconcile slot index, TextureView, source URL, and quality cap.
+        for (slotIndex in 0 until visibleCount) {
+            val slot = state.slots.getOrNull(slotIndex) ?: continue
+            val key = slot.runtimeKey ?: continue
+            if (key !in desiredKeys) continue
+            val masterUrl = slot.resolvedPlaylistUrl ?: continue
 
             val effectiveCap = MultiStreamQualityPolicy.effectiveCapHeightPx(
                 slot = slot,
@@ -158,383 +287,469 @@ internal class MultiStreamPlayerPool(
                 isActiveAudio = slotIndex == state.activeAudioSlotIndex,
             )
 
-            val existing = runtimes[slotIndex]
-            val needsFreshSource = existing == null ||
-                existing.sourceUrl != url ||
-                existing.reloadToken != slot.reloadToken
-
-            val runtime = if (needsFreshSource) {
-                releaseSlot(slotIndex)
-                createAndStartSlot(
-                    slotIndex = slotIndex,
-                    mode = state.mode,
-                    url = url,
-                    reloadToken = slot.reloadToken,
-                    capHeightPx = effectiveCap,
-                    overrideQuality = slot.userOverrideQuality,
-                    textureView = textureViews(slotIndex),
-                )
+            // For audio-only mode, switch to the discovered audio_only HLS rendition URL so the tile
+            // saves video bandwidth in addition to freeing the hardware video decoder.
+            val targetMediaUrl = if (effectiveCap == MultiStreamQualityPolicy.CAP_AUDIO_ONLY) {
+                MultiStreamQualityPolicy.pickBestMatchingQuality(
+                    slot.availableQualities,
+                    MultiStreamQualityPolicy.CAP_AUDIO_ONLY,
+                )?.url?.takeIf { it.isNotBlank() } ?: masterUrl
             } else {
-                existing.also { rt ->
-                    val targetTexture = textureViews(slotIndex)
-                    if (rt.boundTextureView !== targetTexture) {
-                        rt.boundTextureView?.let { oldView -> rt.player.clearVideoTextureView(oldView) }
-                        rt.boundTextureView = targetTexture
-                        if (targetTexture != null && effectiveCap != MultiStreamQualityPolicy.CAP_AUDIO_ONLY) {
-                            rt.player.setVideoTextureView(targetTexture)
-                        }
-                    }
-                    if (rt.appliedCapHeightPx != effectiveCap || rt.appliedExactQuality != slot.userOverrideQuality) {
-                        applyTrackSelection(rt.player, effectiveCap, slot.userOverrideQuality)
-                        rt.appliedCapHeightPx = effectiveCap
-                        rt.appliedExactQuality = slot.userOverrideQuality
-                        if (effectiveCap == MultiStreamQualityPolicy.CAP_AUDIO_ONLY) {
-                            rt.boundTextureView?.let { rt.player.clearVideoTextureView(it) }
-                        } else {
-                            rt.boundTextureView?.let { rt.player.setVideoTextureView(it) }
-                        }
-                    }
-                }
+                masterUrl
             }
 
-            val audible = state.isSlotAudible(slotIndex)
-            if (audible) anyAudible = true
-            runtime.player.volume = if (audible) masterVolume() else 0f
+            val targetTexture = if (effectiveCap == MultiStreamQualityPolicy.CAP_AUDIO_ONLY) {
+                null
+            } else {
+                textureViews(slotIndex)
+            }
+
+            val existing = runtimesByKey[key]
+            if (existing == null) {
+                createAndStartRuntime(
+                    runtimeKey = key,
+                    slotIndex = slotIndex,
+                    mode = state.mode,
+                    mediaUrl = targetMediaUrl,
+                    capHeightPx = effectiveCap,
+                    overrideQuality = slot.userOverrideQuality,
+                    textureView = targetTexture,
+                )
+            } else {
+                existing.currentSlotIndex = slotIndex
+                if (existing.boundTextureView !== targetTexture) {
+                    existing.boundTextureView?.let { existing.player.clearTextureView(it) }
+                    existing.boundTextureView = targetTexture
+                    if (targetTexture != null) {
+                        existing.player.setTextureView(targetTexture)
+                    }
+                }
+                if (existing.loadedMediaUrl != targetMediaUrl) {
+                    existing.loadedMediaUrl = targetMediaUrl
+                    existing.player.applyQualitySelection(effectiveCap, slot.userOverrideQuality)
+                    existing.appliedCapHeightPx = effectiveCap
+                    existing.appliedExactQuality = slot.userOverrideQuality
+                    existing.player.loadSource(targetMediaUrl)
+                } else if (existing.appliedCapHeightPx != effectiveCap || existing.appliedExactQuality != slot.userOverrideQuality) {
+                    existing.player.applyQualitySelection(effectiveCap, slot.userOverrideQuality)
+                    existing.appliedCapHeightPx = effectiveCap
+                    existing.appliedExactQuality = slot.userOverrideQuality
+                }
+            }
         }
 
-        if (anyAudible) {
-            requestAudioFocusIfNeeded()
+        // Pass 4: Enforce strict single-active-audio hardware volume and focus ownership.
+        val userWantsAudio = (0 until visibleCount).any { state.isSlotAudible(it) }
+        if (userWantsAudio) {
+            if (!transientFocusSuppressed) {
+                requestAudioFocusIfNeeded()
+            }
         } else {
+            transientFocusSuppressed = false
+            transientDucked = false
             abandonAudioFocus()
         }
-    }
-
-    /** Re-enforces strict single-active-audio volume without touching sources. */
-    fun syncAudioOnly(state: MultiStreamUiState) {
-        if (!activePool) return
-        var anyAudible = false
-        for (slotIndex in 0 until MultiStreamMode.FOUR.maxSlots) {
-            val rt = runtimes[slotIndex] ?: continue
-            val audible = state.isSlotAudible(slotIndex)
-            if (audible) anyAudible = true
-            rt.player.volume = if (audible) masterVolume() else 0f
-        }
-        if (anyAudible) requestAudioFocusIfNeeded() else abandonAudioFocus()
-    }
-
-    fun releaseSlot(slotIndex: Int) {
-        if (slotIndex !in runtimes.indices) return
-        val rt = runtimes[slotIndex] ?: return
-        runtimes[slotIndex] = null
-        try {
-            rt.player.removeListener(rt.listener)
-            rt.boundTextureView?.let { rt.player.clearVideoTextureView(it) }
-            rt.player.stop()
-            rt.player.release()
-        } catch (e: Exception) {
-            Log.w(TAG, "Error releasing player for slot $slotIndex", e)
-        }
+        applyHardwareVolumes()
     }
 
     fun releaseAll() {
         activePool = false
-        for (slotIndex in runtimes.indices) {
-            releaseSlot(slotIndex)
+        if (noisyReceiverRegistered) {
+            noisyReceiverRegistered = false
+            unregisterNoisyReceiver(noisyReceiver)
         }
+        val keys = runtimesByKey.keys.toList()
+        for (key in keys) {
+            releaseRuntimeByKey(key)
+        }
+        transientFocusSuppressed = false
+        transientDucked = false
         abandonAudioFocus()
     }
 
-    private fun createAndStartSlot(
+    internal fun activeRuntimeCount(): Int = runtimesByKey.size
+
+    private fun applyHardwareVolumes() {
+        val state = lastSyncedState
+        val baseVolume = masterVolumeProvider()
+        for (rt in runtimesByKey.values) {
+            val isUserAudible = state != null && state.isSlotAudible(rt.currentSlotIndex)
+            val vol = when {
+                !isUserAudible -> 0f
+                transientFocusSuppressed -> 0f
+                transientDucked -> baseVolume * 0.25f
+                else -> baseVolume
+            }
+            rt.player.volume = vol
+        }
+    }
+
+    private fun createAndStartRuntime(
+        runtimeKey: String,
         slotIndex: Int,
         mode: MultiStreamMode,
-        url: String,
-        reloadToken: Long,
+        mediaUrl: String,
         capHeightPx: Int,
         overrideQuality: VideoQuality?,
         textureView: TextureView?,
-    ): SlotRuntime {
-        val renderersFactory = DefaultRenderersFactory(context)
-            .setEnableDecoderFallback(true)
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                4_000,
-                10_000,
-                1_500,
-                2_000,
-            )
-            .setTargetBufferBytes(MultiStreamQualityPolicy.targetBufferBytesPerPlayer(mode))
-            .setPrioritizeTimeOverSizeThresholds(false)
-            .build()
-
-        val player = ExoPlayer.Builder(context, renderersFactory)
-            .setLoadControl(loadControl)
-            // Pool owns a single shared AudioManager focus request so tiles never fight over focus.
-            .setAudioAttributes(AudioAttributes.DEFAULT, /* handleAudioFocus = */ false)
-            .setHandleAudioBecomingNoisy(false)
-            .build()
-
-        player.volume = 0f
-        applyTrackSelection(player, capHeightPx, overrideQuality)
-        if (textureView != null && capHeightPx != MultiStreamQualityPolicy.CAP_AUDIO_ONLY) {
-            player.setVideoTextureView(textureView)
-        }
-
-        val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                when (playbackState) {
-                    Player.STATE_BUFFERING -> callbacks.onPlaybackStateChanged(slotIndex, SlotPlaybackState.BUFFERING)
-                    Player.STATE_READY -> callbacks.onPlaybackStateChanged(slotIndex, SlotPlaybackState.PLAYING)
-                    Player.STATE_ENDED -> callbacks.onSlotError(slotIndex, SlotErrorKind.OFFLINE, null)
-                    Player.STATE_IDLE -> Unit
-                }
-            }
-
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                if (videoSize != VideoSize.UNKNOWN && videoSize.width > 0 && videoSize.height > 0) {
-                    val ratio = (videoSize.width * videoSize.pixelWidthHeightRatio) / videoSize.height
-                    if (ratio.isFinite() && ratio > 0f) {
-                        callbacks.onVideoSizeChanged(slotIndex, ratio)
+    ) {
+        lateinit var runtimeRef: SlotRuntime
+        val player = playerFactory(mode) {
+            object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    val idx = runtimeRef.currentSlotIndex
+                    when (playbackState) {
+                        Player.STATE_BUFFERING -> callbacks.onPlaybackStateChanged(idx, SlotPlaybackState.BUFFERING)
+                        Player.STATE_READY -> {
+                            runtimeRef.behindLiveRetries = 0
+                            callbacks.onPlaybackStateChanged(idx, SlotPlaybackState.PLAYING)
+                        }
+                        Player.STATE_ENDED -> callbacks.onSlotError(idx, SlotErrorKind.OFFLINE, null)
+                        Player.STATE_IDLE -> Unit
                     }
                 }
-            }
 
-            override fun onTracksChanged(tracks: Tracks) {
-                val activeVideo = tracks.groups
-                    .firstOrNull { it.type == Media3C.TRACK_TYPE_VIDEO && it.isSelected }
-                val label = if (activeVideo != null) {
-                    val selectedIndex = (0 until activeVideo.length).firstOrNull { activeVideo.isTrackSelected(it) }
-                    val format = selectedIndex?.let { activeVideo.getTrackFormat(it) }
-                    format?.let { f ->
-                        val height = f.height
-                        if (height > 0) {
-                            val fps = f.frameRate.takeIf { it > 0f }?.roundToInt()
-                            if (fps != null && fps > 35) "${height}p$fps" else "${height}p"
-                        } else null
+                override fun onVideoSizeChanged(videoSize: VideoSize) {
+                    if (videoSize != VideoSize.UNKNOWN && videoSize.width > 0 && videoSize.height > 0) {
+                        val ratio = (videoSize.width * videoSize.pixelWidthHeightRatio) / videoSize.height
+                        if (ratio.isFinite() && ratio > 0f) {
+                            callbacks.onVideoSizeChanged(runtimeRef.currentSlotIndex, ratio)
+                        }
                     }
-                } else {
-                    val currentCap = runtimes[slotIndex]?.appliedCapHeightPx
-                    if (currentCap == MultiStreamQualityPolicy.CAP_AUDIO_ONLY) "Audio" else null
                 }
-                if (label != null) {
-                    callbacks.onEffectiveQualityChanged(slotIndex, label)
-                }
-            }
 
-            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-                val manifest = player.currentManifest as? HlsManifest ?: return
-                val playlist = manifest.multivariantPlaylist
-                val qualities = playlist.variants.mapIndexedNotNull { index, variant ->
-                    val videoName = playlist.videos.find { it.groupId == variant.videoGroupId }?.name
-                    val name = variant.format.toReadableQualityName(videoName, variant.url.toString(), index.toString())
-                    variant.format.toVideoQuality(name, variant.url.toString())
-                }.toSelectableQualities(includeChatOnly = false)
-                if (qualities.isNotEmpty()) {
-                    callbacks.onQualitiesAvailable(slotIndex, qualities)
+                override fun onTracksChanged(tracks: Tracks) {
+                    val idx = runtimeRef.currentSlotIndex
+                    val activeVideo = tracks.groups
+                        .firstOrNull { it.type == Media3C.TRACK_TYPE_VIDEO && it.isSelected }
+                    val label = if (activeVideo != null) {
+                        val selectedIndex = (0 until activeVideo.length).firstOrNull { activeVideo.isTrackSelected(it) }
+                        val format = selectedIndex?.let { activeVideo.getTrackFormat(it) }
+                        format?.let { f ->
+                            val height = f.height
+                            if (height > 0) {
+                                val fps = f.frameRate.takeIf { it > 0f }?.roundToInt()
+                                if (fps != null && fps > 35) "${height}p$fps" else "${height}p"
+                            } else null
+                        }
+                    } else if (runtimeRef.appliedCapHeightPx == MultiStreamQualityPolicy.CAP_AUDIO_ONLY) {
+                        MultiStreamQualityPolicy.localizedCapBadge(context, MultiStreamQualityPolicy.CAP_AUDIO_ONLY)
+                    } else null
+                    if (label != null) {
+                        callbacks.onEffectiveQualityChanged(idx, label)
+                    }
                 }
-            }
 
-            override fun onPlayerError(error: PlaybackException) {
-                Log.w(TAG, "Multi-stream slot $slotIndex playback error (${error.errorCodeName})", error)
-                val kind = MultiStreamQualityPolicy.classifyPlaybackError(error)
-                if (kind == SlotErrorKind.DECODER_INIT_FAILED) {
-                    // Immediately free this tile's hardware decoder slot without disturbing sibling tiles.
-                    releaseSlot(slotIndex)
+                override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                    val exo = (runtimeRef.player as? ExoSlotPlayer)?.exoPlayer ?: return
+                    val manifest = exo.currentManifest as? HlsManifest ?: return
+                    val playlist = manifest.multivariantPlaylist
+                    val qualities = playlist.variants.mapIndexedNotNull { index, variant ->
+                        val videoName = playlist.videos.find { it.groupId == variant.videoGroupId }?.name
+                        val name = variant.format.toReadableQualityName(videoName, variant.url.toString(), index.toString())
+                        variant.format.toVideoQuality(name, variant.url.toString())
+                    }.toSelectableQualities(includeChatOnly = false)
+                    if (qualities.isNotEmpty()) {
+                        callbacks.onQualitiesAvailable(runtimeRef.currentSlotIndex, qualities)
+                    }
                 }
-                callbacks.onSlotError(slotIndex, kind, error.errorCodeName)
+
+                override fun onPlayerError(error: PlaybackException) {
+                    val idx = runtimeRef.currentSlotIndex
+                    Log.w(TAG, "Multi-stream slot $idx playback error (${error.errorCodeName})", error)
+                    if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW &&
+                        runtimeRef.behindLiveRetries < MAX_BEHIND_LIVE_RETRIES
+                    ) {
+                        runtimeRef.behindLiveRetries++
+                        runtimeRef.player.seekToLiveEdgeAndPrepare()
+                        return
+                    }
+                    val kind = MultiStreamQualityPolicy.classifyPlaybackError(error)
+                    if (kind == SlotErrorKind.DECODER_INIT_FAILED) {
+                        // Immediately release this tile's codec slot without disturbing sibling tiles.
+                        releaseRuntimeByKey(runtimeKey)
+                    }
+                    callbacks.onSlotError(idx, kind, error.errorCodeName)
+                }
             }
         }
-        player.addListener(listener)
 
-        val mediaSource = buildHlsMediaSource(url)
-        player.setMediaSource(mediaSource)
-        player.prepare()
-        player.playWhenReady = true
-
-        return SlotRuntime(
+        runtimeRef = SlotRuntime(
+            runtimeKey = runtimeKey,
             player = player,
-            listener = listener,
-            sourceUrl = url,
-            reloadToken = reloadToken,
+            currentSlotIndex = slotIndex,
+            loadedMediaUrl = mediaUrl,
             appliedCapHeightPx = capHeightPx,
             appliedExactQuality = overrideQuality,
             boundTextureView = textureView,
-        ).also { runtimes[slotIndex] = it }
-    }
+        )
+        runtimesByKey[runtimeKey] = runtimeRef
 
-    private fun applyTrackSelection(
-        player: ExoPlayer,
-        capHeightPx: Int,
-        overrideQuality: VideoQuality?,
-    ) {
-        val builder = player.trackSelectionParameters.buildUpon()
-        if (capHeightPx == MultiStreamQualityPolicy.CAP_AUDIO_ONLY) {
-            builder.setTrackTypeDisabled(Media3C.TRACK_TYPE_VIDEO, true)
-        } else {
-            builder.setTrackTypeDisabled(Media3C.TRACK_TYPE_VIDEO, false)
-            if (capHeightPx == MultiStreamQualityPolicy.CAP_UNCAPPED) {
-                builder.clearVideoSizeConstraints()
-                builder.setMaxVideoFrameRate(Int.MAX_VALUE)
-                builder.setMinVideoFrameRate(0)
-            } else {
-                val exactRes = overrideQuality?.resolution?.takeIf { it > 0 && it == capHeightPx }
-                if (exactRes != null) {
-                    builder.setMinVideoSize(0, (exactRes - 16).coerceAtLeast(0))
-                    builder.setMaxVideoSize(Int.MAX_VALUE, exactRes + 16)
-                    val targetFps = overrideQuality.frameRate?.roundToInt()?.takeIf { it > 0 }
-                    if (targetFps != null) {
-                        builder.setMaxVideoFrameRate(targetFps + 5)
-                    } else {
-                        builder.setMaxVideoFrameRate(Int.MAX_VALUE)
-                    }
-                } else {
-                    builder.setMinVideoSize(0, 0)
-                    builder.setMaxVideoSize(Int.MAX_VALUE, capHeightPx)
-                    builder.setMaxVideoFrameRate(MultiStreamQualityPolicy.maxFrameRateForCap(capHeightPx))
-                }
-            }
+        player.volume = 0f
+        player.applyQualitySelection(capHeightPx, overrideQuality)
+        if (textureView != null) {
+            player.setTextureView(textureView)
         }
-        player.trackSelectionParameters = builder.build()
+        player.loadSource(mediaUrl)
     }
 
-    private fun buildHlsMediaSource(url: String): HlsMediaSource {
-        val prefs = context.prefs()
-        val proxyHost = prefs.getString(C.PROXY_HOST, null)
-        val proxyPort = prefs.getString(C.PROXY_PORT, null)?.toIntOrNull()
-        val proxyUser = prefs.getString(C.PROXY_USER, null)
-        val proxyPassword = prefs.getString(C.PROXY_PASSWORD, null)
-
-        val multivariantProxyClient = if (
-            prefs.getBoolean(C.PROXY_MULTIVARIANT_PLAYLIST, false) &&
-            !proxyHost.isNullOrBlank() &&
-            proxyPort != null
-        ) {
-            buildProxyClient(PlaybackService.MULTIVARIANT_PLAYLIST_REGEX, proxyHost, proxyPort, proxyUser, proxyPassword)
-        } else null
-
-        val mediaProxyClient = if (
-            prefs.getBoolean(C.PROXY_MEDIA_PLAYLIST, true) &&
-            !proxyHost.isNullOrBlank() &&
-            proxyPort != null
-        ) {
-            buildProxyClient(PlaybackService.MEDIA_PLAYLIST_REGEX, proxyHost, proxyPort, proxyUser, proxyPassword)
-        } else null
-
-        val networkLibrary = prefs.getString(C.NETWORK_LIBRARY, "OkHttp")
-        val httpFactory = when {
-            networkLibrary == "HttpEngine" &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7 &&
-                httpEngine != null -> {
-                HttpEngineDataSource.Factory(httpEngine.get(), cronetExecutor, multivariantProxyClient, mediaProxyClient) { false }
-            }
-            networkLibrary == "Cronet" && cronetEngine != null -> {
-                CronetDataSource.Factory(cronetEngine.get(), cronetExecutor, multivariantProxyClient, mediaProxyClient) { false }
-            }
-            else -> {
-                OkHttpDataSource.Factory(multivariantProxyClient ?: okHttpClient, mediaProxyClient) { false }
-            }
+    private fun releaseRuntimeByKey(runtimeKey: String) {
+        val rt = runtimesByKey.remove(runtimeKey) ?: return
+        try {
+            rt.boundTextureView?.let { rt.player.clearTextureView(it) }
+            rt.player.stopAndRelease()
+        } catch (e: Exception) {
+            Log.w(TAG, "Error releasing player for key $runtimeKey", e)
         }
-
-        prefs.getString(C.PLAYER_STREAM_HEADERS, null)?.let { raw ->
-            runCatching {
-                val json = JSONObject(raw)
-                hashMapOf<String, String>().apply {
-                    json.keys().forEach { key -> put(key, json.optString(key)) }
-                }
-            }.getOrNull()?.let { httpFactory.setDefaultRequestProperties(it) }
-        }
-
-        val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
-        val liveConfig = MediaItem.LiveConfiguration.Builder().apply {
-            prefs.getString(C.PLAYER_LIVE_MIN_SPEED, "")?.toFloatOrNull()?.let { setMinPlaybackSpeed(it) }
-            prefs.getString(C.PLAYER_LIVE_MAX_SPEED, "")?.toFloatOrNull()?.let { setMaxPlaybackSpeed(it) }
-            prefs.getString(C.PLAYER_LIVE_TARGET_OFFSET, "2000")?.toLongOrNull()?.let { setTargetOffsetMs(it) }
-        }.build()
-
-        val mediaItem = MediaItem.Builder()
-            .setUri(url.toUri())
-            .setMimeType(MimeTypes.APPLICATION_M3U8)
-            .setLiveConfiguration(liveConfig)
-            .build()
-
-        return HlsMediaSource.Factory(DefaultHlsDataSourceFactory(dataSourceFactory))
-            .setPlaylistParserFactory(PlaybackService.CustomHlsPlaylistParserFactory())
-            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(4))
-            .createMediaSource(mediaItem)
     }
-
-    private fun buildProxyClient(
-        hostRegex: String,
-        proxyHost: String,
-        proxyPort: Int,
-        proxyUser: String?,
-        proxyPassword: String?,
-    ): OkHttpClient {
-        val pattern = Regex(hostRegex)
-        return okHttpClient.newBuilder().apply {
-            proxySelector(object : ProxySelector() {
-                override fun select(u: URI): List<Proxy> {
-                    val host = u.host.orEmpty()
-                    return if (pattern.matches(host)) {
-                        listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyHost, proxyPort)), Proxy.NO_PROXY)
-                    } else {
-                        listOf(Proxy.NO_PROXY)
-                    }
-                }
-
-                override fun connectFailed(u: URI, sa: SocketAddress, e: IOException) = Unit
-            })
-            if (!proxyUser.isNullOrBlank() && !proxyPassword.isNullOrBlank()) {
-                proxyAuthenticator { _, response ->
-                    response.request.newBuilder()
-                        .header("Proxy-Authorization", Credentials.basic(proxyUser, proxyPassword))
-                        .build()
-                }
-            }
-        }.build()
-    }
-
-    private fun masterVolume(): Float =
-        (context.prefs().getInt(C.PLAYER_VOLUME, 100).coerceIn(0, 100)) / 100f
 
     private fun requestAudioFocusIfNeeded() {
         if (hasAudioFocus) return
-        if (!context.prefs().getBoolean(C.PLAYER_AUDIO_FOCUS, true)) return
-        val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val req = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(
-                    PlatformAudioAttributes.Builder()
-                        .setUsage(PlatformAudioAttributes.USAGE_MEDIA)
-                        .setContentType(PlatformAudioAttributes.CONTENT_TYPE_MOVIE)
-                        .build()
-                )
-                .setOnAudioFocusChangeListener(audioFocusListener)
-                .build()
-                .also { audioFocusRequest = it }
-            audioManager.requestAudioFocus(req)
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.requestAudioFocus(
-                audioFocusListener,
-                AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN,
-            )
-        }
-        hasAudioFocus = granted == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        if (!shouldRequestAudioFocus()) return
+        hasAudioFocus = audioFocusController.requestFocus(audioFocusListener)
     }
 
     private fun abandonAudioFocus() {
-        if (!hasAudioFocus && audioFocusRequest == null) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager.abandonAudioFocus(audioFocusListener)
-        }
+        if (!hasAudioFocus && !transientFocusSuppressed) return
+        audioFocusController.abandonFocus(audioFocusListener)
         hasAudioFocus = false
     }
 
-    private companion object {
+    private class PlatformAudioFocusController(
+        private val audioManager: AudioManager,
+    ) : MultiStreamAudioFocusController {
+        private var audioFocusRequest: AudioFocusRequest? = null
+
+        override fun requestFocus(listener: AudioManager.OnAudioFocusChangeListener): Boolean {
+            val granted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(
+                        PlatformAudioAttributes.Builder()
+                            .setUsage(PlatformAudioAttributes.USAGE_MEDIA)
+                            .setContentType(PlatformAudioAttributes.CONTENT_TYPE_MOVIE)
+                            .build()
+                    )
+                    .setOnAudioFocusChangeListener(listener)
+                    .build()
+                    .also { audioFocusRequest = it }
+                audioManager.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.requestAudioFocus(
+                    listener,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN,
+                )
+            }
+            return granted == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
+
+        override fun abandonFocus(listener: AudioManager.OnAudioFocusChangeListener) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.abandonAudioFocus(listener)
+            }
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private class ExoSlotPlayer(
+        private val context: Context,
+        mode: MultiStreamMode,
+        private val httpEngine: Lazy<HttpEngine>?,
+        private val cronetEngine: Lazy<CronetEngine>?,
+        private val cronetExecutor: ExecutorService,
+        private val okHttpClient: OkHttpClient,
+        private val listener: Player.Listener,
+    ) : MultiStreamSlotPlayer {
+
+        val exoPlayer: ExoPlayer = run {
+            val renderersFactory = DefaultRenderersFactory(context)
+                .setEnableDecoderFallback(true)
+            val loadControl = DefaultLoadControl.Builder()
+                .setBufferDurationsMs(4_000, 10_000, 1_500, 2_000)
+                .setTargetBufferBytes(MultiStreamQualityPolicy.targetBufferBytesPerPlayer(mode))
+                .setPrioritizeTimeOverSizeThresholds(false)
+                .build()
+            ExoPlayer.Builder(context, renderersFactory)
+                .setLoadControl(loadControl)
+                .setAudioAttributes(AudioAttributes.DEFAULT, /* handleAudioFocus = */ false)
+                .setHandleAudioBecomingNoisy(false)
+                .build()
+                .also { it.addListener(listener) }
+        }
+
+        override var volume: Float
+            get() = exoPlayer.volume
+            set(value) {
+                exoPlayer.volume = value
+            }
+
+        override fun setTextureView(textureView: TextureView?) {
+            exoPlayer.setVideoTextureView(textureView)
+        }
+
+        override fun clearTextureView(textureView: TextureView?) {
+            exoPlayer.clearVideoTextureView(textureView)
+        }
+
+        override fun applyQualitySelection(capHeightPx: Int, overrideQuality: VideoQuality?) {
+            exoPlayer.trackSelectionParameters = buildTrackSelectionParameters(
+                current = exoPlayer.trackSelectionParameters,
+                capHeightPx = capHeightPx,
+                overrideQuality = overrideQuality,
+            )
+        }
+
+        override fun loadSource(url: String) {
+            exoPlayer.setMediaSource(buildHlsMediaSource(url))
+            exoPlayer.prepare()
+            exoPlayer.playWhenReady = true
+        }
+
+        override fun seekToLiveEdgeAndPrepare() {
+            exoPlayer.seekToDefaultPosition()
+            exoPlayer.prepare()
+            exoPlayer.playWhenReady = true
+        }
+
+        override fun stopAndRelease() {
+            exoPlayer.removeListener(listener)
+            exoPlayer.stop()
+            exoPlayer.release()
+        }
+
+        private fun buildHlsMediaSource(url: String): HlsMediaSource {
+            val prefs = context.prefs()
+            val proxyHost = prefs.getString(C.PROXY_HOST, null)
+            val proxyPort = prefs.getString(C.PROXY_PORT, null)?.toIntOrNull()
+            val proxyUser = prefs.getString(C.PROXY_USER, null)
+            val proxyPassword = prefs.getString(C.PROXY_PASSWORD, null)
+
+            val multivariantProxyClient = if (
+                prefs.getBoolean(C.PROXY_MULTIVARIANT_PLAYLIST, false) &&
+                !proxyHost.isNullOrBlank() &&
+                proxyPort != null
+            ) {
+                buildProxyClient(PlaybackService.MULTIVARIANT_PLAYLIST_REGEX, proxyHost, proxyPort, proxyUser, proxyPassword)
+            } else null
+
+            val networkLibrary = prefs.getString(C.NETWORK_LIBRARY, "OkHttp")
+            val httpFactory = when {
+                networkLibrary == "HttpEngine" &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                    SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7 &&
+                    httpEngine != null -> {
+                    HttpEngineDataSource.Factory(httpEngine.get(), cronetExecutor, multivariantProxyClient, null) { false }
+                }
+                networkLibrary == "Cronet" && cronetEngine != null -> {
+                    CronetDataSource.Factory(cronetEngine.get(), cronetExecutor, multivariantProxyClient, null) { false }
+                }
+                else -> {
+                    OkHttpDataSource.Factory(multivariantProxyClient ?: okHttpClient, null) { false }
+                }
+            }
+
+            prefs.getString(C.PLAYER_STREAM_HEADERS, null)?.let { raw ->
+                runCatching {
+                    val json = JSONObject(raw)
+                    hashMapOf<String, String>().apply {
+                        json.keys().forEach { key -> put(key, json.optString(key)) }
+                    }
+                }.getOrNull()?.let { httpFactory.setDefaultRequestProperties(it) }
+            }
+
+            val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
+            val liveConfig = MediaItem.LiveConfiguration.Builder().apply {
+                prefs.getString(C.PLAYER_LIVE_MIN_SPEED, "")?.toFloatOrNull()?.let { setMinPlaybackSpeed(it) }
+                prefs.getString(C.PLAYER_LIVE_MAX_SPEED, "")?.toFloatOrNull()?.let { setMaxPlaybackSpeed(it) }
+                prefs.getString(C.PLAYER_LIVE_TARGET_OFFSET, "2000")?.toLongOrNull()?.let { setTargetOffsetMs(it) }
+            }.build()
+
+            val mediaItem = MediaItem.Builder()
+                .setUri(url.toUri())
+                .setMimeType(MimeTypes.APPLICATION_M3U8)
+                .setLiveConfiguration(liveConfig)
+                .build()
+
+            return HlsMediaSource.Factory(DefaultHlsDataSourceFactory(dataSourceFactory))
+                .setPlaylistParserFactory(PlaybackService.CustomHlsPlaylistParserFactory())
+                .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(4))
+                .createMediaSource(mediaItem)
+        }
+
+        private fun buildProxyClient(
+            hostRegex: String,
+            proxyHost: String,
+            proxyPort: Int,
+            proxyUser: String?,
+            proxyPassword: String?,
+        ): OkHttpClient {
+            val pattern = Regex(hostRegex)
+            return okHttpClient.newBuilder().apply {
+                proxySelector(object : ProxySelector() {
+                    override fun select(u: URI): List<Proxy> {
+                        val host = u.host.orEmpty()
+                        return if (pattern.matches(host)) {
+                            listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyHost, proxyPort)), Proxy.NO_PROXY)
+                        } else {
+                            listOf(Proxy.NO_PROXY)
+                        }
+                    }
+
+                    override fun connectFailed(u: URI, sa: SocketAddress, e: IOException) = Unit
+                })
+                if (!proxyUser.isNullOrBlank() && !proxyPassword.isNullOrBlank()) {
+                    proxyAuthenticator { _, response ->
+                        response.request.newBuilder()
+                            .header("Proxy-Authorization", Credentials.basic(proxyUser, proxyPassword))
+                            .build()
+                    }
+                }
+            }.build()
+        }
+    }
+
+    internal companion object {
         const val TAG = "MultiStreamPool"
+        const val MAX_BEHIND_LIVE_RETRIES = 2
+
+        /**
+         * Pure helper for [androidx.media3.common.TrackSelectionParameters] updates so tests can
+         * assert exact->Auto clears BOTH max and min video size constraints.
+         */
+        fun buildTrackSelectionParameters(
+            current: androidx.media3.common.TrackSelectionParameters,
+            capHeightPx: Int,
+            overrideQuality: VideoQuality?,
+        ): androidx.media3.common.TrackSelectionParameters {
+            val builder = current.buildUpon()
+            if (capHeightPx == MultiStreamQualityPolicy.CAP_AUDIO_ONLY) {
+                builder.setTrackTypeDisabled(Media3C.TRACK_TYPE_VIDEO, true)
+            } else {
+                builder.setTrackTypeDisabled(Media3C.TRACK_TYPE_VIDEO, false)
+                if (capHeightPx == MultiStreamQualityPolicy.CAP_UNCAPPED) {
+                    builder.clearVideoSizeConstraints()
+                    builder.setMinVideoSize(0, 0)
+                    builder.setMaxVideoFrameRate(Int.MAX_VALUE)
+                    builder.setMinVideoFrameRate(0)
+                } else {
+                    val exactRes = overrideQuality?.resolution?.takeIf { it > 0 && it == capHeightPx }
+                    if (exactRes != null) {
+                        builder.setMinVideoSize(0, (exactRes - 16).coerceAtLeast(0))
+                        builder.setMaxVideoSize(Int.MAX_VALUE, exactRes + 16)
+                        val targetFps = overrideQuality.frameRate?.roundToInt()?.takeIf { it > 0 }
+                        builder.setMaxVideoFrameRate(targetFps?.plus(5) ?: Int.MAX_VALUE)
+                    } else {
+                        builder.setMinVideoSize(0, 0)
+                        builder.setMaxVideoSize(Int.MAX_VALUE, capHeightPx)
+                        builder.setMaxVideoFrameRate(MultiStreamQualityPolicy.maxFrameRateForCap(capHeightPx))
+                    }
+                }
+            }
+            return builder.build()
+        }
     }
 }

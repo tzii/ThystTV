@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.isVisible
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.databinding.ActivityMultiStreamBinding
 import com.github.andreyasadchy.xtra.model.ui.Stream
@@ -94,7 +95,7 @@ class MultiStreamLayoutRenderTest {
 
         val placement = MultiStreamLayoutPolicy.computeChatPlacement(
             containerWidthPx = widthPx,
-            containerHeightPx = (heightPx - 48).coerceAtLeast(100),
+            containerHeightPx = heightPx,
             density = context.resources.displayMetrics.density,
             isTv = isTv,
             isChatVisible = state.isChatVisible,
@@ -104,7 +105,7 @@ class MultiStreamLayoutRenderTest {
         binding.multiStreamBody.orientation =
             if (placement.dockMode == MultiStreamLayoutPolicy.ChatDockMode.SIDE_PANE) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         binding.multiStreamChatPane.visibility = if (showChat) View.VISIBLE else View.GONE
-        val stageLp = binding.multiStreamStage.layoutParams as LinearLayout.LayoutParams
+        val stageLp = binding.multiStreamStageWrapper.layoutParams as LinearLayout.LayoutParams
         val chatLp = binding.multiStreamChatPane.layoutParams as LinearLayout.LayoutParams
         if (showChat) {
             binding.multiStreamChatHeaderTitle.text = context.getString(
@@ -127,13 +128,14 @@ class MultiStreamLayoutRenderTest {
                 chatLp.weight = 0f
             }
         }
-        binding.multiStreamStage.layoutParams = stageLp
+        binding.multiStreamStageWrapper.layoutParams = stageLp
         binding.multiStreamChatPane.layoutParams = chatLp
 
         // Measure + layout first so tiles get actual size for compact chrome calculation.
         binding.root.layoutDirection = View.LAYOUT_DIRECTION_LTR
         measureAndLayout(binding.root, widthPx, heightPx)
 
+        val topBarInsetPx = (48 * context.resources.displayMetrics.density).toInt()
         for (i in 0 until MultiStreamMode.FOUR.maxSlots) {
             val slot = state.slots[i]
             val cap = MultiStreamQualityPolicy.effectiveCapHeightPx(
@@ -146,6 +148,11 @@ class MultiStreamLayoutRenderTest {
             val masked = slot.stream?.let {
                 MultiStreamSpoilerPolicy.maskStream(it, spoilerRules, hideTitlesPref = true, hideThumbnailsPref = true)
             }
+            val isTopRow = binding.multiStreamStage.currentBounds
+                .firstOrNull { it.slotIndex == i }
+                ?.let { it.top <= binding.multiStreamStage.paddingTop + 2 }
+                ?: (i == 0)
+            tiles[i].setTopBarInsetPx(if (isTopRow) topBarInsetPx else 0)
             tiles[i].bind(slot, state, cap, masked, isTv)
         }
         measureAndLayout(binding.root, widthPx, heightPx)
@@ -261,10 +268,128 @@ class MultiStreamLayoutRenderTest {
 
         // Slot 2 shows isolated decoder error overlay with "Try 160p" fallback button while siblings play.
         assertEquals(View.VISIBLE, tile2.binding.tileErrorContainer.visibility)
-        assertEquals(View.VISIBLE, tile2.binding.tileErrorLowerQuality.visibility)
-        assertTrue(tile2.binding.tileErrorLowerQuality.text.toString().contains("160p"))
+        assertTrue(tile2.binding.tileErrorRetry.isVisible)
         assertEquals(View.GONE, tile0.binding.tileErrorContainer.visibility)
         UiTestRender.save(binding.root, "multistream-tv-4up-focus-error")
+    }
+
+    @Test
+    fun `overlay top bar hide never changes stage geometry and keyboard never flips portrait chat`() {
+        val state = MultiStreamUiState(
+            mode = MultiStreamMode.TWO,
+            layoutStyle = MultiStreamLayoutStyle.GRID,
+            activeAudioSlotIndex = 0,
+            slots = listOf(
+                MultiStreamSlot(0, sampleStream(1, "Alpha", 12000), SlotPlaybackState.PLAYING),
+                MultiStreamSlot(1, sampleStream(2, "Beta", 8000), SlotPlaybackState.PLAYING),
+                MultiStreamSlot(2),
+                MultiStreamSlot(3),
+            ),
+        )
+        // Near-square unfolded foldable (760x800): hiding overlay top bar must keep exact tile bounds.
+        val binding = inflateAndPopulate(baseContext, state, widthPx = 760, heightPx = 800)
+        val boundsWithBar = binding.multiStreamStage.currentBounds.toList()
+        binding.multiStreamTopBar.visibility = View.GONE
+        measureAndLayout(binding.root, 760, 800)
+        val boundsWithoutBar = binding.multiStreamStage.currentBounds.toList()
+        assertEquals("Toggling overlay top bar must never resize or flip tiles", boundsWithBar, boundsWithoutBar)
+
+        // Portrait phone with soft keyboard open (411x731 window shrunk to 411x380 container):
+        // passing stable windowWidthDp/windowHeightDp keeps chat in BOTTOM_DRAWER, never SIDE_PANE.
+        val chatWithIme = MultiStreamLayoutPolicy.computeChatPlacement(
+            containerWidthPx = 411,
+            containerHeightPx = 380,
+            density = 1f,
+            isTv = false,
+            isChatVisible = true,
+            hasActiveStream = true,
+            windowWidthDp = 411,
+            windowHeightDp = 731,
+        )
+        assertEquals(MultiStreamLayoutPolicy.ChatDockMode.BOTTOM_DRAWER, chatWithIme.dockMode)
+    }
+
+    @Test
+    fun `small error tile at 200 percent font collapses cleanly and RTL mirrors tile order`() {
+        val largeFontCtx = ContextThemeWrapper(
+            baseContext.createConfigurationContext(
+                Configuration(baseContext.resources.configuration).apply { fontScale = 2.0f }
+            ),
+            R.style.BaseDarkTheme,
+        )
+        val state = MultiStreamUiState(
+            mode = MultiStreamMode.FOUR,
+            layoutStyle = MultiStreamLayoutStyle.FOCUS,
+            focusedLargeSlotIndex = 0,
+            slots = listOf(
+                MultiStreamSlot(0, sampleStream(1, "Hero"), SlotPlaybackState.PLAYING),
+                MultiStreamSlot(1, sampleStream(2, "SmallErr"), SlotPlaybackState.ERROR, errorKind = SlotErrorKind.DECODER_INIT_FAILED),
+                MultiStreamSlot(2),
+                MultiStreamSlot(3),
+            ),
+        )
+        val binding = inflateAndPopulate(largeFontCtx, state, widthPx = 360, heightPx = 800)
+        val smallErrTile = binding.multiStreamStage.getChildAt(1) as MultiStreamTileView
+        assertEquals(View.VISIBLE, smallErrTile.binding.tileErrorRetry.visibility)
+        assertEquals(View.VISIBLE, smallErrTile.binding.tileErrorMore.visibility)
+        assertEquals(View.GONE, smallErrTile.binding.tileErrorRemove.visibility)
+
+        // RTL mirrors horizontal positions so slot 0 sits on the visual start (right side).
+        val rtlStage = MultiStreamStageLayout(baseContext).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            mode = MultiStreamMode.TWO
+            twoStreamArrangement = TwoStreamArrangement.SIDE_BY_SIDE
+            addView(MultiStreamTileView(baseContext))
+            addView(MultiStreamTileView(baseContext))
+        }
+        measureAndLayout(rtlStage, 800, 400)
+        val b0 = rtlStage.currentBounds.first { it.slotIndex == 0 }
+        val b1 = rtlStage.currentBounds.first { it.slotIndex == 1 }
+        assertTrue("Slot 0 must be on the right in RTL", b0.left > b1.left)
+    }
+
+    @Test
+    fun `empty tile click during swap triggers callback and TV error tile focuses Retry`() {
+        var addClicked = -1
+        val tile = MultiStreamTileView(baseContext).apply {
+            configure(2, isTv = true, object : MultiStreamTileView.Callbacks {
+                override fun onTileClicked(slotIndex: Int) = Unit
+                override fun onTileLongClicked(slotIndex: Int) = Unit
+                override fun onAddStreamClicked(slotIndex: Int) { addClicked = slotIndex }
+                override fun onAudioBadgeClicked(slotIndex: Int) = Unit
+                override fun onQualityClicked(slotIndex: Int) = Unit
+                override fun onFocusExpandClicked(slotIndex: Int) = Unit
+                override fun onSwapClicked(slotIndex: Int) = Unit
+                override fun onPromoteFullPlayerClicked(slotIndex: Int) = Unit
+                override fun onRemoveClicked(slotIndex: Int) = Unit
+                override fun onRetryClicked(slotIndex: Int, stepDownQuality: Boolean) = Unit
+                override fun onMoreActionsClicked(slotIndex: Int) = Unit
+            })
+        }
+        val swapState = MultiStreamUiState(
+            mode = MultiStreamMode.FOUR,
+            swapSourceSlotIndex = 0,
+            slots = listOf(
+                MultiStreamSlot(0, sampleStream(1, "A"), SlotPlaybackState.PLAYING),
+                MultiStreamSlot(1),
+                MultiStreamSlot(2),
+                MultiStreamSlot(3),
+            ),
+        )
+        tile.bind(swapState.slots[2], swapState, MultiStreamQualityPolicy.CAP_360P, null, isTv = true)
+        tile.binding.tileEmptyContainer.performClick()
+        assertEquals(2, addClicked)
+
+        // Error tile focusPrimaryErrorAction focuses the visible Retry / Lower Quality button.
+        val errState = swapState.copy(
+            swapSourceSlotIndex = null,
+            slots = swapState.slots.toMutableList().apply {
+                this[2] = MultiStreamSlot(2, sampleStream(3, "C"), SlotPlaybackState.ERROR, errorKind = SlotErrorKind.DECODER_INIT_FAILED)
+            }
+        )
+        measureAndLayout(tile, 400, 300)
+        tile.bind(errState.slots[2], errState, MultiStreamQualityPolicy.CAP_360P, null, isTv = true)
+        assertTrue(tile.focusPrimaryErrorAction())
     }
 
     @Test
