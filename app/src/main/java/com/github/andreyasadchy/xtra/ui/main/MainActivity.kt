@@ -83,6 +83,7 @@ import com.github.andreyasadchy.xtra.ui.game.GameMediaFragmentDirections
 import com.github.andreyasadchy.xtra.ui.game.GamePagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.games.GamesFragmentDirections
 import com.github.andreyasadchy.xtra.ui.login.LoginActivity
+import com.github.andreyasadchy.xtra.ui.multistream.MultiStreamActivity
 import com.github.andreyasadchy.xtra.ui.player.LiveRewind
 import com.github.andreyasadchy.xtra.ui.player.PreparedLiveRewind
 import com.github.andreyasadchy.xtra.ui.player.ExoPlayerFragment
@@ -224,6 +225,7 @@ class MainActivity : AppCompatActivity() {
     var loginResultLauncher: ActivityResultLauncher<Intent>? = null
     var logoutResultLauncher: ActivityResultLauncher<Intent>? = null
     var reauthorizeResultLauncher: ActivityResultLauncher<Intent>? = null
+    private var multiStreamResultLauncher: ActivityResultLauncher<Intent>? = null
 
     //Lifecycle methods
 
@@ -320,6 +322,19 @@ class MainActivity : AppCompatActivity() {
             // Reauthorizing the same account swaps its token in place, so playback and the UI carry on.
             if (result.resultCode == RESULT_OK && result.data?.getBooleanExtra(LoginActivity.EXTRA_ACCOUNT_CHANGED, false) == true) {
                 restartActivity()
+            }
+        }
+        multiStreamResultLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) {
+                val promoted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    result.data?.getParcelableExtra(MultiStreamActivity.EXTRA_PROMOTE_STREAM, Stream::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    result.data?.getParcelableExtra(MultiStreamActivity.EXTRA_PROMOTE_STREAM)
+                }
+                if (promoted != null && !supportFragmentManager.isStateSaved) {
+                    startStream(promoted)
+                }
             }
         }
 
@@ -1057,6 +1072,21 @@ class MainActivity : AppCompatActivity() {
     internal fun switchLiveChannel(source: PlayerFragment, stream: Stream): Boolean {
         if (!canReplacePlayer(source)) return false
         return startStream(stream)
+    }
+
+    /** Closes any local single-stream player cleanly and launches 2/4-stream Multi-Stream view. */
+    fun openMultiStream(initialStream: Stream? = null) {
+        playerFragment?.let { active ->
+            if (!active.isRemotePlayback()) {
+                closePlayer(active)
+            }
+        }
+        val intent = MultiStreamActivity.createIntent(
+            context = this,
+            initialStream = initialStream,
+            autoOpenPicker = true,
+        )
+        multiStreamResultLauncher?.launch(intent) ?: startActivity(intent)
     }
 
     /** Reject late discovery/error callbacks after navigation, close or state save. */

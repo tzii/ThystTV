@@ -1344,7 +1344,8 @@ class ChatFragment : BaseNetworkFragment(), MessageClickedDialog.OnButtonClickLi
     }
 
     override fun onViewProfileClicked(id: String?, login: String?, name: String?, channelImage: String?) {
-        findNavController().navigate(
+        val navController = runCatching { findNavController() }.getOrNull() ?: return
+        navController.navigate(
             ChannelPagerFragmentDirections.actionGlobalChannelPagerFragment(
                 channelId = id,
                 channelLogin = login,
