@@ -4294,7 +4294,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         // The More menu gives focus back to its button once it has faded out, which would close the keyboard.
         hidePlayerPopup(restoreFocus = false, animate = false)
         if (!isPortrait && chatFragment?.view?.isShown != true) {
-            // A floating chat collapsed to its pill still holds the chat view, so dock it first.
+            // Floating chat that isn't on screen still holds the chat view, so dock it first.
             if (isFloatingChatEnabled) toggleFloatingChat() else showChat()
         }
         chatFragment?.openVodChatSearch()
