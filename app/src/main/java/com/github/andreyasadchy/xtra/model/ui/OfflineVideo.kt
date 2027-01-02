@@ -61,6 +61,8 @@ class OfflineVideo(
     val playlistToFile: Boolean = false,
     val live: Boolean = false,
     var lastSegmentUrl: String? = null,
+    /** The categories of the whole VoD as JSON, or null when they aren't known. See VodChapters. */
+    var chapters: String? = null,
 ) : Parcelable {
 
     @IgnoredOnParcel

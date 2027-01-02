@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Looper
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
 import android.view.View
@@ -14,6 +15,9 @@ import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.databinding.FragmentPlayerBinding
 import com.github.andreyasadchy.xtra.model.MutedSegment
 import com.github.andreyasadchy.xtra.model.ui.Game
+import com.github.andreyasadchy.xtra.model.ui.VodChapter
+import com.github.andreyasadchy.xtra.repository.GraphQLRepository
+import com.github.andreyasadchy.xtra.repository.OfflineRepository
 import com.github.andreyasadchy.xtra.ui.UiTestRender
 import com.github.andreyasadchy.xtra.ui.chat.ChatFragment
 import com.github.andreyasadchy.xtra.ui.chat.VodChatSearchSheet
@@ -37,6 +41,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito
+import org.mockito.Mockito.mockingDetails
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
@@ -45,6 +50,7 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
 import org.robolectric.annotation.GraphicsMode
@@ -57,7 +63,9 @@ import org.robolectric.util.ReflectionHelpers
 @Config(application = Application::class, sdk = [28], qualifiers = "mdpi")
 class VodChatPlayerTest {
     private val context = ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.BaseDarkTheme)
-    private val model = PlayerViewModel(mock(), mock(), mock(), mock(), mock(), mock(), null, null, mock(), mock(), mock(), mock(), mock())
+    private val repository = mock<GraphQLRepository>()
+    private val downloads = mock<OfflineRepository>()
+    private val model = PlayerViewModel(repository, mock(), mock(), mock(), mock(), mock(), null, null, mock(), mock(), mock(), mock(), downloads)
     private val bar = FragmentPlayerBinding.inflate(LayoutInflater.from(context)).playerControls.progressBar
     private val fragment: PlayerFragment = mock(defaultAnswer = Mockito.CALLS_REAL_METHODS)
 
@@ -162,6 +170,13 @@ class VodChatPlayerTest {
         assertHidden()
         protect(SpoilerShieldRules(categories = listOf(ProtectedCategory(id = "g2", name = "Racing"))))
         assertHidden() // A download has no chapters, so Racing could come later in it.
+        model.spoilerChapters.value = listOf(VodChapter("g1", "Chess", 0))
+        bar.onDurationChanged!!.invoke()
+        assertShown()
+        model.spoilerChapters.value = listOf(VodChapter("g1", "Chess", 0), VodChapter("g2", "Racing", 60_000))
+        bar.onDurationChanged!!.invoke()
+        assertHidden()
+        model.spoilerChapters.value = null
         openAs(PlayerFragment.VIDEO)
         assertHidden() // Until the chapters are known.
         model.gamesList.value = listOf(Game(id = "g1", name = "Chess"))
@@ -203,6 +218,34 @@ class VodChatPlayerTest {
         // A filter change clears the chat behind the list.
         fragment.onVodChatLoaded(null)
         verify(dialog, times(2)).dismissAllowingStateLoss()
+    }
+
+    private fun chapterRequests(): List<String> {
+        ReflectionHelpers.callInstanceMethod<Unit>(fragment, "refreshVodChatProtection")
+        shadowOf(Looper.getMainLooper()).idle()
+        return mockingDetails(repository).invocations.map { it.method.name.substringBefore('$') } +
+            mockingDetails(downloads).invocations.map { it.method.name }
+    }
+
+    @Test fun `chapters are only looked up when a protected category needs them`() {
+        doReturn(mock<FragmentManager>()).whenever(fragment).childFragmentManager
+        fragment.arguments!!.apply {
+            putString("chatUrl", "chat.json")
+            putString("videoId", "123")
+            putInt("offlineVideoId", 7)
+        }
+        assertTrue(chapterRequests().isEmpty())
+        protect(SpoilerShieldRules(channels = listOf(ProtectedChannel(id = "c1"))))
+        assertTrue("A channel rule doesn't depend on chapters", chapterRequests().isEmpty())
+        protect(SpoilerShieldRules(categories = listOf(ProtectedCategory(id = "g2", name = "Racing"))))
+        assertEquals(listOf("getVideoById"), chapterRequests())
+        openAs(PlayerFragment.VIDEO)
+        assertEquals("The player loads the list it shows itself", 1, chapterRequests().size)
+        context.prefs().edit { putBoolean(C.PLAYER_GAMESBUTTON, false) }
+        assertEquals(1, chapterRequests().count { it.startsWith("loadVideoChapters") })
+        context.prefs().edit { putBoolean(C.CHAT_DISABLE, true) }
+        model.spoilerChapters.value = null
+        assertEquals(1, chapterRequests().count { it.startsWith("loadVideoChapters") })
     }
 
     @Test fun `spoiler-free videos hide them too`() {

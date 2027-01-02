@@ -30,7 +30,7 @@ import com.github.andreyasadchy.xtra.model.ui.VodBookmarkIgnoredUser
 abstract class AppDatabase : RoomDatabase() {
 
     companion object {
-        const val VERSION = 36
+        const val VERSION = 37
 
         val REQUIRED_TABLES: Set<String> = setOf(
             "videos",
@@ -272,6 +272,7 @@ abstract class AppDatabase : RoomDatabase() {
                 }
             },
             FEATURE_PORTS_MIGRATION,
+            DOWNLOAD_CHAPTERS_MIGRATION,
         )
     }
 

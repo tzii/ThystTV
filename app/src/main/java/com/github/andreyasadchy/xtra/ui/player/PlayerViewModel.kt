@@ -27,6 +27,8 @@ import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.model.ui.TranslateAllMessagesUser
 import com.github.andreyasadchy.xtra.model.ui.User
 import com.github.andreyasadchy.xtra.model.ui.Video
+import com.github.andreyasadchy.xtra.model.ui.OfflineVideo
+import com.github.andreyasadchy.xtra.model.ui.VodChapter
 import com.github.andreyasadchy.xtra.graphql.type.BroadcastType
 import com.github.andreyasadchy.xtra.graphql.type.VideoSort
 import com.github.andreyasadchy.xtra.player.lowlatency.CronetDataSource
@@ -47,6 +49,7 @@ import com.github.andreyasadchy.xtra.repository.TwitchVodResumeSync
 import com.github.andreyasadchy.xtra.ui.login.ClipCredentials
 import com.github.andreyasadchy.xtra.ui.player.PlaybackService.Companion.MEDIA_PLAYLIST_REGEX
 import com.github.andreyasadchy.xtra.ui.player.PlaybackService.Companion.MULTIVARIANT_PLAYLIST_REGEX
+import com.github.andreyasadchy.xtra.ui.player.vodheatmap.VodChapters
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.HttpEngineUtils
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
@@ -729,6 +732,41 @@ class PlayerViewModel @Inject constructor(
                 throw e
             } catch (_: Exception) {
                 // The marks are optional; playback and seeking work without them.
+            }
+        }
+    }
+
+    /**
+     * The categories of a download, or of a VoD whose chapter list is turned off. Only for Spoiler
+     * Shield: the player doesn't show them. Null until they are known.
+     */
+    internal val spoilerChapters = MutableStateFlow<List<VodChapter>?>(null)
+    private var spoilerChaptersJob: Job? = null
+
+    /** From the download, or from Twitch once for one that was saved without them. */
+    fun loadDownloadChapters(id: Int, networkLibrary: String?, gqlHeaders: Map<String, String>) = loadSpoilerChapters {
+        val video = offlineRepository.getVideoById(id) ?: return@loadSpoilerChapters null
+        val chapters = VodChapters.decode(video.chapters)
+            // An unfinished download is still being written, and saves its own when it is done.
+            ?: video.takeIf { it.status == OfflineVideo.STATUS_DOWNLOADED }
+                ?.let { VodChapters.fetch(it, graphQLRepository, networkLibrary, gqlHeaders) }
+                ?.also { offlineRepository.updateVideoChapters(id, VodChapters.encode(it)) }
+        chapters?.let { VodChapters.during(it, video.sourceStartPosition, video.duration) }
+    }
+
+    fun loadVideoChapters(videoId: String, networkLibrary: String?, gqlHeaders: Map<String, String>) = loadSpoilerChapters {
+        graphQLRepository.loadVideoChapters(networkLibrary, gqlHeaders, videoId)
+    }
+
+    private fun loadSpoilerChapters(load: suspend () -> List<VodChapter>?) {
+        if (spoilerChapters.value != null || spoilerChaptersJob?.isActive == true) return
+        spoilerChaptersJob = viewModelScope.launch {
+            try {
+                spoilerChapters.value = load()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Unknown chapters count as protected. The next start of the player asks again.
             }
         }
     }

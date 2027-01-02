@@ -148,6 +148,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
@@ -2304,7 +2305,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                     vodHeatmap = VodHeatmapController(progressBar, ::isVodChatSpoilerProtected)
                     viewLifecycleOwner.lifecycleScope.launch {
                         // A chapter can be in a protected category.
-                        repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.gamesList.collect { refreshVodChatProtection() } }
+                        repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            merge(viewModel.gamesList, viewModel.spoilerChapters).collect { refreshVodChatProtection() }
+                        }
                     }
                 }
                 root.setOnTouchListener { _, event ->
@@ -4257,15 +4260,16 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private fun isVodChatSpoilerProtected(): Boolean {
         val args = arguments ?: return true
         val prefs = context?.prefs() ?: return true
-        val chapters = viewModel.gamesList.value
+        val chapters = viewModel.gamesList.value?.map { playerSpoilerSubject(it.id, it.name) }
+            ?: viewModel.spoilerChapters.value?.map { playerSpoilerSubject(it.id, it.name) }
         return VodChatSpoilerGate.isProtected(
             rules = SpoilerShield.rules(prefs),
             subjects = buildList {
                 add(playerSpoilerSubject(args.getString(KEY_GAME_ID), args.getString(KEY_GAME_NAME)))
-                chapters?.forEach { add(playerSpoilerSubject(it.id, it.name)) }
+                chapters?.let(::addAll)
             },
-            // A download only knows the category it was listed under. A clip is too short to have another.
-            chaptersUnknown = if (videoType == OFFLINE_VIDEO) !isDownloadedClip() else videoType == VIDEO && chapters == null,
+            // A downloaded clip is too short to have more than the category it was listed under.
+            chaptersUnknown = chapters == null && !isDownloadedClip(),
             spoilerFreeVideos = SpoilerFreeVideos.hidePlayerProgress(prefs.getBoolean(C.PLAYER_SPOILER_FREE_VODS, false), videoType),
         )
     }
@@ -4275,6 +4279,24 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         val heatmap = vodHeatmap ?: return
         heatmap.refresh()
         if (isVodChatSpoilerProtected()) dismissVodChatHighlights()
+        loadChaptersForSpoilerShield()
+    }
+
+    /** Chapters only matter here while a category is protected, so otherwise nothing is asked of Twitch. */
+    private fun loadChaptersForSpoilerShield() {
+        val context = context ?: return
+        val args = arguments ?: return
+        val prefs = context.prefs()
+        if (prefs.getBoolean(C.CHAT_DISABLE, false) || SpoilerShield.rules(prefs).categories.isEmpty()) return
+        val networkLibrary = prefs.getString(C.NETWORK_LIBRARY, "OkHttp")
+        if (videoType == OFFLINE_VIDEO) {
+            if (args.getString(KEY_CHAT_URL).isNullOrBlank()) return
+            viewModel.loadDownloadChapters(args.getInt(KEY_OFFLINE_VIDEO_ID), networkLibrary, TwitchApiHelper.getGQLHeaders(context))
+        } else if (!prefs.getBoolean(C.PLAYER_GAMESBUTTON, true) && !prefs.getBoolean(C.PLAYER_MENU_GAMES, false)) {
+            // With either one on, the player loads the chapters to show them.
+            val videoId = args.getString(KEY_VIDEO_ID)?.takeIf(String::isNotBlank) ?: return
+            viewModel.loadVideoChapters(videoId, networkLibrary, TwitchApiHelper.getGQLHeaders(context))
+        }
     }
 
     private fun dismissVodChatHighlights() {

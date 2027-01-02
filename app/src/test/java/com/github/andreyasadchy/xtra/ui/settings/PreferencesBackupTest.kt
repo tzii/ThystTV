@@ -944,7 +944,7 @@ class PreferencesBackupTest {
             PreferencesBackup.validateDatabase(ctx, futureVersionDb)
         }
 
-        // 4. Genuine older Room backup (v35 requiring FEATURE_PORTS_MIGRATION -> v36) is validated via
+        // 4. Genuine older Room backup (v35 requiring FEATURE_PORTS_MIGRATION and later) is validated via
         // Room migrations on a scratch copy and accepted cleanly without leaving scratch files behind.
         val olderV35Db = File(folder, "older_v35.db").also { createVersion35RoomDb(it, "older-v35") }
         val stagedOlder = PreferencesBackup.stageRestore(
@@ -969,30 +969,30 @@ class PreferencesBackupTest {
     }
 
     @Test
-    fun `Room validation rejects v36 database with matching identity hash when an application table is dropped`() {
+    fun `Room validation rejects a database with matching identity hash when an application table is dropped`() {
         val ctx = context()
         val liveDb = File(folder, "live_db_dropped_table_guard").also { createValidRoomDb(it, "live-original") }
 
-        // Ensure AppDatabase.REQUIRED_TABLES stays in sync with the exported v36 Room schema.
-        val relativeV36 = "schemas/com.github.andreyasadchy.xtra.db.AppDatabase/36.json"
-        val schemaV36 = JSONObject(listOf(File(relativeV36), File("app/$relativeV36")).first { it.isFile }.readText())
+        // Ensure AppDatabase.REQUIRED_TABLES stays in sync with the exported Room schema.
+        val relativeSchema = "schemas/com.github.andreyasadchy.xtra.db.AppDatabase/${AppDatabase.VERSION}.json"
+        val schema = JSONObject(listOf(File(relativeSchema), File("app/$relativeSchema")).first { it.isFile }.readText())
             .getJSONObject("database")
         val schemaTables = buildSet {
-            val entities = schemaV36.getJSONArray("entities")
+            val entities = schema.getJSONArray("entities")
             for (index in 0 until entities.length()) {
                 add(entities.getJSONObject(index).getString("tableName"))
             }
         }
         assertEquals(schemaTables, AppDatabase.REQUIRED_TABLES)
 
-        // Construct a real v36 Room DB with a valid room_master_table identity hash, then drop video_positions.
-        val droppedTableDb = File(folder, "v36_dropped_video_positions.db").also {
-            createValidRoomDb(it, "corrupt-v36")
+        // Construct a real Room DB with a valid room_master_table identity hash, then drop video_positions.
+        val droppedTableDb = File(folder, "dropped_video_positions.db").also {
+            createValidRoomDb(it, "corrupt")
         }
         SQLiteDatabase.openDatabase(droppedTableDb.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
             db.rawQuery("SELECT identity_hash FROM room_master_table WHERE id = 42", null).use { cursor ->
                 assertTrue("Fixture must have valid room_master_table identity hash", cursor.moveToFirst())
-                assertEquals(schemaV36.getString("identityHash"), cursor.getString(0))
+                assertEquals(schema.getString("identityHash"), cursor.getString(0))
             }
             db.execSQL("DROP TABLE video_positions")
         }

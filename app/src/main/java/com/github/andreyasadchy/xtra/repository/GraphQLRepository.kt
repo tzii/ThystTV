@@ -101,10 +101,12 @@ import com.github.andreyasadchy.xtra.model.gql.stream.ViewerCountResponse
 import com.github.andreyasadchy.xtra.model.gql.tag.TagResponse
 import com.github.andreyasadchy.xtra.model.gql.video.VideoGamesResponse
 import com.github.andreyasadchy.xtra.model.gql.video.VideoMessagesResponse
+import com.github.andreyasadchy.xtra.model.ui.VodChapter
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.HttpEngineUtils
 import com.github.andreyasadchy.xtra.util.getByteArrayCronetCallback
 import dagger.Lazy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -632,6 +634,33 @@ class GraphQLRepository @Inject constructor(
             after = Optional.Present(null),
         )
         sendQuery(networkLibrary, headers, query)
+    }
+
+    /**
+     * Every category of a VoD, in order. Empty when it never changed category. Throws unless the
+     * list is complete, since Spoiler Shield relies on nothing being left out.
+     */
+    internal suspend fun loadVideoChapters(networkLibrary: String?, headers: Map<String, String>, videoId: String): List<VodChapter> {
+        val moments = try {
+            loadQueryVideoMoments(networkLibrary, headers, videoId).takeIf { it.errors.isNullOrEmpty() }?.data?.video?.moments
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (moments?.edges != null) {
+            check(moments.pageInfo?.hasNextPage != true)
+            return moments.edges.map { edge ->
+                val node = edge!!.node!!
+                val game = node.details?.onGameChangeMomentDetails?.game
+                VodChapter(game?.id, game?.displayName, node.positionMilliseconds?.toLong())
+            }
+        }
+        val games = loadVideoGames(networkLibrary, headers, videoId)
+        check(games.errors.isNullOrEmpty())
+        return games.data!!.video.moments.edges.map { edge ->
+            VodChapter(edge.node.details?.game?.id, edge.node.details?.game?.displayName, edge.node.positionMilliseconds?.toLong())
+        }
     }
 
     suspend fun loadQueryVideoMutedSegments(networkLibrary: String?, headers: Map<String, String>, videoId: String?): ApolloResponse<VideoMutedSegmentsQuery.Data> = withContext(Dispatchers.IO) {

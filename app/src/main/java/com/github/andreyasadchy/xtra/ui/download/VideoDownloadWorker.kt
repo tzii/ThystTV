@@ -38,6 +38,7 @@ import com.github.andreyasadchy.xtra.repository.PlayerRepository
 import com.github.andreyasadchy.xtra.ui.common.SpoilerShield
 import com.github.andreyasadchy.xtra.ui.common.spoilerSubject
 import com.github.andreyasadchy.xtra.ui.main.MainActivity
+import com.github.andreyasadchy.xtra.ui.player.vodheatmap.VodChapters
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.HttpEngineUtils
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
@@ -784,6 +785,12 @@ class VideoDownloadWorker @AssistedInject constructor(
         if (offlineVideo.progress < offlineVideo.maxProgress || offlineVideo.downloadChat && offlineVideo.chatProgress < offlineVideo.maxChatProgress) {
             offlineRepository.updateVideo(offlineVideo.apply { status = OfflineVideo.STATUS_PENDING })
         } else {
+            if (offlineVideo.downloadChat) {
+                // After the video, so that a VoD still being broadcast has listed every category in it.
+                VodChapters.fetch(offlineVideo, graphQLRepository, networkLibrary, TwitchApiHelper.getGQLHeaders(context))?.let {
+                    offlineVideo.chapters = VodChapters.encode(it)
+                }
+            }
             offlineRepository.updateVideo(offlineVideo.apply { status = OfflineVideo.STATUS_DOWNLOADED })
             val notification = NotificationCompat.Builder(context, context.getString(R.string.notification_downloads_channel_id)).apply {
                 setGroup(GROUP_KEY)

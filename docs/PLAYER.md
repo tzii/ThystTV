@@ -922,7 +922,8 @@ short parts.
 ## VoD chat activity, highlights and search
 
 `ui/player/vodheatmap/` and `ui/chat/VodChat*` hold both features. The rest of the player
-only has hooks. None of it starts a player, asks Twitch for anything extra or stores data.
+only has hooks. None of it starts a player. Apart from the chapters described below, it asks
+Twitch for nothing extra and stores nothing.
 
 - `VodChatInsights`, owned by `ChatViewModel`, receives a downloaded chat file once it is
   parsed, and each page `ChatReplayManager` loads for an online VoD. It counts messages per
@@ -942,11 +943,18 @@ only has hooks. None of it starts a player, asks Twitch for anything extra or st
 `VodChatSpoilerGate` decides for both features. It is stricter than title hiding: it ignores
 whether titles are hidden, counts Spoiler-free VoDs as protection, and one protected chapter
 protects the whole recording. With a protected category, an online VoD counts as protected
-until its chapters load. They only load while a Chapters button or menu item is on, so
-without either the curve stays hidden. A download only knows the category it was listed
-under, so any protected category protects every download except clips. While protected there
-is no curve, highlights item or sample line, and search returns and counts nothing later than
-the current position. The limit is read again after a seek or a protection change, each
+until its chapters load. The player loads them to show them; with both Chapters entries off,
+they load only for this, into `PlayerViewModel.spoilerChapters`, and nothing else shows them.
+
+A finished VoD download with chat saves the chapters of its whole VoD in `videos.chapters`
+(database version 37). Null means unknown and `[]` means the VoD never changed category. An
+older download asks Twitch once, when it is played online while a category is protected, and
+keeps the answer. `VodChapters.during` leaves out chapters that a partial download has no chat
+from. Anything still unknown counts as protected: stream recordings, which can change category
+unnoticed, unfinished downloads, and VoDs Twitch no longer has. Clips go by their own category.
+
+While protected there is no curve, highlights item or sample line, and search returns and
+counts nothing later than the current position. The limit is read again after a seek or a protection change, each
 second, when a scan ends and when a result is tapped. `VodChatMomentAdapter.show` removes
 rows at once, because a list diff would leave them up for a moment.
 
@@ -958,8 +966,8 @@ still be searched.
 Search never opens inside a floating chat card, whose header would cover the query. More →
 Search chat docks floating chat first, and floating the chat closes search.
 
-`VodHeatmapTest`, `VodChatPlayerTest`, `VodChatSearchTest`, `VodChatSearchSheetTest` and
-`VodChatFileTest` cover this without a device. Renders are in `app/build/ui-previews/vod-*`.
+`VodHeatmapTest`, `VodChaptersTest`, `VodChatPlayerTest`, `VodChatSearchTest`,
+`VodChatSearchSheetTest` and `VodChatFileTest` cover this without a device. Renders are in `app/build/ui-previews/vod-*`.
 
 ## Required Checks For Player Work
 

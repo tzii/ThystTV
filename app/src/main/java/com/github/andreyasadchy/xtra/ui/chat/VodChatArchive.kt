@@ -86,7 +86,7 @@ internal class VodChatArchive(
 
     companion object {
         const val MAX_HITS = 200
-        private const val CHAT_BEFORE_START_MS = 20_000L
+        const val CHAT_BEFORE_START_MS = 20_000L
         private const val CANCEL_CHECK_ROWS = 512
     }
 }
