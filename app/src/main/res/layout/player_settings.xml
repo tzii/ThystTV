@@ -115,6 +115,17 @@
             tools:visibility="visible" />
 
         <TextView
+            android:id="@+id/menuMultiStream"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:padding="10dp"
+            android:text="@string/multi_stream_more_action"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:visibility="gone"
+            tools:visibility="visible" />
+
+        <TextView
             android:id="@+id/menuLiveRewind"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

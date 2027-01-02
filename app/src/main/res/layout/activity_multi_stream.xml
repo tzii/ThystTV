@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/multiStreamRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0E0D10"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:id="@+id/multiStreamBody"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- Stage wrapper keeps the overlay top bar scoped over video only so hiding it never resizes
+             tiles and side chat headers stay completely unobstructed -->
+        <FrameLayout
+            android:id="@+id/multiStreamStageWrapper"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_weight="1">
+
+            <com.github.andreyasadchy.xtra.ui.multistream.MultiStreamStageLayout
+                android:id="@+id/multiStreamStage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:padding="2dp" />
+
+            <LinearLayout
+                android:id="@+id/multiStreamTopBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top"
+                android:background="#E6141318"
+                android:elevation="8dp"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="2dp">
+
+                <androidx.appcompat.widget.AppCompatImageButton
+                    android:id="@+id/multiStreamBack"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/close"
+                    android:padding="8dp"
+                    android:src="@drawable/baseline_arrow_back_black_24"
+                    app:tint="@android:color/white" />
+
+                <TextView
+                    android:id="@+id/multiStreamTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="2dp"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@android:color/white"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    tools:text="Multi-stream · 2/4" />
+
+                <LinearLayout
+                    android:id="@+id/multiStreamModeGroup"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="2dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/multiStreamModeTwo"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="4dp"
+                        android:background="@drawable/bg_multistream_pill"
+                        android:clickable="true"
+                        android:contentDescription="@string/multi_stream_mode_two_cd"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:minWidth="34dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="@string/multi_stream_mode_two"
+                        android:textColor="@android:color/white"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/multiStreamModeFour"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_multistream_pill"
+                        android:clickable="true"
+                        android:contentDescription="@string/multi_stream_mode_four_cd"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:minWidth="34dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="@string/multi_stream_mode_four"
+                        android:textColor="@android:color/white"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <androidx.appcompat.widget.AppCompatImageButton
+                    android:id="@+id/multiStreamLayoutToggle"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/multi_stream_layout_focus"
+                    android:padding="8dp"
+                    android:src="@drawable/ic_multistream_focus_24"
+                    app:tint="@android:color/white" />
+
+                <androidx.appcompat.widget.AppCompatImageButton
+                    android:id="@+id/multiStreamMuteAll"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/multi_stream_mute_all"
+                    android:padding="8dp"
+                    android:src="@drawable/baseline_volume_up_black_24"
+                    app:tint="@android:color/white" />
+
+                <androidx.appcompat.widget.AppCompatImageButton
+                    android:id="@+id/multiStreamChatToggle"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/show_chat"
+                    android:padding="8dp"
+                    android:src="@drawable/baseline_chat_bubble_outline_black_24"
+                    app:tint="@android:color/white" />
+
+                <androidx.appcompat.widget.AppCompatImageButton
+                    android:id="@+id/multiStreamAddStream"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/multi_stream_add_stream"
+                    android:padding="8dp"
+                    android:src="@drawable/baseline_add_black_24"
+                    app:tint="@android:color/white" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/multiStreamChatPane"
+            android:layout_width="match_parent"
+            android:layout_height="260dp"
+            android:background="?android:colorBackground"
+            android:orientation="vertical"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <LinearLayout
+                android:id="@+id/multiStreamChatHeader"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:background="#1C1B22"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingEnd="4dp">
+
+                <TextView
+                    android:id="@+id/multiStreamChatHeaderTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@android:color/white"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    tools:text="Channel chat" />
+
+                <androidx.appcompat.widget.AppCompatImageButton
+                    android:id="@+id/multiStreamChatClose"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/hide_chat"
+                    android:padding="8dp"
+                    android:src="@drawable/ic_floating_chat_close"
+                    app:tint="@android:color/white" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/multiStreamChatContainer"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

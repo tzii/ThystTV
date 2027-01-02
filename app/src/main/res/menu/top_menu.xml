@@ -11,6 +11,13 @@
         app:showAsAction="ifRoom"
         tools:visible="true" />
     <item
+        android:id="@+id/multiStream"
+        android:icon="@drawable/ic_multistream_grid_24"
+        android:title="@string/multi_stream"
+        android:visible="false"
+        app:iconTint="?attr/colorControlNormal"
+        app:showAsAction="ifRoom" />
+    <item
         android:id="@+id/search"
         android:icon="@drawable/baseline_search_black_24"
         android:title="@string/search"

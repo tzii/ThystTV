@@ -4222,6 +4222,28 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         }
     }
 
+    internal fun openMultiStream() {
+        if (videoType != STREAM) return
+        val args = arguments ?: return
+        val live = viewModel.stream.value
+        val current = Stream(
+            id = live?.id ?: args.getString(KEY_STREAM_ID),
+            channelId = live?.channelId ?: args.getString(KEY_CHANNEL_ID),
+            channelLogin = live?.channelLogin ?: args.getString(KEY_CHANNEL_LOGIN),
+            channelName = live?.channelName ?: args.getString(KEY_CHANNEL_NAME),
+            channelImageURL = live?.channelImageURL ?: args.getString(KEY_CHANNEL_IMAGE),
+            gameId = live?.gameId ?: args.getString(KEY_GAME_ID),
+            gameSlug = live?.gameSlug ?: args.getString(KEY_GAME_SLUG),
+            gameName = live?.gameName ?: args.getString(KEY_GAME_NAME),
+            title = live?.title ?: args.getString(KEY_TITLE),
+            thumbnailURL = live?.thumbnailURL,
+            createdAt = live?.createdAt ?: args.getString(KEY_STARTED_AT),
+            viewerCount = live?.viewerCount ?: args.getInt(KEY_VIEWER_COUNT, -1).takeIf { it >= 0 },
+            tags = live?.tags,
+        )
+        (activity as? MainActivity)?.openMultiStream(current)
+    }
+
     fun showVodGames() {
         viewModel.gamesList.value?.let {
             PlayerGamesDialog.newInstance(it).show(childFragmentManager, "closeOnPip")

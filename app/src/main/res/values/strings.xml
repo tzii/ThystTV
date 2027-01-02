@@ -1183,4 +1183,57 @@
         <item quantity="one">Subscribe or gift %1$d sub</item>
         <item quantity="other">Subscribe or gift %1$d subs</item>
     </plurals>
+    <string name="multi_stream" tools:ignore="MissingTranslation">Multi-stream</string>
+    <string name="multi_stream_add_stream" tools:ignore="MissingTranslation">Add stream</string>
+    <string name="multi_stream_more_action" tools:ignore="MissingTranslation">Multi-stream (add stream)</string>
+    <string name="multi_stream_title_count" tools:ignore="MissingTranslation">Multi-stream · %1$d/%2$d</string>
+    <string name="multi_stream_mode_two" tools:ignore="MissingTranslation">2</string>
+    <string name="multi_stream_mode_four" tools:ignore="MissingTranslation">4</string>
+    <string name="multi_stream_mode_two_cd" tools:ignore="MissingTranslation">2-stream split view</string>
+    <string name="multi_stream_mode_four_cd" tools:ignore="MissingTranslation">4-stream grid view</string>
+    <string name="multi_stream_layout_grid" tools:ignore="MissingTranslation">Equal grid</string>
+    <string name="multi_stream_layout_focus" tools:ignore="MissingTranslation">1 large + 3 small</string>
+    <string name="multi_stream_expand_focus" tools:ignore="MissingTranslation">Focus large</string>
+    <string name="multi_stream_toggle_split_orientation" tools:ignore="MissingTranslation">Toggle stacked or side-by-side</string>
+    <string name="multi_stream_mute_all" tools:ignore="MissingTranslation">Mute all</string>
+    <string name="multi_stream_unmute" tools:ignore="MissingTranslation">Unmute active stream</string>
+    <string name="multi_stream_chat_header" tools:ignore="MissingTranslation">%1$s chat</string>
+    <string name="multi_stream_live_badge" tools:ignore="MissingTranslation">LIVE</string>
+    <string name="multi_stream_slot_empty_cd" tools:ignore="MissingTranslation">Slot %1$d empty. Add a live stream.</string>
+    <string name="multi_stream_slot_empty_label" tools:ignore="MissingTranslation">Empty slot</string>
+    <string name="multi_stream_tile_active_cd" tools:ignore="MissingTranslation">%1$s, active audio and chat</string>
+    <string name="multi_stream_tile_muted_cd" tools:ignore="MissingTranslation">%1$s, muted. Tap to switch audio.</string>
+    <string name="multi_stream_audio_active_cd" tools:ignore="MissingTranslation">%1$s audio active. Tap to mute.</string>
+    <string name="multi_stream_switch_audio_cd" tools:ignore="MissingTranslation">Switch audio to %1$s</string>
+    <string name="multi_stream_quality_cd" tools:ignore="MissingTranslation">%1$s quality: %2$s</string>
+    <string name="multi_stream_quality_title" tools:ignore="MissingTranslation">Quality · %1$s</string>
+    <string name="multi_stream_quality_smart" tools:ignore="MissingTranslation">Smart cap (%1$s max)</string>
+    <string name="multi_stream_quality_auto_uncapped" tools:ignore="MissingTranslation">Auto (uncapped)</string>
+    <string name="multi_stream_quality_cap_max" tools:ignore="MissingTranslation">Up to %1$dp</string>
+    <string name="multi_stream_pick_for_slot" tools:ignore="MissingTranslation">Choose stream for slot %1$d</string>
+    <string name="multi_stream_picker_search_hint" tools:ignore="MissingTranslation">Search live channels…</string>
+    <string name="multi_stream_clear_search" tools:ignore="MissingTranslation">Clear search</string>
+    <string name="multi_stream_picker_followed" tools:ignore="MissingTranslation">Live channels you follow</string>
+    <string name="multi_stream_picker_popular" tools:ignore="MissingTranslation">Popular live now</string>
+    <string name="multi_stream_picker_empty" tools:ignore="MissingTranslation">No live channels available right now.</string>
+    <string name="multi_stream_picker_no_results" tools:ignore="MissingTranslation">No live channels matched your search.</string>
+    <string name="multi_stream_picker_error" tools:ignore="MissingTranslation">Couldn\'t load live channels.</string>
+    <string name="multi_stream_viewers_format" tools:ignore="MissingTranslation">%1$s viewers</string>
+    <string name="multi_stream_tile_actions_cd" tools:ignore="MissingTranslation">Stream actions</string>
+    <string name="multi_stream_action_focus_audio" tools:ignore="MissingTranslation">Switch audio &amp; chat here</string>
+    <string name="multi_stream_action_replace" tools:ignore="MissingTranslation">Change stream</string>
+    <string name="multi_stream_action_swap" tools:ignore="MissingTranslation">Swap slot</string>
+    <string name="multi_stream_action_promote" tools:ignore="MissingTranslation">Watch full screen</string>
+    <string name="multi_stream_action_reload" tools:ignore="MissingTranslation">Reload stream</string>
+    <string name="multi_stream_action_remove" tools:ignore="MissingTranslation">Remove</string>
+    <string name="multi_stream_swap_with_slot" tools:ignore="MissingTranslation">Swap with slot %1$d (%2$s)</string>
+    <string name="multi_stream_swap_source_hint" tools:ignore="MissingTranslation">Selected to swap</string>
+    <string name="multi_stream_tap_to_swap_here" tools:ignore="MissingTranslation">Tap to swap here</string>
+    <string name="multi_stream_swap_toast" tools:ignore="MissingTranslation">Tap another slot to swap</string>
+    <string name="multi_stream_error_decoder" tools:ignore="MissingTranslation">Hardware decoder limit reached. Try a lower quality.</string>
+    <string name="multi_stream_error_offline" tools:ignore="MissingTranslation">This stream is offline.</string>
+    <string name="multi_stream_error_network" tools:ignore="MissingTranslation">Network error loading stream.</string>
+    <string name="multi_stream_error_resolve" tools:ignore="MissingTranslation">Couldn\'t load stream playlist.</string>
+    <string name="multi_stream_error_playback" tools:ignore="MissingTranslation">Playback error on this tile.</string>
+    <string name="multi_stream_try_lower_quality" tools:ignore="MissingTranslation">Try %1$s</string>
 </resources>
