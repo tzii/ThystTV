@@ -20,7 +20,7 @@ import java.io.File
 @ConscryptMode(ConscryptMode.Mode.OFF)
 @Config(application = Application::class, sdk = [23, 28])
 class FeaturePortsMigrationTest {
-    @Test fun `35 to 36 retains old rows and persists exact download identity across reopen`() {
+    @Test fun `35 to 37 retains old rows and persists exact download identity across reopen`() {
         val context = RuntimeEnvironment.getApplication()
         val name = "quality-migration-test.db"
         context.deleteDatabase(name)
@@ -42,7 +42,7 @@ class FeaturePortsMigrationTest {
             db.version = 35
         }
         fun open() = Room.databaseBuilder(context, AppDatabase::class.java, name)
-            .addMigrations(FEATURE_PORTS_MIGRATION).allowMainThreadQueries().build()
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS).allowMainThreadQueries().build()
         val original = open()
         val notification = original.shownNotificationsDao().getAll().single()
         assertEquals("legacy-channel", notification.channelId)
@@ -52,6 +52,10 @@ class FeaturePortsMigrationTest {
         assertEquals("720p60", legacy.quality)
         assertNull(legacy.qualityCodecs)
         assertNull(legacy.qualityBitrate)
+        assertNull("Chapters of an older download aren't known", legacy.chapters)
+        original.videos().updateChapters(1, "[]")
+        assertEquals("[]", original.videos().getById(1)!!.chapters)
+        assertEquals("Legacy recording", original.videos().getById(1)!!.name)
         val id = original.videos().insert(OfflineVideo(
             quality = "1080p60", qualityCodecs = "avc1.64002a", qualityBitrate = 3000000, live = true,
         )).toInt()

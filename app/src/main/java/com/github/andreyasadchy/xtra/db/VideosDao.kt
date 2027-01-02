@@ -44,6 +44,9 @@ interface VideosDao {
     @Query("UPDATE videos SET last_watch_position = :position WHERE id = :id")
     fun updatePosition(id: Int, position: Long)
 
+    @Query("UPDATE videos SET chapters = :chapters WHERE id = :id")
+    fun updateChapters(id: Int, chapters: String)
+
     @Query("UPDATE videos SET last_watch_position = null")
     fun deletePositions()
 }

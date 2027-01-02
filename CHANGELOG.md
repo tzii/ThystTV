@@ -4,6 +4,11 @@ All notable changes to ThystTV should be documented here.
 
 ## [Unreleased]
 
+### Added
+- The VoD seek bar shows how busy chat was as a low curve above the track, and More → Chat highlights lists the busiest moments with a sample line. Tapping one starts 8 seconds before it. Downloads with chat show the whole recording at once. Online VoDs fill in as replay chat loads around the viewer's position ([#233](https://github.com/tzii/ThystTV/pull/233)).
+- Downloaded VoDs and stream recordings with chat have **Search chat**, in the chat pane and in More. It finds messages and usernames offline, follows the hidden users and words settings, and jumps to the message that is tapped ([#233](https://github.com/tzii/ThystTV/pull/233)).
+- Spoiler Shield and Spoiler-free VoDs hide the curve and the highlights completely, and stop chat search at the current position. Downloaded VoDs save their categories for this, and older downloads look them up the next time they are played online. While any category is protected, recordings whose categories aren't known, such as stream recordings, count as protected ([#233](https://github.com/tzii/ThystTV/pull/233), [#235](https://github.com/tzii/ThystTV/pull/235)).
+
 ## [1.9.2] - 2026-12-30
 
 ### Added

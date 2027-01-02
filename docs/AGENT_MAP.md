@@ -67,6 +67,8 @@ If more code-style rules are needed later, add `docs/CONVENTIONS.md` in a separa
   `view_device_code_login.xml`, existing `AuthRepository` and token validation/storage.
   `LoginThemeRefresh.kt` re-colors the open sign-in screen on a system dark mode switch.
 - Player area: `app/src/main/java/com/github/andreyasadchy/xtra/ui/player/`
+- VoD chat curve and highlights: `ui/player/vodheatmap/`. Downloaded chat search: `ui/chat/VodChat*.kt`.
+  Both are described in `docs/PLAYER.md`.
 - Chat/floating chat area: `app/src/main/java/com/github/andreyasadchy/xtra/ui/chat/`
 - Optional scrolling Danmaku overlay: `app/src/main/java/com/github/andreyasadchy/xtra/ui/danmaku/` (off by default; zero chat overhead when disabled)
 - Voting from chat (#129): the poll and prediction cards' buttons are drawn by

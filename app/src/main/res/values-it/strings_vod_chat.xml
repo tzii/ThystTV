@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vod_chat_search">Cerca nella chat</string>
+    <string name="vod_chat_search_hint">Messaggio o nome utente</string>
+    <string name="vod_chat_search_prompt">Cerca in tutta la chat scaricata, poi tocca un messaggio per andare a quel punto.</string>
+    <string name="vod_chat_search_prompt_spoilers">La protezione dagli spoiler è attiva. La ricerca si ferma alla tua posizione attuale.</string>
+    <string name="vod_chat_search_running">Ricerca in corso…</string>
+    <string name="vod_chat_search_none">Nessun messaggio trovato.</string>
+    <string name="vod_chat_search_none_spoilers">Nessun messaggio trovato fino alla tua posizione attuale.</string>
+    <string name="vod_chat_search_more">Primi %1$d messaggi. Scrivi di più per restringere la ricerca.</string>
+    <plurals name="vod_chat_search_count">
+        <item quantity="one">%1$d messaggio</item>
+        <item quantity="many">%1$d messaggi</item>
+        <item quantity="other">%1$d messaggi</item>
+    </plurals>
+    <string name="vod_chat_highlights">Momenti salienti della chat</string>
+    <string name="vod_chat_highlights_empty">Nessun momento spicca nella chat caricata finora.</string>
+    <plurals name="vod_chat_highlight_messages">
+        <item quantity="one">%1$d messaggio · %2$d%%</item>
+        <item quantity="many">%1$d messaggi · %2$d%%</item>
+        <item quantity="other">%1$d messaggi · %2$d%%</item>
+    </plurals>
+</resources>

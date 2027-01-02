@@ -29,6 +29,7 @@ import com.github.andreyasadchy.xtra.model.chat.StvBadge
 import com.github.andreyasadchy.xtra.model.chat.StvUser
 import com.github.andreyasadchy.xtra.model.chat.TwitchBadge
 import com.github.andreyasadchy.xtra.model.chat.TwitchEmote
+import com.github.andreyasadchy.xtra.model.chat.VideoChatMessage
 import com.github.andreyasadchy.xtra.repository.GraphQLRepository
 import com.github.andreyasadchy.xtra.repository.HelixRepository
 import com.github.andreyasadchy.xtra.repository.PlayerRepository
@@ -172,9 +173,13 @@ class ChatViewModel @Inject constructor(
     private val messageFilterListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == null || key == C.CHAT_FILTER_USERS || key == C.CHAT_FILTER_PHRASES) {
             messageFilter = readMessageFilter()
+            vodChat.onFilterChanged()
         }
         if (key == null || key == C.CHAT_DELAY) updateChatDelay()
     }
+
+    /** Activity and search of a recording's replay chat. Empty for live chat. */
+    internal val vodChat by lazy { VodChatInsights(viewModelScope) { messageFilter } }
 
     init {
         chatPreferences.registerOnSharedPreferenceChangeListener(messageFilterListener)
@@ -2462,7 +2467,7 @@ class ChatViewModel @Inject constructor(
                     getCurrentPosition = getCurrentPosition,
                     getCurrentSpeed = getCurrentSpeed,
                     coroutineScope = viewModelScope,
-                    listener = ChatReplayListener(),
+                    listener = ChatReplayListener(startTime.times(1000L)),
                     isRecordingGrowing = isRecordingGrowing,
                 )
             }
@@ -2485,7 +2490,11 @@ class ChatViewModel @Inject constructor(
         chatReplayManager?.updateSpeed(speed) ?: chatReplayManagerLocal?.updateSpeed(speed)
     }
 
-    private inner class ChatReplayListener : ChatReplayManager.Listener {
+    private inner class ChatReplayListener(private val startTimeMs: Long = 0) : ChatReplayManager.Listener {
+        override fun onPageLoaded(messages: List<VideoChatMessage>) {
+            vodChat.onPage(messages, startTimeMs)
+        }
+
         override suspend fun onChatMessage(message: ChatMessage) {
             onMessage(message)
         }
@@ -2536,8 +2545,8 @@ class ChatViewModel @Inject constructor(
                                                         reader.beginArray().also { position += 1 }
                                                         while (reader.hasNext()) {
                                                             val message = reader.nextString().also { position += jsonSerializedStringCharLength(it) }
-                                                            when {
-                                                                message.contains("PRIVMSG") -> {
+                                                            when (ChatUtils.parseCommand(message)) {
+                                                                "PRIVMSG" -> {
                                                                     val chatMessage = ChatUtils.parseChatMessage(message, false)
                                                                     if (chatMessage.reply?.message != null) {
                                                                         messages.add(ChatMessage(
@@ -2548,7 +2557,7 @@ class ChatViewModel @Inject constructor(
                                                                     }
                                                                     messages.add(chatMessage)
                                                                 }
-                                                                message.contains("USERNOTICE") -> {
+                                                                "USERNOTICE" -> {
                                                                     val chatMessage = ChatUtils.parseChatMessage(message, true)
                                                                     if (chatMessage.reply?.message != null) {
                                                                         messages.add(ChatMessage(
@@ -2559,13 +2568,13 @@ class ChatViewModel @Inject constructor(
                                                                     }
                                                                     messages.add(chatMessage)
                                                                 }
-                                                                message.contains("CLEARMSG") -> {
+                                                                "CLEARMSG" -> {
                                                                     val pair = ChatUtils.parseClearMessage(message)
                                                                     pair.second?.let(fileModeration::delete)
                                                                     val deletedMessage = pair.second?.let { targetId -> messages.find { it.id == targetId } }
                                                                     messages.add(getClearMessage(pair.first, deletedMessage, nameDisplay))
                                                                 }
-                                                                message.contains("CLEARCHAT") -> messages.add(ChatUtils.parseClearChat(applicationContext, message).also(fileModeration::clear))
+                                                                "CLEARCHAT" -> messages.add(ChatUtils.parseClearChat(applicationContext, message).also(fileModeration::clear))
                                                             }
                                                             if (reader.peek() != JsonToken.END_ARRAY) {
                                                                 position += 1
@@ -2921,6 +2930,7 @@ class ChatViewModel @Inject constructor(
                     viewModelScope.launch {
                         moderation = ChatModeration().also { index -> removedIds.forEach(index::delete) }
                         chatReplayManagerLocal?.setMessages(messages, startTimeMs)
+                        vodChat.onFileRead(messages, startTimeMs, removedIds.toSet())
                     }
                 }
             } catch (e: Exception) {

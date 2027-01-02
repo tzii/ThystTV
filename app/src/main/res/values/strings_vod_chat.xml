@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- New feature copy is in English and Italian. Other languages fall back to English until translations are vetted. -->
+    <string name="vod_chat_search" tools:ignore="MissingTranslation">Search chat</string>
+    <string name="vod_chat_search_hint" tools:ignore="MissingTranslation">Message or username</string>
+    <string name="vod_chat_search_prompt" tools:ignore="MissingTranslation">Search the whole downloaded chat, then tap a message to jump to it.</string>
+    <string name="vod_chat_search_prompt_spoilers" tools:ignore="MissingTranslation">Spoiler protection is on. Only chat up to your current position is searched.</string>
+    <string name="vod_chat_search_running" tools:ignore="MissingTranslation">Searching…</string>
+    <string name="vod_chat_search_none" tools:ignore="MissingTranslation">No messages found.</string>
+    <string name="vod_chat_search_none_spoilers" tools:ignore="MissingTranslation">No messages found up to your current position.</string>
+    <string name="vod_chat_search_more" tools:ignore="MissingTranslation">First %1$d messages. Type more to narrow them down.</string>
+    <plurals name="vod_chat_search_count" tools:ignore="MissingTranslation">
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
+    </plurals>
+    <string name="vod_chat_highlights" tools:ignore="MissingTranslation">Chat highlights</string>
+    <string name="vod_chat_highlights_empty" tools:ignore="MissingTranslation">No moment stands out in the chat loaded so far.</string>
+    <!-- How many messages a busy moment has, and how busy it is compared with the busiest one. -->
+    <plurals name="vod_chat_highlight_messages" tools:ignore="MissingTranslation">
+        <item quantity="one">%1$d message · %2$d%%</item>
+        <item quantity="other">%1$d messages · %2$d%%</item>
+    </plurals>
+</resources>

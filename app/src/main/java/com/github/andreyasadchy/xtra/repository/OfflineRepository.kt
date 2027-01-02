@@ -73,6 +73,10 @@ class OfflineRepository @Inject constructor(
         videosDao.updatePosition(id, position)
     }
 
+    suspend fun updateVideoChapters(id: Int, chapters: String) = withContext(Dispatchers.IO) {
+        videosDao.updateChapters(id, chapters)
+    }
+
     suspend fun deletePositions() = withContext(Dispatchers.IO) {
         videosDao.deletePositions()
     }
