@@ -117,6 +117,14 @@ internal class PlayerMorePopupBinder(
                 if (vodGamesAvailable) setVodGames()
                 if (prefs.getBoolean(C.PLAYER_MENU_BOOKMARK, true)) fragment.checkBookmark()
             }
+            if (fragment.hasVodChatHighlights()) {
+                menuVodHighlights.visibility = View.VISIBLE
+                menuVodHighlights.setOnClickListener { dismissThen(fragment::showVodChatHighlights) }
+            }
+            if (fragment.canSearchVodChat()) {
+                menuVodChatSearch.visibility = View.VISIBLE
+                menuVodChatSearch.setOnClickListener { dismissThen(fragment::searchVodChat) }
+            }
             if (videoType != PlayerFragment.OFFLINE_VIDEO && !fragment.isLocalReplay() && prefs.getBoolean(C.PLAYER_MENU_DOWNLOAD, true)) {
                 menuDownload.visibility = View.VISIBLE
                 menuDownload.setOnClickListener { dismissThen(fragment::showDownloadDialog) }
@@ -297,9 +305,9 @@ internal class PlayerMorePopupBinder(
     private fun updateGroupVisibilities() {
         with(binding) {
             streamGroupHeader.isVisible =
-                listOf(menuSwitchChannel, menuTwitchHandoff, menuLiveRewind, menuCreateClip, menuGoLive, menuViewerList, menuVodGames, menuDownload, menuBookmark, menuTimer, menuRestart).any { it.isVisible }
+                listOf(menuSwitchChannel, menuTwitchHandoff, menuLiveRewind, menuCreateClip, menuGoLive, menuViewerList, menuVodGames, menuVodHighlights, menuDownload, menuBookmark, menuTimer, menuRestart).any { it.isVisible }
             chatGroupHeader.isVisible =
-                listOf(menuChatBar, menuChatToggle, menuDanmaku, menuTranslateAll, menuReloadEmotes, menuChatDisconnect).any { it.isVisible }
+                listOf(menuChatBar, menuChatToggle, menuVodChatSearch, menuDanmaku, menuTranslateAll, menuReloadEmotes, menuChatDisconnect).any { it.isVisible }
             playbackGroupHeader.isVisible =
                 listOf(menuVolume, menuScreenOff, menuSubtitles, menuDisplayMode, menuMediaPlaylistTags, menuMultivariantPlaylistTags).any { it.isVisible }
             helpGroupHeader.isVisible = menuGestureGuide.isVisible
@@ -351,12 +359,14 @@ internal class PlayerMorePopupBinder(
             menuCreateClip,
             menuGoLive,
             menuVodGames,
+            menuVodHighlights,
             menuDownload,
             menuBookmark,
             menuTimer,
             menuRestart,
             menuChatBar,
             menuChatToggle,
+            menuVodChatSearch,
             menuDanmaku,
             menuTranslateAll,
             menuReloadEmotes,

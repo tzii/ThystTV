@@ -40,16 +40,34 @@
                 tools:visibility="visible" />
         </com.github.andreyasadchy.xtra.ui.view.PipChatViewport>
 
-        <Button
-            android:id="@+id/missed"
-            style="?attr/elevatedButtonStyle"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="end"
-            android:layout_marginLeft="4dp"
-            android:layout_marginRight="4dp"
-            android:focusable="true"
-            android:visibility="gone" />
+            android:gravity="end"
+            android:orientation="horizontal">
+
+            <!-- Only for a downloaded recording with chat. -->
+            <Button
+                android:id="@+id/vodChatSearch"
+                style="?attr/elevatedButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="4dp"
+                android:layout_marginRight="4dp"
+                android:focusable="true"
+                android:text="@string/vod_chat_search"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/missed"
+                style="?attr/elevatedButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="4dp"
+                android:layout_marginRight="4dp"
+                android:focusable="true"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/replyView"
@@ -540,6 +558,11 @@
     <include
         android:id="@+id/missedSheet"
         layout="@layout/sheet_missed_chat"
+        android:visibility="gone" />
+
+    <include
+        android:id="@+id/vodChatSearchSheet"
+        layout="@layout/sheet_vod_chat_search"
         android:visibility="gone" />
 
 </com.github.andreyasadchy.xtra.ui.view.PipChatRoot>

@@ -99,6 +99,7 @@ class ChatReplayManager(
                     Result.Unavailable -> break
                     is Result.Page -> {
                         hasPage = true
+                        listener.onPageLoaded(result.messages)
                         add(result.messages)
                         // A cursor that doesn't move on is no better than none.
                         cursor = result.cursor.takeIf { it != requestCursor }
@@ -329,6 +330,8 @@ class ChatReplayManager(
 
     interface Listener {
         suspend fun onChatMessage(message: ChatMessage) {}
+        /** Messages loaded ahead of playback. A page can repeat ones from before, such as after a seek. */
+        fun onPageLoaded(messages: List<VideoChatMessage>) {}
         suspend fun clearMessages() {}
         suspend fun getIntegrityToken() {}
     }

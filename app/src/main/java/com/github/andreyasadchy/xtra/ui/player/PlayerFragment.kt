@@ -106,6 +106,7 @@ import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragmentDirections
 import com.github.andreyasadchy.xtra.ui.chat.ChannelPointsDialog
 import com.github.andreyasadchy.xtra.ui.chat.ChatFragment
 import com.github.andreyasadchy.xtra.ui.chat.PredictionSheet
+import com.github.andreyasadchy.xtra.ui.chat.VodChatInsights
 import com.github.andreyasadchy.xtra.ui.common.BaseNetworkFragment
 import com.github.andreyasadchy.xtra.ui.common.IntegrityDialog
 import com.github.andreyasadchy.xtra.ui.common.RadioButtonDialogFragment
@@ -120,6 +121,10 @@ import com.github.andreyasadchy.xtra.ui.login.LoginActivity
 import com.github.andreyasadchy.xtra.ui.login.RevokeTarget
 import com.github.andreyasadchy.xtra.ui.main.MainActivity
 import com.github.andreyasadchy.xtra.ui.main.TvResumeStore
+import com.github.andreyasadchy.xtra.ui.player.vodheatmap.ChatPeak
+import com.github.andreyasadchy.xtra.ui.player.vodheatmap.VodChatSpoilerGate
+import com.github.andreyasadchy.xtra.ui.player.vodheatmap.VodHeatmapController
+import com.github.andreyasadchy.xtra.ui.player.vodheatmap.VodHighlightsDialog
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import com.github.andreyasadchy.xtra.util.addWindowGlobalLayoutListener
@@ -306,6 +311,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private var activeQualityPopupBinder: PlayerQualityPopupBinder? = null
     private var activeVolumePopupBinder: PlayerVolumePopupBinder? = null
     private var activeMorePopupBinder: PlayerMorePopupBinder? = null
+    private var vodHeatmap: VodHeatmapController? = null
     private var activeChannelSwitcherBinder: TvChannelSwitcherBinder? = null
     private var channelSwitcherJob: Job? = null
     private var activeVodResumeTvPopupBinder: VodResumeTvPopupBinder? = null
@@ -2294,6 +2300,13 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                         }
                     }
                 }
+                if ((videoType == VIDEO && !isLocalReplay()) || (videoType == OFFLINE_VIDEO && !isDownloadedClip())) {
+                    vodHeatmap = VodHeatmapController(progressBar, ::isVodChatSpoilerProtected)
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        // A chapter can be in a protected category.
+                        repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.gamesList.collect { refreshVodChatProtection() } }
+                    }
+                }
                 root.setOnTouchListener { _, event ->
                     controllerTapDetector?.onTouchEvent(event) == true
                 }
@@ -3537,6 +3550,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private fun hidePlayerPopup(
         restoreFocus: Boolean = true,
         animate: Boolean = true,
+        /** Opening a popup stops the controls from hiding. Whoever closes it for good starts that again. */
+        restartHideTimer: Boolean = restoreFocus,
     ) {
         val binding = _binding ?: return
         if (activePlayerPopup == null && !binding.playerPopupHost.root.isVisible) return
@@ -3602,10 +3617,10 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 } else {
                     trigger?.requestFocus()
                 }
-                if (controllerAutoHide && controllerHideOnTouch && !binding.playerControls.progressBar.isPressed) {
-                    binding.playerControls.root.removeCallbacks(controllerHideAction)
-                    binding.playerControls.root.postDelayed(controllerHideAction, PLAYER_POPUP_CONTROLLER_HIDE_DELAY_MS)
-                }
+            }
+            if (restartHideTimer && controllerAutoHide && controllerHideOnTouch && !binding.playerControls.progressBar.isPressed) {
+                binding.playerControls.root.removeCallbacks(controllerHideAction)
+                binding.playerControls.root.postDelayed(controllerHideAction, PLAYER_POPUP_CONTROLLER_HIDE_DELAY_MS)
             }
         }
 
@@ -4228,6 +4243,73 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         }
     }
 
+    internal fun onVodChatLoaded(update: VodChatInsights.Update?) {
+        vodHeatmap?.onChatLoaded(update)
+        // Hidden users or words changed, so an open list may show what is hidden now.
+        if (update == null) dismissVodChatHighlights()
+    }
+
+    private fun isDownloadedClip(): Boolean = arguments?.getBoolean(KEY_OFFLINE_CLIP) == true
+
+    /** Where chat search has to stop, or null when nothing about this recording is protected. */
+    internal fun vodChatSpoilerLimit(): Long? = if (isVodChatSpoilerProtected()) getCurrentPosition() ?: 0L else null
+
+    private fun isVodChatSpoilerProtected(): Boolean {
+        val args = arguments ?: return true
+        val prefs = context?.prefs() ?: return true
+        val chapters = viewModel.gamesList.value
+        return VodChatSpoilerGate.isProtected(
+            rules = SpoilerShield.rules(prefs),
+            subjects = buildList {
+                add(playerSpoilerSubject(args.getString(KEY_GAME_ID), args.getString(KEY_GAME_NAME)))
+                chapters?.forEach { add(playerSpoilerSubject(it.id, it.name)) }
+            },
+            // A download only knows the category it was listed under. A clip is too short to have another.
+            chaptersUnknown = if (videoType == OFFLINE_VIDEO) !isDownloadedClip() else videoType == VIDEO && chapters == null,
+            spoilerFreeVideos = SpoilerFreeVideos.hidePlayerProgress(prefs.getBoolean(C.PLAYER_SPOILER_FREE_VODS, false), videoType),
+        )
+    }
+
+    private fun refreshVodChatProtection() {
+        chatFragment?.onVodChatLimitChanged()
+        val heatmap = vodHeatmap ?: return
+        heatmap.refresh()
+        if (isVodChatSpoilerProtected()) dismissVodChatHighlights()
+    }
+
+    private fun dismissVodChatHighlights() {
+        childFragmentManager.fragments.filterIsInstance<VodHighlightsDialog>().forEach { it.dismissAllowingStateLoss() }
+    }
+
+    internal fun hasVodChatHighlights(): Boolean = vodHeatmap?.hasHighlights() == true
+
+    internal fun vodChatPeaks(): List<ChatPeak>? = vodHeatmap?.peaks()
+
+    internal fun showVodChatHighlights() {
+        if (hasVodChatHighlights()) VodHighlightsDialog().show(childFragmentManager, "closeOnPip")
+    }
+
+    internal fun seekToVodChatHighlight(position: Long) {
+        // Protection can start while the sheet is open, such as from Settings in another window.
+        if (!isVodChatSpoilerProtected()) seekToVodChat(position)
+    }
+
+    internal fun seekToVodChat(position: Long) {
+        seek(position.coerceIn(0L, getDuration().takeIf { it > 0L } ?: Long.MAX_VALUE))
+    }
+
+    internal fun canSearchVodChat(): Boolean = videoType == OFFLINE_VIDEO && chatFragment?.canSearchVodChat() == true
+
+    internal fun searchVodChat() {
+        // The More menu gives focus back to its button once it has faded out, which would close the keyboard.
+        hidePlayerPopup(restoreFocus = false, animate = false, restartHideTimer = true)
+        if (!isPortrait) {
+            // A floating card has no room for search, and its header would cover the query.
+            if (isFloatingChatEnabled) toggleFloatingChat() else if (chatFragment?.view?.isShown != true) showChat()
+        }
+        chatFragment?.openVodChatSearch()
+    }
+
     fun checkBookmark() {
         requireArguments().getString(KEY_VIDEO_ID)?.let { viewModel.checkBookmark(it) }
     }
@@ -4633,6 +4715,9 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             }
             if (key == C.SPOILER_SHIELD_RULES || key == C.SPOILER_SHIELD_HIDE_TITLES || key == null) {
                 refreshPlayerTitleProtection()
+            }
+            if (key == C.SPOILER_SHIELD_RULES || key == C.PLAYER_SPOILER_FREE_VODS || key == null) {
+                refreshVodChatProtection()
             }
             if (videoType == VIDEO && (key == null || key == C.SPOILER_SHIELD_RULES ||
                     key == C.SPOILER_SHIELD_HIDE_TITLES || key == C.PLAYER_SPOILER_FREE_VODS || key == C.PLAYER_CATEGORY)
@@ -5936,6 +6021,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         return Bundle().apply {
             putString(KEY_TYPE, OFFLINE_VIDEO)
             putInt(KEY_OFFLINE_VIDEO_ID, item.id)
+            putBoolean(KEY_OFFLINE_CLIP, !item.clipId.isNullOrBlank())
             putString(KEY_URL, item.url)
             putString(KEY_CHAT_URL, item.chatUrl)
             putString(KEY_CHANNEL_ID, item.channelId)
@@ -5966,6 +6052,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         pipChatRequested = false
         seekPreview?.release()
         seekPreview = null
+        vodHeatmap?.release()
+        vodHeatmap = null
         foldImeVisible = false
         liveRewindDiscovery?.cancel()
         liveRewindStartup?.cancel()
@@ -6069,6 +6157,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         protected const val KEY_VIDEO_ID = "videoId"
         protected const val KEY_CLIP_ID = "clipId"
         protected const val KEY_OFFLINE_VIDEO_ID = "offlineVideoId"
+        protected const val KEY_OFFLINE_CLIP = "offlineClip"
         protected const val KEY_URL = "url"
         protected const val KEY_CHAT_URL = "chatUrl"
         protected const val KEY_CHANNEL_ID = "channelId"

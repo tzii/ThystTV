@@ -919,6 +919,48 @@ marks included. Clips, live and downloads request nothing.
 `VodTimeBarTest` renders the real view and checks positions, height, scrubber and
 short parts.
 
+## VoD chat activity, highlights and search
+
+`ui/player/vodheatmap/` and `ui/chat/VodChat*` hold both features. The rest of the player
+only has hooks. None of it starts a player, asks Twitch for anything extra or stores data.
+
+- `VodChatInsights`, owned by `ChatViewModel`, receives a downloaded chat file once it is
+  parsed, and each page `ChatReplayManager` loads for an online VoD. It counts messages per
+  second in `VodChatActivity`. Pages repeat after a seek, so messages count once by ID.
+- `VodHeatmap` is pure: seek-bar levels (`NaN` where chat hasn't loaded) and the peaks. A
+  peak is a 10-second window with at least 5 messages and 1.5 times the recording's average.
+  A highlight seeks to 8 seconds before its peak.
+- `VodTimeBar.setChatActivity` draws the curve under the track, scrubber and muted parts. It
+  is white in both app themes, like the track, because the controls sit on a dark scrim.
+- `VodChatArchive` is the only place that subtracts a file's start time. `startTime` (VoD
+  downloads) and `liveStartTime` (stream recordings) both end up as its `startTimeMs`.
+- `VodChatSearch` lives in the chat's view model, so the query survives a recreated view.
+  Typing waits 200 ms, a new query cancels the scan before it, and a result has at most 200
+  messages. `VodChatSearchSheet` follows the Back rules of `MissedChatSheet`: its handler is
+  registered only while the sheet is visible.
+
+`VodChatSpoilerGate` decides for both features. It is stricter than title hiding: it ignores
+whether titles are hidden, counts Spoiler-free VoDs as protection, and one protected chapter
+protects the whole recording. With a protected category, an online VoD counts as protected
+until its chapters load. They only load while a Chapters button or menu item is on, so
+without either the curve stays hidden. A download only knows the category it was listed
+under, so any protected category protects every download except clips. While protected there
+is no curve, highlights item or sample line, and search returns and counts nothing later than
+the current position. The limit is read again after a seek or a protection change, each
+second, when a scan ends and when a result is tapped. `VodChatMomentAdapter.show` removes
+rows at once, because a list diff would leave them up for a moment.
+
+Hidden users and words are left out of counts, samples and search. Online messages aren't
+kept, so after a filter change the curve of an online VoD starts over with the next page of
+chat. Clips, live streams and local rewinds have no curve. A downloaded clip with chat can
+still be searched.
+
+Search never opens inside a floating chat card, whose header would cover the query. More →
+Search chat docks floating chat first, and floating the chat closes search.
+
+`VodHeatmapTest`, `VodChatPlayerTest`, `VodChatSearchTest`, `VodChatSearchSheetTest` and
+`VodChatFileTest` cover this without a device. Renders are in `app/build/ui-previews/vod-*`.
+
 ## Required Checks For Player Work
 
 Run:

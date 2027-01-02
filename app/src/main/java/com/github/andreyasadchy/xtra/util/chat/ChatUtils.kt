@@ -17,6 +17,12 @@ object ChatUtils {
 
     const val ACTION = "\u0001ACTION"
 
+    /** The command of a raw IRC line. Searching the whole line would also find one that a viewer typed. */
+    fun parseCommand(message: String): String {
+        val line = if (message.startsWith("@")) message.substringAfter(' ') else message
+        return (if (line.startsWith(":")) line.substringAfter(' ') else line).substringBefore(' ')
+    }
+
     fun parseChatMessage(message: String, userNotice: Boolean): ChatMessage {
         val parts = message.substring(1).split(" ".toRegex(), 2)
         val prefixes = splitAndMakeMap(parts[0], ";", "=")
