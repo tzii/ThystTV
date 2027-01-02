@@ -168,6 +168,7 @@ internal class MultiStreamPlayerPool internal constructor(
         val player: MultiStreamSlotPlayer,
         var currentSlotIndex: Int,
         var loadedMediaUrl: String,
+        var isDirectAudioRendition: Boolean,
         var appliedCapHeightPx: Int,
         var appliedExactQuality: VideoQuality?,
         var boundTextureView: TextureView? = null,
@@ -297,6 +298,8 @@ internal class MultiStreamPlayerPool internal constructor(
             } else {
                 masterUrl
             }
+            val isDirectAudioRendition = effectiveCap == MultiStreamQualityPolicy.CAP_AUDIO_ONLY &&
+                targetMediaUrl != masterUrl
 
             val targetTexture = if (effectiveCap == MultiStreamQualityPolicy.CAP_AUDIO_ONLY) {
                 null
@@ -311,6 +314,7 @@ internal class MultiStreamPlayerPool internal constructor(
                     slotIndex = slotIndex,
                     mode = state.mode,
                     mediaUrl = targetMediaUrl,
+                    isDirectAudioRendition = isDirectAudioRendition,
                     capHeightPx = effectiveCap,
                     overrideQuality = slot.userOverrideQuality,
                     textureView = targetTexture,
@@ -326,11 +330,13 @@ internal class MultiStreamPlayerPool internal constructor(
                 }
                 if (existing.loadedMediaUrl != targetMediaUrl) {
                     existing.loadedMediaUrl = targetMediaUrl
+                    existing.isDirectAudioRendition = isDirectAudioRendition
                     existing.player.applyQualitySelection(effectiveCap, slot.userOverrideQuality)
                     existing.appliedCapHeightPx = effectiveCap
                     existing.appliedExactQuality = slot.userOverrideQuality
                     existing.player.loadSource(targetMediaUrl)
                 } else if (existing.appliedCapHeightPx != effectiveCap || existing.appliedExactQuality != slot.userOverrideQuality) {
+                    existing.isDirectAudioRendition = isDirectAudioRendition
                     existing.player.applyQualitySelection(effectiveCap, slot.userOverrideQuality)
                     existing.appliedCapHeightPx = effectiveCap
                     existing.appliedExactQuality = slot.userOverrideQuality
@@ -389,6 +395,7 @@ internal class MultiStreamPlayerPool internal constructor(
         slotIndex: Int,
         mode: MultiStreamMode,
         mediaUrl: String,
+        isDirectAudioRendition: Boolean,
         capHeightPx: Int,
         overrideQuality: VideoQuality?,
         textureView: TextureView?,
@@ -441,9 +448,11 @@ internal class MultiStreamPlayerPool internal constructor(
                 }
 
                 override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                    if (runtimeRef.isDirectAudioRendition) return
                     val exo = (runtimeRef.player as? ExoSlotPlayer)?.exoPlayer ?: return
                     val manifest = exo.currentManifest as? HlsManifest ?: return
                     val playlist = manifest.multivariantPlaylist
+                    if (playlist.variants.isEmpty()) return
                     val qualities = playlist.variants.mapIndexedNotNull { index, variant ->
                         val videoName = playlist.videos.find { it.groupId == variant.videoGroupId }?.name
                         val name = variant.format.toReadableQualityName(videoName, variant.url.toString(), index.toString())
@@ -479,6 +488,7 @@ internal class MultiStreamPlayerPool internal constructor(
             player = player,
             currentSlotIndex = slotIndex,
             loadedMediaUrl = mediaUrl,
+            isDirectAudioRendition = isDirectAudioRendition,
             appliedCapHeightPx = capHeightPx,
             appliedExactQuality = overrideQuality,
             boundTextureView = textureView,

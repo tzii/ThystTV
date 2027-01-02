@@ -1212,6 +1212,7 @@
     <string name="multi_stream_quality_cap_max" tools:ignore="MissingTranslation">Up to %1$dp</string>
     <string name="multi_stream_pick_for_slot" tools:ignore="MissingTranslation">Choose stream for slot %1$d</string>
     <string name="multi_stream_picker_search_hint" tools:ignore="MissingTranslation">Search live channels…</string>
+    <string name="multi_stream_clear_search" tools:ignore="MissingTranslation">Clear search</string>
     <string name="multi_stream_picker_followed" tools:ignore="MissingTranslation">Live channels you follow</string>
     <string name="multi_stream_picker_popular" tools:ignore="MissingTranslation">Popular live now</string>
     <string name="multi_stream_picker_empty" tools:ignore="MissingTranslation">No live channels available right now.</string>

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.andreyasadchy.xtra.model.VideoQuality
 import com.github.andreyasadchy.xtra.model.ui.Stream
+import com.github.andreyasadchy.xtra.ui.player.shouldReplaceCurrentQualities
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -588,6 +589,9 @@ class MultiStreamViewModel internal constructor(
         _uiState.update { current ->
             val slot = current.slots[slotIndex]
             if (slot.isEmpty) return@update current
+            if (!qualities.shouldReplaceCurrentQualities(slot.availableQualities)) {
+                return@update current
+            }
             val updated = current.slots.toMutableList()
             updated[slotIndex] = slot.copy(availableQualities = qualities)
             current.copy(slots = updated)

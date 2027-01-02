@@ -30,7 +30,7 @@
             android:layout_width="40dp"
             android:layout_height="40dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/close"
+            android:contentDescription="@string/multi_stream_clear_search"
             android:padding="8dp"
             android:src="@drawable/ic_floating_chat_close"
             android:visibility="gone"
@@ -38,8 +38,9 @@
     </LinearLayout>
 
     <FrameLayout
+        android:id="@+id/pickerListContainer"
         android:layout_width="match_parent"
-        android:layout_height="320dp"
+        android:layout_height="220dp"
         android:layout_marginTop="8dp">
 
         <androidx.recyclerview.widget.RecyclerView

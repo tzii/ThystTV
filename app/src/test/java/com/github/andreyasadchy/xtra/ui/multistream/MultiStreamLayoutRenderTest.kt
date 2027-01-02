@@ -131,11 +131,16 @@ class MultiStreamLayoutRenderTest {
         binding.multiStreamStageWrapper.layoutParams = stageLp
         binding.multiStreamChatPane.layoutParams = chatLp
 
-        // Measure + layout first so tiles get actual size for compact chrome calculation.
-        binding.root.layoutDirection = View.LAYOUT_DIRECTION_LTR
-        measureAndLayout(binding.root, widthPx, heightPx)
-
         val topBarInsetPx = (48 * context.resources.displayMetrics.density).toInt()
+        binding.multiStreamStage.topBarInsetPx = topBarInsetPx
+        if (isTv) {
+            binding.multiStreamStage.topBarFocusTargetId = binding.multiStreamModeTwo.id
+            binding.multiStreamModeTwo.nextFocusDownId = tiles[0].id
+        }
+
+        // Bind tiles first, then run a single measure+layout pass to verify stage geometry
+        // updates compact controls and top-bar margins in the same frame.
+        binding.root.layoutDirection = View.LAYOUT_DIRECTION_LTR
         for (i in 0 until MultiStreamMode.FOUR.maxSlots) {
             val slot = state.slots[i]
             val cap = MultiStreamQualityPolicy.effectiveCapHeightPx(
@@ -148,11 +153,6 @@ class MultiStreamLayoutRenderTest {
             val masked = slot.stream?.let {
                 MultiStreamSpoilerPolicy.maskStream(it, spoilerRules, hideTitlesPref = true, hideThumbnailsPref = true)
             }
-            val isTopRow = binding.multiStreamStage.currentBounds
-                .firstOrNull { it.slotIndex == i }
-                ?.let { it.top <= binding.multiStreamStage.paddingTop + 2 }
-                ?: (i == 0)
-            tiles[i].setTopBarInsetPx(if (isTopRow) topBarInsetPx else 0)
             tiles[i].bind(slot, state, cap, masked, isTv)
         }
         measureAndLayout(binding.root, widthPx, heightPx)
@@ -264,6 +264,12 @@ class MultiStreamLayoutRenderTest {
         assertEquals(tile2.id, tile1.nextFocusDownId)
         assertEquals(tile3.id, tile2.nextFocusDownId)
         assertEquals(tile1.id, tile2.nextFocusUpId)
+        assertEquals("Top-row tile routes D-pad UP to top bar", binding.multiStreamModeTwo.id, tile0.nextFocusUpId)
+        assertEquals("Top-row right tile routes D-pad UP to top bar", binding.multiStreamModeTwo.id, tile1.nextFocusUpId)
+        assertEquals("Top bar routes D-pad DOWN back to tiles", tile0.id, binding.multiStreamModeTwo.nextFocusDownId)
+        val finder = android.view.FocusFinder.getInstance()
+        assertEquals(binding.multiStreamModeTwo, finder.findNextFocus(binding.root, tile0, View.FOCUS_UP))
+        assertEquals(tile0, finder.findNextFocus(binding.root, binding.multiStreamModeTwo, View.FOCUS_DOWN))
         assertFalse("TV keeps inner overlay buttons non-focusable", tile0.binding.tileAudioBadge.isFocusable)
 
         // Slot 2 shows isolated decoder error overlay with "Try 160p" fallback button while siblings play.
@@ -393,6 +399,87 @@ class MultiStreamLayoutRenderTest {
     }
 
     @Test
+    fun `layout toggle and rotation update compact controls and top bar insets in the same pass`() {
+        val state = MultiStreamUiState(
+            mode = MultiStreamMode.FOUR,
+            layoutStyle = MultiStreamLayoutStyle.GRID,
+            focusedLargeSlotIndex = 0,
+            activeAudioSlotIndex = 0,
+            isChatVisible = false,
+            slots = listOf(
+                MultiStreamSlot(0, sampleStream(1, "Hero"), SlotPlaybackState.PLAYING),
+                MultiStreamSlot(1, sampleStream(2, "Two"), SlotPlaybackState.PLAYING),
+                MultiStreamSlot(2, sampleStream(3, "Three"), SlotPlaybackState.PLAYING),
+                MultiStreamSlot(3, sampleStream(4, "Four"), SlotPlaybackState.PLAYING),
+            ),
+        )
+        val binding = inflateAndPopulate(baseContext, state, widthPx = 360, heightPx = 800)
+        val tile0 = binding.multiStreamStage.getChildAt(0) as MultiStreamTileView
+        val tile1 = binding.multiStreamStage.getChildAt(1) as MultiStreamTileView
+
+        // In 360dp portrait 2x2 grid, tiles are ~178dp wide -> compact chrome (More shown, Swap/Promote hidden).
+        assertEquals(View.VISIBLE, tile0.binding.tileBtnMore.visibility)
+        assertEquals(View.GONE, tile0.binding.tileBtnSwap.visibility)
+        assertTrue(
+            "Top-row tile 1 has top bar margin in 2x2 grid",
+            (tile1.binding.tileTopOverlay.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin > 0,
+        )
+
+        // Toggle to 1+3 FOCUS layout WITHOUT re-binding: tile 0 expands to full width and must
+        // show Swap/Promote in the exact same measure+layout pass; tile 1 moves to bottom strip
+        // and must drop its top-bar margin immediately.
+        binding.multiStreamStage.layoutStyle = MultiStreamLayoutStyle.FOCUS
+        measureAndLayout(binding.root, 360, 800)
+        assertEquals(View.VISIBLE, tile0.binding.tileBtnSwap.visibility)
+        assertEquals(View.VISIBLE, tile0.binding.tileBtnPromote.visibility)
+        assertEquals(View.GONE, tile0.binding.tileBtnMore.visibility)
+        assertTrue("Promoted tile 0 Swap button has non-zero measured width", tile0.binding.tileBtnSwap.measuredWidth > 0)
+        assertEquals(
+            "Tile 1 moved out of top row and cleared top-bar margin immediately",
+            0,
+            (tile1.binding.tileTopOverlay.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin,
+        )
+
+        // Rotating 2-stream mode from portrait (preferWide=false) to landscape (preferWide=true)
+        // flips stacked -> side-by-side immediately.
+        binding.multiStreamStage.mode = MultiStreamMode.TWO
+        binding.multiStreamStage.layoutStyle = MultiStreamLayoutStyle.GRID
+        binding.multiStreamStage.preferWide = false
+        measureAndLayout(binding.root, 360, 800)
+        assertTrue("Portrait 2-stream is stacked", tile0.bottom < tile1.top)
+
+        binding.multiStreamStage.preferWide = true
+        measureAndLayout(binding.root, 800, 360)
+        assertTrue("Landscape 2-stream flips side-by-side", tile0.right < tile1.left)
+    }
+
+    @Test
+    fun `audio-only buffering hides audio placeholder so channel name never overlaps`() {
+        val tile = MultiStreamTileView(baseContext)
+        val bufferingState = MultiStreamUiState(
+            mode = MultiStreamMode.TWO,
+            slots = listOf(
+                MultiStreamSlot(0, sampleStream(1, "Pestily"), SlotPlaybackState.BUFFERING, qualityCapHeightPx = MultiStreamQualityPolicy.CAP_AUDIO_ONLY),
+                MultiStreamSlot(1),
+                MultiStreamSlot(2),
+                MultiStreamSlot(3),
+            ),
+        )
+        tile.bind(bufferingState.slots[0], bufferingState, MultiStreamQualityPolicy.CAP_AUDIO_ONLY, null, isTv = false)
+        assertEquals(View.VISIBLE, tile.binding.tileLoadingContainer.visibility)
+        assertEquals(View.GONE, tile.binding.tileAudioOnlyPlaceholder.visibility)
+
+        val playingState = bufferingState.copy(
+            slots = bufferingState.slots.toMutableList().apply {
+                this[0] = this[0].copy(playbackState = SlotPlaybackState.PLAYING)
+            }
+        )
+        tile.bind(playingState.slots[0], playingState, MultiStreamQualityPolicy.CAP_AUDIO_ONLY, null, isTv = false)
+        assertEquals(View.GONE, tile.binding.tileLoadingContainer.visibility)
+        assertEquals(View.VISIBLE, tile.binding.tileAudioOnlyPlaceholder.visibility)
+    }
+
+    @Test
     fun `More popup includes Multi-stream action and Italian strings resolve cleanly`() {
         val moreView = LayoutInflater.from(baseContext).inflate(R.layout.player_settings, null)
         val multiAction = moreView.findViewById<TextView>(R.id.menuMultiStream)
@@ -402,6 +489,7 @@ class MultiStreamLayoutRenderTest {
         val itContext = baseContext.createConfigurationContext(itConfig)
         assertEquals("Aggiungi stream", itContext.getString(R.string.multi_stream_add_stream))
         assertEquals("1 grande + 3 piccoli", itContext.getString(R.string.multi_stream_layout_focus))
+        assertEquals("Cancella ricerca", itContext.getString(R.string.multi_stream_clear_search))
     }
 
     private fun measureAndLayout(view: View, widthPx: Int, heightPx: Int) {

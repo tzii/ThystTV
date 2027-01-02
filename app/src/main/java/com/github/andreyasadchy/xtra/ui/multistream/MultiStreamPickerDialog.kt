@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * In-view stream picker for adding or replacing a Multi-Stream slot from followed live channels,
@@ -67,6 +68,16 @@ internal class MultiStreamPickerDialog(
         binding.pickerRecycler.layoutManager = LinearLayoutManager(context)
         binding.pickerRecycler.itemAnimator = null
         binding.pickerRecycler.adapter = adapter
+
+        // Size the list viewport to the current screen height so AlertDialog never clips the
+        // RecyclerView on 1080p Android TV (540dp tall) or landscape phones, keeping TV focus in view.
+        val density = context.resources.displayMetrics.density
+        val screenHeightPx = context.resources.displayMetrics.heightPixels
+        val listHeightPx = (screenHeightPx * if (isTv) 0.36f else 0.42f).roundToInt()
+            .coerceIn((140f * density).roundToInt(), (320f * density).roundToInt())
+        binding.pickerListContainer.layoutParams = binding.pickerListContainer.layoutParams.apply {
+            height = listHeightPx
+        }
 
         binding.pickerSearchInput.doAfterTextChanged { editable ->
             val query = editable?.toString().orEmpty()

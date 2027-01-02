@@ -4238,7 +4238,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             title = live?.title ?: args.getString(KEY_TITLE),
             thumbnailURL = live?.thumbnailURL,
             createdAt = live?.createdAt ?: args.getString(KEY_STARTED_AT),
-            viewerCount = live?.viewerCount,
+            viewerCount = live?.viewerCount ?: args.getInt(KEY_VIEWER_COUNT, -1).takeIf { it >= 0 },
             tags = live?.tags,
         )
         (activity as? MainActivity)?.openMultiStream(current)

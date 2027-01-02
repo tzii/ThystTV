@@ -347,6 +347,7 @@ class MultiStreamActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         applySystemBarsForCurrentPosture()
+        updateAdaptiveChatAndStageLayout(viewModel.uiState.value, newConfig)
         binding.multiStreamBody.post {
             updateAdaptiveChatAndStageLayout(viewModel.uiState.value)
         }
@@ -357,6 +358,22 @@ class MultiStreamActivity : AppCompatActivity() {
             bumpOverlayAutoHide()
             val state = viewModel.uiState.value
             val focused = currentFocus
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && event.repeatCount == 0) {
+                val tileIdx = focusedTileIndex()
+                if (tileIdx != null &&
+                    focused === tileViews.getOrNull(tileIdx) &&
+                    binding.multiStreamStage.isTopRowSlot(tileIdx)
+                ) {
+                    if (!binding.multiStreamTopBar.isVisible) {
+                        viewModel.setOverlayControlsVisible(true)
+                        binding.multiStreamTopBar.isVisible = true
+                    }
+                    if (!binding.multiStreamModeTwo.requestFocus()) {
+                        binding.multiStreamModeTwo.post { binding.multiStreamModeTwo.requestFocus() }
+                    }
+                    return true
+                }
+            }
             val chatFocused = focused != null && isDescendantOf(focused, binding.multiStreamChatPane)
             // Back routes through onBackPressedDispatcher (not handled here) so ChatFragment's
             // emote-menu callback runs before MultiStreamActivity closes chat or exits.
@@ -462,6 +479,8 @@ class MultiStreamActivity : AppCompatActivity() {
         }
 
         if (isTv) {
+            binding.multiStreamStage.topBarFocusTargetId = binding.multiStreamModeTwo.id
+            val firstTileId = tileViews.firstOrNull()?.id ?: View.NO_ID
             listOf(
                 binding.multiStreamBack,
                 binding.multiStreamModeTwo,
@@ -470,8 +489,11 @@ class MultiStreamActivity : AppCompatActivity() {
                 binding.multiStreamMuteAll,
                 binding.multiStreamChatToggle,
                 binding.multiStreamAddStream,
-                binding.multiStreamChatClose,
-            ).forEach { it.applyTvFocusOutline() }
+            ).forEach {
+                it.applyTvFocusOutline()
+                it.nextFocusDownId = firstTileId
+            }
+            binding.multiStreamChatClose.applyTvFocusOutline()
         }
     }
 
@@ -582,6 +604,7 @@ class MultiStreamActivity : AppCompatActivity() {
             if (state.isChatVisible) R.string.hide_chat else R.string.show_chat
         )
         binding.multiStreamChatToggle.isVisible = !prefs().getBoolean(C.CHAT_DISABLE, false)
+        binding.multiStreamAddStream.isVisible = state.mode == MultiStreamMode.TWO || state.hasEmptyVisibleSlot
 
         val (winW, winH) = stableWindowSizeDp()
         binding.multiStreamStage.preferWide = MultiStreamLayoutPolicy.isWideFormFactor(winW, winH, isTv)
@@ -595,15 +618,11 @@ class MultiStreamActivity : AppCompatActivity() {
             binding.multiStreamTopBar.height.takeIf { it > 0 }
                 ?: (48 * resources.displayMetrics.density).roundToInt()
         } else 0
+        binding.multiStreamStage.topBarInsetPx = topBarInsetPx
         for (index in 0 until MultiStreamMode.FOUR.maxSlots) {
             val slot = state.slots[index]
             val cap = viewModel.effectiveCapForSlot(index)
             val spoiler = slot.stream?.let { MultiStreamSpoilerPolicy.maskStream(it, appPrefs) }
-            val isTopRow = binding.multiStreamStage.currentBounds
-                .firstOrNull { it.slotIndex == index }
-                ?.let { it.top <= binding.multiStreamStage.paddingTop + 2 }
-                ?: (index == 0)
-            tileViews[index].setTopBarInsetPx(if (isTopRow) topBarInsetPx else 0)
             tileViews[index].bind(
                 slot = slot,
                 state = state,
@@ -625,30 +644,48 @@ class MultiStreamActivity : AppCompatActivity() {
     }
 
     /** Returns the unshrunk window width & height in dp (unaffected by IME keyboard insets). */
-    private fun stableWindowSizeDp(): Pair<Int, Int> {
+    private fun stableWindowSizeDp(config: Configuration = resources.configuration): Pair<Int, Int> {
+        val cfgW = config.screenWidthDp
+        val cfgH = config.screenHeightDp
+        if (cfgW > 0 && cfgH > 0) {
+            return cfgW to cfgH
+        }
         val density = resources.displayMetrics.density.coerceAtLeast(0.5f)
         val bounds = runCatching {
             WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(this).bounds
         }.getOrNull()
-        val widthDp = bounds?.width()?.takeIf { it > 0 }?.let { (it / density).roundToInt() }
-            ?: resources.configuration.screenWidthDp
-        val heightDp = bounds?.height()?.takeIf { it > 0 }?.let { (it / density).roundToInt() }
-            ?: resources.configuration.screenHeightDp
+        val widthDp = bounds?.width()?.takeIf { it > 0 }?.let { (it / density).roundToInt() } ?: cfgW
+        val heightDp = bounds?.height()?.takeIf { it > 0 }?.let { (it / density).roundToInt() } ?: cfgH
         return widthDp to heightDp
     }
 
-    private fun updateAdaptiveChatAndStageLayout(state: MultiStreamUiState) {
+    private fun updateAdaptiveChatAndStageLayout(
+        state: MultiStreamUiState,
+        config: Configuration = resources.configuration,
+    ) {
+        val isTv = isTelevision()
+        val (winW, winH) = stableWindowSizeDp(config)
+        binding.multiStreamStage.preferWide = MultiStreamLayoutPolicy.isWideFormFactor(winW, winH, isTv)
+        binding.multiStreamTitle.text = if (winW < 420) {
+            "${state.populatedVisibleCount}/${state.mode.maxSlots}"
+        } else {
+            getString(
+                R.string.multi_stream_title_count,
+                state.populatedVisibleCount,
+                state.mode.maxSlots,
+            )
+        }
+
         val body = binding.multiStreamBody
         val width = body.width
         val height = body.height
         val hasActive = state.activeSlot != null
         val chatAllowed = !prefs().getBoolean(C.CHAT_DISABLE, false)
-        val (winW, winH) = stableWindowSizeDp()
         val placement = MultiStreamLayoutPolicy.computeChatPlacement(
             containerWidthPx = width,
             containerHeightPx = height,
             density = resources.displayMetrics.density,
-            isTv = isTelevision(),
+            isTv = isTv,
             isChatVisible = state.isChatVisible && chatAllowed,
             hasActiveStream = hasActive,
             windowWidthDp = winW,

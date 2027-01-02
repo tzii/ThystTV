@@ -449,6 +449,32 @@ class MultiStreamViewModelTest {
         assertEquals(SlotPlaybackState.LOADING, viewModel.uiState.value.slots[0].playbackState)
     }
 
+    @Test
+    fun `audio-only media playlist quality update does not overwrite discovered video and audio URLs`() = runTest {
+        viewModel.setSlotStream(0, sampleStream(1))
+        advanceUntilIdle()
+        val masterQualities = listOf(
+            VideoQuality("auto"),
+            VideoQuality("720p60", "avc1", "https://u/720", 3000, 720, 60f),
+            VideoQuality("360p", "avc1", "https://u/360", 800, 360, 30f),
+            VideoQuality("audio_only", "mp4a", "https://u/audio.m3u8", 128, null, null),
+        )
+        viewModel.onSlotQualitiesAvailable(0, masterQualities)
+        viewModel.setSlotQualityCap(0, MultiStreamQualityPolicy.CAP_AUDIO_ONLY)
+
+        // Switching to the direct audio_only HLS media playlist produces a synthetic list with no
+        // video renditions and no audio_only URL; it must NOT replace masterQualities (which would
+        // trigger an infinite master <-> audio_only reload loop).
+        viewModel.onSlotQualitiesAvailable(0, listOf(VideoQuality("auto"), VideoQuality("audio_only")))
+
+        val retained = viewModel.uiState.value.slots[0].availableQualities
+        assertEquals(masterQualities, retained)
+        assertEquals(
+            "https://u/audio.m3u8",
+            MultiStreamQualityPolicy.pickBestMatchingQuality(retained, MultiStreamQualityPolicy.CAP_AUDIO_ONLY)?.url,
+        )
+    }
+
     private class FakeMultiStreamResolver : MultiStreamStreamResolver {
         val resolveCalls = mutableMapOf<String, Int>()
         val lastBypassProxy = mutableMapOf<String, Boolean>()

@@ -70,9 +70,33 @@ class MultiStreamStageLayout @JvmOverloads constructor(
             }
         }
 
+    /** Height of the overlaid activity top bar (0 when hidden), applied to top-row tiles before measure. */
+    var topBarInsetPx: Int = 0
+        set(value) {
+            val coerced = value.coerceAtLeast(0)
+            if (field != coerced) {
+                field = coerced
+                requestLayout()
+            }
+        }
+
+    /** View ID inside the overlaid top bar that D-pad UP from top-row tiles should focus on Android TV. */
+    var topBarFocusTargetId: Int = View.NO_ID
+        set(value) {
+            if (field != value) {
+                field = value
+                wireDirectionalFocus(lastBounds)
+            }
+        }
+
     private var lastBounds: List<MultiStreamLayoutPolicy.TileBounds> = emptyList()
 
     val currentBounds: List<MultiStreamLayoutPolicy.TileBounds> get() = lastBounds
+
+    fun isTopRowSlot(slotIndex: Int): Boolean {
+        val bound = lastBounds.firstOrNull { it.slotIndex == slotIndex } ?: return slotIndex == 0
+        return bound.top <= paddingTop + 2
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -105,6 +129,12 @@ class MultiStreamStageLayout @JvmOverloads constructor(
             val tileBound = adjustedBounds.firstOrNull { it.slotIndex == index }
             if (index < visibleCount && tileBound != null) {
                 if (child.visibility != View.VISIBLE) child.visibility = View.VISIBLE
+                val isTopRow = tileBound.top <= paddingTop + 2
+                (child as? MultiStreamTileView)?.applyLayoutGeometry(
+                    widthPx = tileBound.width,
+                    heightPx = tileBound.height,
+                    topBarInsetPx = if (isTopRow) topBarInsetPx else 0,
+                )
                 child.measure(
                     MeasureSpec.makeMeasureSpec(tileBound.width, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(tileBound.height, MeasureSpec.EXACTLY),
@@ -145,11 +175,13 @@ class MultiStreamStageLayout @JvmOverloads constructor(
                 .filter { it.slotIndex != b.slotIndex && it.top >= b.bottom - 2 }
                 .minByOrNull { abs((it.left + it.width / 2) - cx) * 2 + (it.top - b.bottom) }
                 ?.let { getChildAt(it.slotIndex).id } ?: View.NO_ID
-            // Leave nextFocusUpId unset for top-row tiles so D-pad UP naturally reaches the top toolbar.
-            view.nextFocusUpId = visible
+            // Top-row tiles route D-pad UP explicitly into the overlaid top toolbar since spatial
+            // focus search does not consider an overlapping bar to be strictly above the stage.
+            val tileAboveId = visible
                 .filter { it.slotIndex != b.slotIndex && it.bottom <= b.top + tileGapPx + 2 }
                 .minByOrNull { abs((it.left + it.width / 2) - cx) * 2 + (b.top - it.bottom) }
-                ?.let { getChildAt(it.slotIndex).id } ?: View.NO_ID
+                ?.let { getChildAt(it.slotIndex).id }
+            view.nextFocusUpId = tileAboveId ?: topBarFocusTargetId
         }
     }
 }

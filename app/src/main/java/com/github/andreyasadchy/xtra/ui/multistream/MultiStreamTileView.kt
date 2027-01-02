@@ -61,6 +61,8 @@ class MultiStreamTileView @JvmOverloads constructor(
     private var lastPopulated: Boolean = false
     private var lastIsError: Boolean = false
     private var lastShowStepDown: Boolean = false
+    private var lastMeasuredWidthPx: Int = 0
+    private var lastMeasuredHeightPx: Int = 0
 
     private val borderDrawable = GradientDrawable().apply {
         setColor(Color.TRANSPARENT)
@@ -155,9 +157,30 @@ class MultiStreamTileView @JvmOverloads constructor(
         }
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        updateCompactChrome(w, h)
+    /**
+     * Applies this tile's exact target size and top-bar clearance BEFORE the measure/layout pass
+     * runs so compact button visibilities and top-bar margins always take effect in the same frame.
+     */
+    fun applyLayoutGeometry(widthPx: Int, heightPx: Int, topBarInsetPx: Int) {
+        lastMeasuredWidthPx = widthPx
+        lastMeasuredHeightPx = heightPx
+        val lp = binding.tileTopOverlay.layoutParams as FrameLayout.LayoutParams
+        val targetMargin = topBarInsetPx.coerceAtLeast(0)
+        if (lp.topMargin != targetMargin) {
+            lp.topMargin = targetMargin
+        }
+        updateCompactChrome(widthPx, heightPx)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        if (w > 0 && h > 0) {
+            lastMeasuredWidthPx = w
+            lastMeasuredHeightPx = h
+            updateCompactChrome(w, h)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     fun bind(
@@ -189,13 +212,14 @@ class MultiStreamTileView @JvmOverloads constructor(
         binding.tileBorderOverlay.invalidate()
 
         // Layer visibility
+        val isLoading = isPopulated &&
+            (slot.playbackState == SlotPlaybackState.LOADING || slot.playbackState == SlotPlaybackState.BUFFERING)
         binding.tileEmptyContainer.isVisible = !isPopulated
         binding.tileAspectFrame.isVisible = isPopulated && !lastIsError &&
             effectiveCapHeightPx != MultiStreamQualityPolicy.CAP_AUDIO_ONLY
-        binding.tileAudioOnlyPlaceholder.isVisible = isPopulated && !lastIsError &&
+        binding.tileAudioOnlyPlaceholder.isVisible = isPopulated && !lastIsError && !isLoading &&
             effectiveCapHeightPx == MultiStreamQualityPolicy.CAP_AUDIO_ONLY
-        binding.tileLoadingContainer.isVisible = isPopulated &&
-            (slot.playbackState == SlotPlaybackState.LOADING || slot.playbackState == SlotPlaybackState.BUFFERING)
+        binding.tileLoadingContainer.isVisible = isLoading
         binding.tileErrorContainer.isVisible = lastIsError
 
         if (!isPopulated) {
@@ -288,7 +312,10 @@ class MultiStreamTileView @JvmOverloads constructor(
         binding.tileTopOverlay.isVisible = showOverlays
         val showBottomActionBar = showOverlays && !isTv && !lastIsError
         binding.tileBottomOverlay.isVisible = showBottomActionBar
-        updateCompactChrome(width, height)
+        updateCompactChrome(
+            lastMeasuredWidthPx.takeIf { it > 0 } ?: width,
+            lastMeasuredHeightPx.takeIf { it > 0 } ?: height,
+        )
 
         contentDescription = if (isAudible) {
             context.getString(R.string.multi_stream_tile_active_cd, channelName)
