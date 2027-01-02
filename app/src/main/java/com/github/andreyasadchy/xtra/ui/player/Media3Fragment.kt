@@ -40,6 +40,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
+import com.github.andreyasadchy.xtra.repository.VodPositionOwner
 import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.model.VideoQuality
 import com.github.andreyasadchy.xtra.model.ui.Clip
@@ -499,10 +500,19 @@ class Media3Fragment : PlayerFragment() {
         pendingSourceStart = start
     }
 
-    override fun isLiveRewindPlaybackReady(): Boolean = player?.let {
-        it.playbackState == Player.STATE_READY &&
-            it.currentMediaItem?.mediaId == "video:${arguments?.getString(KEY_VIDEO_ID)}"
-    } == true
+    internal override fun twitchHandoffPosition(): Long? =
+        if (acceptedStart) super.twitchHandoffPosition() else null
+
+    private fun matchesVodItem() = player?.currentMediaItem?.mediaId == "video:${arguments?.getString(KEY_VIDEO_ID)}"
+
+    internal override fun confirmVodOwner(owner: VodPositionOwner) {
+        if (acceptedStart) sourceRequest?.let { PlaybackSessionOwner.confirmVodOwner(it, owner) }
+    }
+
+    override fun ownsVodSource(): Boolean = acceptedStart && matchesVodItem()
+
+    override fun isLiveRewindPlaybackReady(): Boolean =
+        player?.playbackState == Player.STATE_READY && matchesVodItem()
 
     private var currentAdPlaylistUrl: String? = null
 
@@ -556,6 +566,7 @@ class Media3Fragment : PlayerFragment() {
 
     override fun startVideo(url: String?, playbackPosition: Long?, multivariantPlaylist: Boolean) {
         if (player == null) return deferSourceStart { startVideo(url, playbackPosition, multivariantPlaylist) }
+        VodResumePolicy.recordStart(requireArguments(), playbackPosition ?: 0L)
         player?.let { player ->
             if (!isRemotePlayback()) applyVideoOutput(player)
             sendSourceCommand(
@@ -627,12 +638,16 @@ class Media3Fragment : PlayerFragment() {
             val sourceCommand = SessionCommand(command.customAction, Bundle(command.customExtras).apply {
                 putString(PlaybackService.SOURCE_REQUEST, request)
                 val args = arguments
-                if (command.customAction == PlaybackService.START_VIDEO &&
-                    args?.getBoolean(TvResumeStore.ARG_USE_CHECKPOINT) == true
-                ) {
-                    putString(TvResumeStore.ARG_OWNER, args.getString(TvResumeStore.ARG_OWNER))
-                    putString(TvResumeStore.ARG_PREVIOUS_SOURCE, sourceRequest.takeIf { acceptedStart })
-                    putInt(TvResumeStore.ARG_DURATION, args.getInt(KEY_DURATION_SECONDS))
+                if (command.customAction == PlaybackService.START_VIDEO && args != null) {
+                    val checkpoint = args.getBoolean(TvResumeStore.ARG_USE_CHECKPOINT)
+                    if (checkpoint || VodResumePolicy.syncStart(args)) {
+                        // A retained item with the same video ID can belong to another account.
+                        putString(TvResumeStore.ARG_PREVIOUS_SOURCE, sourceRequest.takeIf { acceptedStart })
+                    }
+                    if (checkpoint) {
+                        putString(TvResumeStore.ARG_OWNER, args.getString(TvResumeStore.ARG_OWNER))
+                        putInt(TvResumeStore.ARG_DURATION, args.getInt(KEY_DURATION_SECONDS))
+                    }
                 }
             })
             invalidateVodTokenFallback()
@@ -644,12 +659,15 @@ class Media3Fragment : PlayerFragment() {
             pendingSourceStart = null
             // A new source is not owned until the service accepts it.
             acceptedStart = false
+            PlaybackSessionOwner.offerVodOwner(request,
+                if (command.customAction == PlaybackService.START_VIDEO) vodOwner() else null)
             sourceCommands.send(it, sourceCommand)
         }
     }
 
     private fun acceptSourceStart() {
         acceptedStart = true
+        vodOwner()?.let(::confirmVodOwner)
         if (onlineVod) restorePlaybackQuality()
         applyPendingAudioOnly()
     }

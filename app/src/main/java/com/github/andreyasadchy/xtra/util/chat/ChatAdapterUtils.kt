@@ -61,6 +61,9 @@ object ChatAdapterUtils {
         var wasMentioned = false
         var translated = false
         var builderIndex = 0
+        val systemText = chatMessage.systemMsg?.takeIf { it.isNotBlank() } ?: chatMessage.watchStreak?.let {
+            itemView.resources.getQuantityString(R.plurals.twitch_watch_streak, it, chatMessage.userName ?: chatMessage.userLogin.orEmpty(), it)
+        }
         when {
             chatMessage.isReply -> {
                 val userName = if (chatMessage.reply?.userName != null && chatMessage.reply.userLogin != null && !chatMessage.reply.userLogin.equals(chatMessage.reply.userName, true)) {
@@ -85,7 +88,7 @@ object ChatAdapterUtils {
                 }
                 itemView.setBackgroundResource(0)
             }
-            chatMessage.message.isNullOrBlank() && (chatMessage.systemMsg != null || chatMessage.reward?.title != null) -> {
+            chatMessage.message.isNullOrBlank() && (systemText != null || chatMessage.reward?.title != null) -> {
                 if (chatMessage.timestamp != null && enableTimestamps) {
                     val timestamp = TwitchApiHelper.getTimestamp(chatMessage.timestamp, timestampFormat)
                     if (timestamp != null) {
@@ -94,11 +97,11 @@ object ChatAdapterUtils {
                         builderIndex += timestamp.length + 1
                     }
                 }
-                if (chatMessage.systemMsg != null) {
-                    builder.append(chatMessage.systemMsg)
-                    builder.setSpan(ForegroundColorSpan(getSavedColor("#999999", savedColors, useReadableColors, isLightTheme)), builderIndex, builderIndex + chatMessage.systemMsg.length, SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (systemText != null) {
+                    builder.append(systemText)
+                    builder.setSpan(ForegroundColorSpan(getSavedColor("#999999", savedColors, useReadableColors, isLightTheme)), builderIndex, builderIndex + systemText.length, SPAN_EXCLUSIVE_EXCLUSIVE)
                     if (showSystemMessageEmotes) {
-                        prepareEmotes(chatMessage, chatMessage.systemMsg, builder, builderIndex, images, imageClick, useReadableColors, isLightTheme, enableOverlayEmotes, useBoldNames, loggedInUser, chatUrl, getEmoteBytes, savedColors, localTwitchEmotes, showPersonalEmotes, personalEmoteSets, null, thirdPartyEmotes, cheerEmotes, savedLocalTwitchEmotes, savedLocalCheerEmotes, savedLocalEmotes)
+                        prepareEmotes(chatMessage, systemText, builder, builderIndex, images, imageClick, useReadableColors, isLightTheme, enableOverlayEmotes, useBoldNames, loggedInUser, chatUrl, getEmoteBytes, savedColors, localTwitchEmotes, showPersonalEmotes, personalEmoteSets, null, thirdPartyEmotes, cheerEmotes, savedLocalTwitchEmotes, savedLocalCheerEmotes, savedLocalEmotes)
                     }
                     builderIndex = builder.length
                     if (chatMessage.translatedMessage != null) {
@@ -149,15 +152,19 @@ object ChatAdapterUtils {
                 itemView.setBackgroundResource(0)
             }
             else -> {
-                if (chatMessage.systemMsg != null) {
-                    builder.append("${chatMessage.systemMsg}\n")
-                    builderIndex += chatMessage.systemMsg.length + 1
+                if (systemText != null) {
+                    builder.append("${systemText}\n")
+                    builderIndex += systemText.length + 1
                 } else {
                     if (chatMessage.msgId != null) {
                         val msgId = TwitchApiHelper.getMessageIdString(chatMessage.msgId) ?: chatMessage.msgId
                         builder.append("$msgId\n")
                         builderIndex += msgId.length + 1
                     }
+                }
+                chatMessage.bits?.takeIf { it > 0 }?.let {
+                    builder.append(itemView.resources.getQuantityString(R.plurals.twitch_cheer, it, it)).append('\n')
+                    builderIndex = builder.length
                 }
                 if (chatMessage.isFirst && firstMsgVisibility == 0) {
                     builder.append("$firstChatMsg\n")
@@ -360,7 +367,7 @@ object ChatAdapterUtils {
                 when {
                     chatMessage.isFirst && firstMsgVisibility < 2 -> itemView.setBackgroundResource(R.color.chatMessageFirst)
                     chatMessage.reward?.id != null && firstMsgVisibility < 2 -> itemView.setBackgroundResource(R.color.chatMessageReward)
-                    chatMessage.systemMsg != null || chatMessage.msgId != null -> itemView.setBackgroundResource(R.color.chatMessageNotice)
+                    systemText != null || chatMessage.msgId != null -> itemView.setBackgroundResource(R.color.chatMessageNotice)
                     wasMentioned -> itemView.setBackgroundResource(R.color.chatMessageMention)
                     else -> itemView.setBackgroundResource(0)
                 }

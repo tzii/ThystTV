@@ -23,4 +23,6 @@ class ChatMessage(
     var translatedMessage: String? = null,
     var translationFailed: Boolean = false,
     var messageLanguage: String? = null,
+    val watchStreak: Int? = null,
+    val activityChannelId: String? = null,
 )

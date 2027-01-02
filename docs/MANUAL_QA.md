@@ -1700,6 +1700,41 @@ bright and dark video. Repeat the core rows with an RTL language.
 - [ ] With Keep casting after exit enabled, leave while a replacement source is starting on the receiver, then end the receiver session. Check the phone stays silent. Repeat through sign-out while casting and check the receiver can still be stopped.
 - [ ] Check live and VoD, switching, minimize/restore, close/reopen, PiP/background, speed/quality, gestures and floating chat. Confirm foss local playback behaves as before.
 
+### Continue on Twitch and progress refresh
+
+- [ ] Open **More → Continue on Twitch** on a channel and on a paused VoD. Decode
+  each QR. Check the public login or video ID and whole second, including zero.
+  Verify **Close** starts focused, OK dismisses once and Back dismisses without
+  minimizing. Repeat at large text size. Verify shielded VoDs hide this action.
+- [ ] On a phone, share and open a timed link, including in the official app if
+  installed. Check the receiving account separately. No account data travels in the URL.
+- [ ] With consent enabled, advance a recording on Twitch while the older Android
+  player remains open. Close immediately and repeat after 15 seconds. Check the
+  newer Twitch position survives, then advance Android by over ten seconds beyond
+  it and verify an eligible pause saves. Repeat offline and after an account switch.
+- [ ] Leave a shared local position ahead of another viewer's Twitch history.
+  Switch accounts, opt in separately, open the same video and close. Check
+  that Twitch keeps the second viewer's position. Repeat with an older save
+  of unknown origin. Check that a verified new start can still upload.
+- [ ] Pause while a previous source is still attached, then after the new
+  video starts. Only the accepted video should sync. Revoke consent before
+  a queued upload sends and verify Twitch does not change.
+- [ ] On the platform player, leave recording A at ten minutes. Open an
+  unwatched B with a slow playlist, close during loading and repeat with a
+  retry. B must neither resume at ten minutes nor upload that position.
+- [ ] Background a verified recording for a minute, swipe the app away and
+  reopen. Watch 20 more seconds and pause. Check that Twitch advances.
+  Repeat with a sleep timer, then with uploads off and verify Twitch stays
+  unchanged. Switch accounts during playback and check neither account
+  inherits another viewer's position.
+- [ ] On a slow connection, open a partly watched recording and go Home as soon
+  as sound starts, before Twitch's position loads. Swipe the app away after a
+  minute, reopen online, watch 20 seconds and pause. Check that Twitch advances.
+- [ ] Compare an already shared streak and Cheer in live chat on the same account
+  and channel. No purchase is required. Confirm a different room, another account
+  and historical messages cannot supply the viewer's personal summary. Local day
+  counts stay independent of Twitch's broadcast streak.
+
 ## Evidence
 
 Screenshots, videos, logs, or APK links:

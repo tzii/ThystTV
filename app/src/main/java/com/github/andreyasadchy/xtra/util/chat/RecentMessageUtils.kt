@@ -9,6 +9,8 @@ import com.github.andreyasadchy.xtra.model.chat.ChannelPointReward
 import com.github.andreyasadchy.xtra.model.chat.ChatMessage
 import com.github.andreyasadchy.xtra.model.chat.Reply
 import com.github.andreyasadchy.xtra.model.chat.TwitchEmote
+import com.github.andreyasadchy.xtra.model.chat.eventCount
+import com.github.andreyasadchy.xtra.model.chat.watchStreak
 import com.github.andreyasadchy.xtra.util.TwitchApiHelper
 import kotlin.collections.set
 
@@ -23,13 +25,17 @@ object RecentMessageUtils {
             null
         }
         val systemMsg = prefixes["system-msg"]?.replace("\\s", " ")
+        val streak = prefixes.watchStreak(userNotice)
         val msgIndex = messageInfo.indexOf(" ", messageInfo.indexOf("#", messageInfo.indexOf(":") + 1) + 1)
         return if (msgIndex == -1 && userNotice) { // no user message & is user notice
             ChatMessage(
+                id = prefixes["id"],
+                msgId = prefixes["msg-id"],
+                watchStreak = streak,
                 userId = prefixes["user-id"],
                 userLogin = userLogin,
                 userName = prefixes["display-name"]?.replace("\\s", " "),
-                systemMsg = systemMsg ?: messageInfo,
+                systemMsg = systemMsg ?: messageInfo.takeIf { streak == null },
                 timestamp = prefixes["tmi-sent-ts"]?.toLong(),
                 fullMsg = message
             )
@@ -77,7 +83,8 @@ object RecentMessageUtils {
                 badges = badgesList,
                 isAction = isAction,
                 isFirst = prefixes["first-msg"] == "1",
-                bits = prefixes["bits"]?.toIntOrNull(),
+                bits = prefixes["bits"].eventCount(),
+                watchStreak = streak,
                 systemMsg = systemMsg,
                 msgId = prefixes["msg-id"],
                 reward = prefixes["custom-reward-id"]?.let { ChannelPointReward(id = it) },

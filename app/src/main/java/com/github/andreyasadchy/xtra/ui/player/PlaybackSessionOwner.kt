@@ -5,6 +5,7 @@ import androidx.annotation.MainThread
 import androidx.core.content.edit
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.Player
+import com.github.andreyasadchy.xtra.repository.VodPositionOwner
 import com.github.andreyasadchy.xtra.util.C
 import java.lang.ref.WeakReference
 
@@ -14,18 +15,50 @@ internal object PlaybackSessionOwner {
     private var owner: WeakReference<Player>? = null
     private var bridge: WeakReference<PlayerCastBridge>? = null
     private var castStopper: (() -> Unit)? = null
+    private var confirmOwner: ((String, VodPositionOwner) -> Unit)? = null
+    private var offeredOwner: Pair<String, VodPositionOwner>? = null
     private var stoppedRequest: String? = null
     @Volatile
     private var taskRemoved: Boolean = false
 
-    fun register(player: Player, castBridge: PlayerCastBridge? = null, stopCasting: (() -> Unit)? = null) {
+    fun register(
+        player: Player,
+        castBridge: PlayerCastBridge? = null,
+        stopCasting: (() -> Unit)? = null,
+        confirmVodOwner: ((String, VodPositionOwner) -> Unit)? = null,
+    ) {
         owner = WeakReference(player)
         bridge = castBridge?.let(::WeakReference)
         castStopper = stopCasting
+        confirmOwner = confirmVodOwner
     }
 
     fun unregister(player: Player) {
-        if (owner?.get() === player) { owner = null; bridge = null; castStopper = null }
+        if (owner?.get() === player) {
+            owner = null
+            bridge = null
+            castStopper = null
+            confirmOwner = null
+        }
+    }
+
+    /**
+     * Leaves the viewer for the service to collect when it accepts [request]. The screen can stop
+     * before that result returns, and background playback must still know whose position it saves.
+     */
+    fun offerVodOwner(request: String, owner: VodPositionOwner?) {
+        offeredOwner = owner?.let { request to it }
+    }
+
+    fun takeVodOwner(request: String?): VodPositionOwner? {
+        val offered = offeredOwner?.takeIf { it.first == request } ?: return null
+        offeredOwner = null
+        return offered.second
+    }
+
+    /** In-process only. Never put the account identity into public MediaSession metadata. */
+    fun confirmVodOwner(request: String, verified: VodPositionOwner) {
+        confirmOwner?.invoke(request, verified)
     }
 
     fun markTaskRemoved() {

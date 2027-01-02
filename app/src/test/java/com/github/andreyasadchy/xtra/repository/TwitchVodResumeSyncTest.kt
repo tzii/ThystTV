@@ -18,6 +18,120 @@ class TwitchVodResumeSyncTest {
 
     private val account = TwitchVodResumeRepository.Account("42", mapOf("Authorization" to "OAuth tok", "Client-ID" to "cid"))
 
+    @Test fun `a newer web position wins when an older player closes and a later forward pause can still save`() = runTest {
+        var now = 0L
+        var remote: Long? = null
+        var reads = 0
+        val writes = mutableListOf<Long>()
+        val sync = TwitchVodResumeSync(
+            readOp = { _, id, _ -> reads++; TwitchVodResumeRepository.Position(id, remote) },
+            writeOp = { _, _, seconds, _ -> writes.add(seconds); seconds },
+            currentAccountIdProvider = { account.id },
+            accountSnapshotProvider = { account },
+            clockMs = { now },
+            dispatcher = StandardTestDispatcher(testScheduler),
+        )
+        sync.readPosition("1").getOrThrow()
+        fun pause(seconds: Long) {
+            assertTrue(sync.enqueueWrite(TwitchVodResumeSync.WriteRequest(account, "1", seconds)))
+            advanceUntilIdle()
+        }
+        pause(25)
+        assertEquals(2, reads)
+        now = 60_000
+        remote = 180L
+        pause(80)
+        assertEquals(180L, sync.acceptedBaselineSeconds(account.id, "1"))
+        pause(189)
+        pause(190)
+        assertEquals(4, reads)
+        assertEquals(listOf(25L, 190L), writes)
+    }
+
+    @Test fun `even an immediate close needs a successful fresh read before uploading`() = runTest {
+        var now = 0L
+        var reads = 0
+        val writes = mutableListOf<Long>()
+        val sync = TwitchVodResumeSync(
+            readOp = { _, id, _ ->
+                when (++reads) {
+                    1 -> TwitchVodResumeRepository.Position(id, 20L)
+                    2 -> throw TwitchVodResumeRepository.ResumeException(TwitchVodResumeRepository.Failure.NETWORK)
+                    else -> TwitchVodResumeRepository.Position(id, 180L)
+                }
+            },
+            writeOp = { _, _, seconds, _ -> writes += seconds; seconds },
+            currentAccountIdProvider = { account.id },
+            accountSnapshotProvider = { account },
+            clockMs = { now },
+            dispatcher = StandardTestDispatcher(testScheduler),
+        )
+        assertEquals(20L, sync.readPosition("1").getOrThrow().seconds)
+        for (elapsed in listOf(0L, 14_999L)) {
+            now = elapsed
+            assertTrue(sync.enqueueWrite(TwitchVodResumeSync.WriteRequest(account, "1", 30L)))
+            advanceUntilIdle()
+            assertTrue(writes.isEmpty())
+        }
+        assertEquals(3, reads)
+        assertEquals(180L, sync.acceptedBaselineSeconds(account.id, "1"))
+    }
+
+    @Test fun `credentials changed during a stale read invalidate the queued write even for the same viewer`() = runTest {
+        var active = account
+        var now = 0L
+        val writes = mutableListOf<Long>()
+        val sync = TwitchVodResumeSync(
+            readOp = { _, id, _ ->
+                if (now > 0) active = TwitchVodResumeRepository.Account(account.id, mapOf("Authorization" to "OAuth next"))
+                TwitchVodResumeRepository.Position(id, 20L)
+            },
+            writeOp = { _, _, seconds, _ -> writes.add(seconds); seconds },
+            currentAccountIdProvider = { active.id },
+            accountSnapshotProvider = { active },
+            clockMs = { now },
+            dispatcher = StandardTestDispatcher(testScheduler),
+        )
+        sync.readPosition("1").getOrThrow()
+        now = 15_000
+        val queued = TwitchVodResumeSync.WriteRequest(account, "1", 100L)
+        assertTrue(sync.enqueueWrite(queued))
+        advanceUntilIdle()
+        assertTrue(writes.isEmpty())
+        assertFalse(sync.enqueueWrite(queued))
+    }
+
+    @Test fun `failed timed out or switched account refresh cannot send a stale update`() = runTest {
+        var now = 0L
+        var viewer = account.id
+        var calls = 0
+        val writes = mutableListOf<Long>()
+        val sync = TwitchVodResumeSync(
+            readOp = { _, id, _ ->
+                when (++calls) {
+                    2 -> throw TwitchVodResumeRepository.ResumeException(TwitchVodResumeRepository.Failure.NETWORK)
+                    3 -> awaitCancellation()
+                    4 -> viewer = "99"
+                }
+                TwitchVodResumeRepository.Position(id, 20L)
+            },
+            writeOp = { _, _, seconds, _ -> writes.add(seconds); seconds },
+            currentAccountIdProvider = { viewer },
+            accountSnapshotProvider = { account },
+            clockMs = { now },
+            dispatcher = StandardTestDispatcher(testScheduler),
+        )
+        sync.readPosition("1").getOrThrow()
+        now = 60_000L
+        repeat(3) {
+            assertTrue(sync.enqueueWrite(TwitchVodResumeSync.WriteRequest(account, "1", 100L)))
+            advanceUntilIdle()
+        }
+        assertEquals(4, calls)
+        assertTrue(writes.isEmpty())
+        assertEquals(20L, sync.acceptedBaselineSeconds(account.id, "1"))
+    }
+
     @Test fun `latest pending write replaces older queued write and runs after in-flight finishes`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val firstStarted = CompletableDeferred<Unit>()
@@ -92,7 +206,7 @@ class TwitchVodResumeSyncTest {
 
         val readResult = readDeferred.await()
         assertEquals(250L, readResult.getOrNull()?.seconds)
-        assertEquals(listOf("write-start:250", "write-end:250", "read:250"), events)
+        assertEquals(listOf("read:10", "write-start:250", "write-end:250", "read:250"), events)
     }
 
     @Test fun `rate limit triggers fixed cooldown and unsupported operation breaks account for session`() = runTest {
@@ -263,8 +377,15 @@ class TwitchVodResumeSyncTest {
         val other = TwitchVodResumeRepository.Account("99", account.headers)
         var active = account
         val written = mutableListOf<String>()
+        var reads = 0
         val sync = TwitchVodResumeSync(
-            readOp = { _, _, _ -> throw TwitchVodResumeRepository.ResumeException(TwitchVodResumeRepository.Failure.NETWORK) },
+            readOp = { _, id, _ ->
+                // Fail only the explicit read following the lost response.
+                if (++reads == 2) {
+                    throw TwitchVodResumeRepository.ResumeException(TwitchVodResumeRepository.Failure.NETWORK)
+                }
+                TwitchVodResumeRepository.Position(id, null)
+            },
             writeOp = { user, video, seconds, _ ->
                 written += "${user.id}:$video:$seconds"
                 if (seconds == 600L) {
@@ -287,6 +408,7 @@ class TwitchVodResumeSyncTest {
         write("1", 600L)
         assertTrue(sync.readPosition("1").isFailure)
         write("1", 300L)
+        assertEquals("The uncertain write must block even the next preflight", 2, reads)
         write("2", 600L) // Failed before dispatch, so it must not block a lower write.
         write("2", 300L)
         active = other
@@ -319,7 +441,7 @@ class TwitchVodResumeSyncTest {
 
         val result = readDeferred.await()
         assertTrue(result.isFailure)
-        assertEquals(0, readCalls)
+        assertEquals("Only the preflight can run before the rate limit blocks reopening", 1, readCalls)
         assertEquals(TwitchVodResumeRepository.Failure.RATE_LIMITED, sync.currentAccountFailure("42"))
     }
 

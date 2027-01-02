@@ -39,6 +39,7 @@ import com.github.andreyasadchy.xtra.repository.LocalFollowChannelRepository
 import com.github.andreyasadchy.xtra.repository.NotificationUsersRepository
 import com.github.andreyasadchy.xtra.repository.OfflineRepository
 import com.github.andreyasadchy.xtra.repository.PlayerRepository
+import com.github.andreyasadchy.xtra.repository.VodPositionOwner
 import com.github.andreyasadchy.xtra.repository.liveNotificationStartedAt
 import com.github.andreyasadchy.xtra.repository.ShownNotificationsRepository
 import com.github.andreyasadchy.xtra.repository.TranslateAllMessagesUsersRepository
@@ -690,10 +691,10 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun saveVideoPosition(id: Long, position: Long) {
+    internal fun saveVideoPosition(id: Long, position: Long, owner: VodPositionOwner?) {
         if (loaded.value) {
             viewModelScope.launch {
-                playerRepository.saveVideoPosition(VideoPosition(id, position))
+                playerRepository.saveVideoPosition(VideoPosition(id, position), owner)
             }
         }
     }

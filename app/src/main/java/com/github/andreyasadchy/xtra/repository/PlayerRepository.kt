@@ -1566,8 +1566,14 @@ class PlayerRepository @Inject constructor(
         videoPositions.getById(id)
     }
 
-    suspend fun saveVideoPosition(position: VideoPosition) = withContext(Dispatchers.IO) {
-        videoPositions.insert(position)
+    internal suspend fun saveVideoPosition(position: VideoPosition, owner: VodPositionOwner? = null) = withContext(Dispatchers.IO) {
+        // Closing the screen and background playback can race. Keep the checkpoint in
+        // the same order as the actual Room inserts and never attest a failed insert.
+        synchronized(videoPositions) {
+            videoPositions.insert(position)
+            owner?.remember(position.id, position.position)
+            Unit
+        }
     }
 
     suspend fun deleteVideoPosition(id: Long) = withContext(Dispatchers.IO) {

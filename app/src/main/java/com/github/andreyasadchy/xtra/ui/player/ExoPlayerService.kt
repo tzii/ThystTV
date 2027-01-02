@@ -40,6 +40,7 @@ import com.github.andreyasadchy.xtra.R
 import com.github.andreyasadchy.xtra.model.VideoPosition
 import com.github.andreyasadchy.xtra.repository.OfflineRepository
 import com.github.andreyasadchy.xtra.repository.PlayerRepository
+import com.github.andreyasadchy.xtra.repository.VodPositionOwner
 import com.github.andreyasadchy.xtra.ui.main.MainActivity
 import com.github.andreyasadchy.xtra.util.C
 import com.github.andreyasadchy.xtra.util.prefs
@@ -49,7 +50,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.Timer
 import javax.inject.Inject
@@ -66,7 +66,8 @@ class ExoPlayerService : Service() {
     @Inject
     lateinit var offlineRepository: OfflineRepository
 
-    private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val saveJob = SupervisorJob()
+    private val serviceScope = CoroutineScope(Dispatchers.IO + saveJob)
 
     var player: ExoPlayer? = null
     private var session: MediaSession? = null
@@ -79,7 +80,13 @@ class ExoPlayerService : Service() {
     private var dynamicsProcessing: DynamicsProcessing? = null
     private var background = false
     var proxyMediaPlaylist = false
+    internal var vodOwner: VodPositionOwner? = null
     var videoId: Long? = null
+        set(value) {
+            // Even the same recording can be reopened by a different account.
+            vodOwner = null
+            field = value
+        }
     var offlineVideoId: Int? = null
     private var sleepTimer: Timer? = null
     private var sleepTimerEndTime = 0L
@@ -575,14 +582,16 @@ class ExoPlayerService : Service() {
     private fun savePosition() {
         player?.let { player ->
             if (!player.currentTracks.isEmpty && prefs().getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)) {
+                val position = player.currentPosition
                 videoId?.let {
+                    val owner = vodOwner?.currentFor(it)
                     serviceScope.launch {
-                        playerRepository.saveVideoPosition(VideoPosition(it, player.currentPosition))
+                        playerRepository.saveVideoPosition(VideoPosition(it, position), owner)
                     }
                 } ?:
                 offlineVideoId?.let {
                     serviceScope.launch {
-                        offlineRepository.updateVideoPosition(it, player.currentPosition)
+                        offlineRepository.updateVideoPosition(it, position)
                     }
                 }
             }
@@ -597,8 +606,9 @@ class ExoPlayerService : Service() {
                 if (savedPosition == null || currentPosition - savedPosition !in 0..2000) {
                     lastSavedPosition = currentPosition
                     videoId?.let {
+                        val owner = vodOwner?.currentFor(it)
                         serviceScope.launch {
-                            playerRepository.saveVideoPosition(VideoPosition(it, currentPosition))
+                            playerRepository.saveVideoPosition(VideoPosition(it, currentPosition), owner)
                         }
                     } ?:
                     offlineVideoId?.let {
@@ -641,7 +651,7 @@ class ExoPlayerService : Service() {
         if (activeInstance === this) {
             activeInstance = null
         }
-        serviceScope.cancel()
+        saveJob.complete() // Let already captured task-removal and sleep-timer saves finish.
         player?.release()
         session?.release()
         metadataBitmapCallback = null

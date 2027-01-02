@@ -24,6 +24,40 @@ internal object VodResumePolicy {
     const val TOUCH_BANNER_TIMEOUT_MS = 8_000L
     const val TV_POPUP_INACTIVITY_TIMEOUT_MS = 18_000L
 
+    private const val ARG_START_POSITION_MS = "vod_resume_start_position_ms"
+
+    private const val ARG_ORIGIN_MS = "vod_resume_origin_ms"
+    private const val ARG_SYNC_START = "vod_resume_sync_start"
+
+    /** A new lookup may return a different viewer's position, even on a recreated screen. */
+    fun beginLookup(arguments: Bundle, sync: Boolean) {
+        arguments.remove(ARG_START_POSITION_MS)
+        arguments.remove(ARG_ORIGIN_MS)
+        arguments.putBoolean(ARG_SYNC_START, sync)
+    }
+
+    fun syncStart(arguments: Bundle) = arguments.getBoolean(ARG_SYNC_START)
+
+    /** Pin the actual starting clock, including a retained service's position, across rotation. */
+    fun recordStart(arguments: Bundle, positionMs: Long) {
+        if (!arguments.containsKey(ARG_START_POSITION_MS)) {
+            arguments.putLong(ARG_START_POSITION_MS, positionMs)
+        }
+    }
+
+    /**
+     * Where the viewer's playback behind this session began; zero once verified, null before a start.
+     * A subsequent save replaces the stored checkpoint, so [lookup] runs once per session.
+     */
+    fun origin(arguments: Bundle, lookup: (Long) -> Long): Long? {
+        if (arguments.containsKey(ARG_ORIGIN_MS)) return arguments.getLong(ARG_ORIGIN_MS)
+        val start = arguments.getLong(ARG_START_POSITION_MS, -1L)
+        if (start < 0L) return null
+        return lookup(start).also { arguments.putLong(ARG_ORIGIN_MS, it) }
+    }
+
+    fun markOriginVerified(arguments: Bundle) = arguments.putLong(ARG_ORIGIN_MS, 0L)
+
     private const val ARG_ELIGIBLE_DECIDED = "vod_resume_eligible_decided"
     private const val ARG_ELIGIBLE = "vod_resume_eligible"
     private const val ARG_READ_SUCCEEDED_ACCOUNT = "vod_resume_read_succeeded_account"

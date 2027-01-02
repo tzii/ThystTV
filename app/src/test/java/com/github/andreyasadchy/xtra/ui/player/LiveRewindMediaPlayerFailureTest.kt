@@ -1,7 +1,11 @@
 package com.github.andreyasadchy.xtra.ui.player
 
 import android.app.Application
+import android.content.Context
 import android.media.MediaPlayer
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
@@ -44,6 +48,70 @@ class LiveRewindMediaPlayerFailureTest {
     private val dispatcher = StandardTestDispatcher()
     @Before fun setup() = Dispatchers.setMain(dispatcher)
     @After fun cleanup() = Dispatchers.resetMain()
+
+    @Test fun `a pending playlist neither relabels the loaded video nor retries from its clock`() = runTest {
+        val playlist = CompletableDeferred<Pair<String?, Int?>>()
+        val vm = mock<PlayerViewModel>()
+        val url = "https://example.test/second.m3u8"
+        whenever(vm.loadPlaylist(url, "OkHttp")).doSuspendableAnswer { playlist.await() }
+        whenever(vm.shouldRetry).thenReturn(true)
+        val player = mock<MediaPlayer>()
+        whenever(player.currentPosition).thenReturn(600_000)
+        whenever(player.duration).thenReturn(900_000)
+        val service = mock<MediaPlayerService>()
+        whenever(service.player).thenReturn(player)
+        var installed: Long? = 1L
+        whenever(service.videoId).thenAnswer { installed }
+        doAnswer { installed = it.getArgument<Long?>(0); null }.whenever(service).videoId = anyOrNull()
+        val capabilities = mock<NetworkCapabilities>()
+        whenever(capabilities.hasCapability(any())).thenReturn(true)
+        val network = mock<ConnectivityManager>()
+        val active = mock<Network>()
+        whenever(network.activeNetwork).thenReturn(active)
+        whenever(network.getNetworkCapabilities(active)).thenReturn(capabilities)
+        val context = object : ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.BaseDarkTheme) {
+            override fun getSystemService(name: String): Any? =
+                if (name == Context.CONNECTIVITY_SERVICE) network else super.getSystemService(name)
+        }
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
+        }
+        val fragment = Mockito.mock(MediaPlayerFragment::class.java, Mockito.withSettings().useConstructor().defaultAnswer(Mockito.CALLS_REAL_METHODS))
+        doReturn(context).whenever(fragment).context
+        doReturn(owner).whenever(fragment).viewLifecycleOwner
+        doReturn(Bundle().apply { putString("videoId", "2") }).whenever(fragment).arguments
+        doNothing().whenever(fragment).playVideo(any(), anyOrNull(), anyOrNull())
+        ReflectionHelpers.setField(fragment, "viewModel\$delegate", lazyOf(vm))
+        ReflectionHelpers.setField(fragment, "videoType", "video")
+        ReflectionHelpers.setField(fragment, "playbackService", service)
+        ReflectionHelpers.setField(fragment, "_binding", FragmentPlayerBinding.inflate(LayoutInflater.from(context)))
+
+        fragment.startVideo(url, 0L, true)
+        runCurrent()
+        verify(vm).loadPlaylist(url, "OkHttp")
+        org.junit.Assert.assertEquals(1L, installed)
+        ReflectionHelpers.callInstanceMethod<Unit>(fragment, "savePosition")
+        verify(vm, never()).saveVideoPosition(any(), any(), anyOrNull())
+        playlist.complete(null to 403)
+        runCurrent()
+        verify(fragment).playVideo(true, 0L, null)
+        org.junit.Assert.assertEquals(1L, installed)
+        owner.lifecycle.currentState = Lifecycle.State.DESTROYED
+    }
+
+    @Test fun `closing before the initial seek keeps the requested position`() {
+        val player = mock<MediaPlayer>()
+        whenever(player.currentPosition).thenReturn(0)
+        val service = mock<MediaPlayerService>()
+        whenever(service.player).thenReturn(player)
+        whenever(service.seekPosition).thenReturn(600_000L)
+        val fragment = MediaPlayerFragment()
+        ReflectionHelpers.setField(fragment, "playbackService", service)
+        org.junit.Assert.assertEquals(600_000L, fragment.getCurrentPosition())
+        whenever(service.seekPosition).thenReturn(null)
+        whenever(player.currentPosition).thenReturn(601_000)
+        org.junit.Assert.assertEquals(601_000L, fragment.getCurrentPosition())
+    }
 
     @Test fun `child source exception inside async Android MediaPlayer startup returns to live`() = runTest {
         val client = OkHttpClient.Builder().addInterceptor { chain ->

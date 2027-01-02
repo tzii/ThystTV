@@ -99,6 +99,7 @@ import com.github.andreyasadchy.xtra.model.ui.OfflineVideo
 import com.github.andreyasadchy.xtra.model.ui.Stream
 import com.github.andreyasadchy.xtra.model.ui.Video
 import com.github.andreyasadchy.xtra.repository.AuthRepository
+import com.github.andreyasadchy.xtra.repository.VodPositionOwner
 import com.github.andreyasadchy.xtra.repository.TwitchVodResumeConsent
 import com.github.andreyasadchy.xtra.repository.TwitchVodResumeSync
 import com.github.andreyasadchy.xtra.ui.channel.ChannelPagerFragmentDirections
@@ -754,6 +755,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     private var liveRewindStartup: Job? = null
     private var liveRewindDialog: androidx.appcompat.app.AlertDialog? = null
     private var clipDialog: androidx.appcompat.app.AlertDialog? = null
+    private var handoffDialog: androidx.appcompat.app.AlertDialog? = null
     private var titleDialog: androidx.appcompat.app.AlertDialog? = null
 
     @Inject
@@ -967,6 +969,78 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 dialog.setOnDismissListener { if (clipDialog === dialog) clipDialog = null }
                 dialog.show()
             }
+    }
+
+    // A connected player can still be carrying a previous recording while a new one loads.
+    internal open fun twitchHandoffPosition(): Long? =
+        if (isLiveRewindPlaybackReady()) getCurrentPosition() else null
+
+    internal fun twitchHandoffLink(): String? = when (videoType) {
+        STREAM -> TwitchHandoff.live(arguments?.getString(KEY_CHANNEL_LOGIN))
+        VIDEO -> if (isLocalReplay()) null else TwitchHandoff.recording(
+            arguments?.getString(KEY_VIDEO_ID), twitchHandoffPosition(), isVodSpoilerHidden(),
+        )
+        else -> null
+    }
+
+    internal fun showTwitchHandoff() {
+        if (!isResumed || _binding == null || !isMaximized) return
+        val url = twitchHandoffLink() ?: return
+        val context = requireContext()
+        val help = if (videoType == STREAM) buildList {
+            val activity = chatFragment?.recentTwitchActivity(arguments?.getString(KEY_CHANNEL_ID))
+            activity?.streak?.let { add(resources.getQuantityString(R.plurals.twitch_recent_streak, it, it)) }
+            activity?.cheer?.let { add(resources.getQuantityString(R.plurals.twitch_recent_cheer, it, it)) }
+            add(getString(R.string.player_twitch_handoff_live))
+        }.joinToString("\n") else getString(R.string.player_twitch_handoff_vod)
+        handoffDialog?.dismiss()
+        val builder = context.getAlertDialogBuilder()
+            .setTitle(R.string.player_twitch_handoff)
+            .setMessage("$help\n\n$url")
+            .setNegativeButton(R.string.close, null)
+        if (context.isTelevision()) {
+            val qr = android.widget.ImageView(context).apply {
+                setImageBitmap(com.github.andreyasadchy.xtra.ui.login.DeviceCodeQr.create(url))
+                contentDescription = getString(R.string.player_twitch_handoff_scan)
+            }
+            val size = (168 * context.resources.displayMetrics.density).roundToInt()
+            builder.setView(FrameLayout(context).apply {
+                addView(qr, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+            })
+        } else {
+            builder.setNeutralButton(R.string.share) { _, _ ->
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, url)
+                }, null))
+            }
+            // Exclude our own verified link handler to avoid opening a second player here.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                builder.setPositiveButton(R.string.player_twitch_handoff_open) { _, _ ->
+                    val view = Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+                    val chooser = Intent.createChooser(view, null).putExtra(
+                        Intent.EXTRA_EXCLUDE_COMPONENTS,
+                        arrayOf(android.content.ComponentName(context, MainActivity::class.java)),
+                    )
+                    try {
+                        startActivity(chooser)
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, R.string.no_browser_found, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        handoffDialog = builder.create().also { dialog ->
+            dialog.setOnDismissListener { if (handoffDialog === dialog) handoffDialog = null }
+            dialog.show()
+            if (context.isTelevision()) {
+                // Material's scrollable button panel otherwise wins initial focus, swallowing OK.
+                dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE)?.apply {
+                    applyTvFocusOutline()
+                    requestFocus()
+                }
+            }
+        }
     }
 
     private fun shareClip(id: String) {
@@ -1647,9 +1721,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
     override fun onCreate(savedInstanceState: Bundle?) {
         videoType = requireArguments().getString(KEY_TYPE)
         // Keep the original account across recreation; never re-label a late save after sign-out.
-        if (videoType == VIDEO && requireContext().isTelevision() &&
-            !requireArguments().containsKey(TvResumeStore.ARG_OWNER)
-        ) {
+        if (videoType == VIDEO && !requireArguments().containsKey(TvResumeStore.ARG_OWNER)) {
             requireArguments().putString(TvResumeStore.ARG_OWNER, TvResumeStore(requireContext().tokenPrefs()).owner)
         }
         if (videoType == OFFLINE_VIDEO) {
@@ -4813,11 +4885,11 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 val currentAccountId = twitchVodResumeSync.snapshotAccount()?.id
                 // The ViewModel deduplicates reads across rotation. After process death its
                 // accepted/uncertain write history is gone, so refresh before allowing uploads.
-                if (vodResumeEligible && usePositions &&
-                    videoIdStr != null &&
-                    currentAccountId != null &&
+                val sync = vodResumeEligible && usePositions && currentAccountId != null &&
+                    args.getString(TvResumeStore.ARG_OWNER) == currentAccountId &&
                     TwitchVodResumeConsent(requireContext().tokenPrefs()).canRead(currentAccountId)
-                ) {
+                VodResumePolicy.beginLookup(args, sync)
+                if (sync && videoIdStr != null) {
                     viewModel.startTwitchVodResumeRead(twitchVodResumeSync, videoIdStr)
                 }
                 if (tvPosition != null) {
@@ -5012,6 +5084,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 liveRewindDiscovery?.cancel()
                 liveRewindDialog?.dismiss()
                 clipDialog?.dismiss()
+                handoffDialog?.dismiss()
                 titleDialog?.dismiss()
                 restoreBrightness()
                 hidePlayerPopup(restoreFocus = false, animate = false)
@@ -5105,21 +5178,53 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         liveRewindStartup = null
         liveRewindDialog?.dismiss()
         clipDialog?.dismiss()
+        handoffDialog?.dismiss()
         titleDialog?.dismiss()
         restoreBrightness()
         super.onStop()
         binding.playerControls.root.removeCallbacks(controllerHideAction)
     }
 
+    protected open fun ownsVodSource(): Boolean = true
+
+    internal open fun confirmVodOwner(owner: VodPositionOwner) {}
+
+    /**
+     * The viewer behind an automatic start. Its saves count toward uploads only once Twitch's own
+     * history covers where that playback began; until then they carry their unverified origin.
+     */
+    internal fun vodOwner(): VodPositionOwner? {
+        val args = arguments ?: return null
+        if (!VodResumePolicy.syncStart(args) || !VodResumePolicy.isEligible(args) ||
+            !isAdded || videoType != VIDEO || !requireContext().prefs().getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)
+        ) return null
+        val videoId = args.getString(KEY_VIDEO_ID) ?: return null
+        val id = videoId.toLongOrNull() ?: return null
+        val accountId = args.getString(TvResumeStore.ARG_OWNER) ?: return null
+        val consent = TwitchVodResumeConsent(requireContext().tokenPrefs())
+        if (!consent.canRead(accountId)) return null
+        var origin = VodResumePolicy.origin(args) { start -> consent.originOf(accountId, videoId, start) } ?: return null
+        if (origin != 0L) {
+            val read = (viewModel.vodResumeReadState.value as? PlayerViewModel.VodResumeReadState.Succeeded)
+                ?.takeIf { it.videoId == videoId && it.accountId == accountId }
+            if (TwitchVodResumeConsent.coversOrigin(origin, read?.remoteSeconds)) {
+                VodResumePolicy.markOriginVerified(args)
+                origin = 0L
+            }
+        }
+        return VodPositionOwner(accountId, id, consent, origin)
+    }
+
     protected fun onUserPausedVoD() {
         if (!isAdded || videoType != VIDEO || suppressRemoteResumeOnClose) return
-        val position = getCurrentPosition() ?: return
+        val position = twitchHandoffPosition() ?: return
         maybeWriteTwitchVodResume(position, VodResumeWriteTrigger.USER_PAUSE)
     }
 
     protected fun savePosition() {
         when (videoType) {
             VIDEO -> {
+                if (!ownsVodSource()) return
                 val args = requireArguments()
                 if (args.getBoolean(TvResumeStore.ARG_USE_CHECKPOINT) &&
                     args.getString(TvResumeStore.ARG_OWNER) != TvResumeStore(requireContext().tokenPrefs()).owner
@@ -5127,7 +5232,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
                 if (requireContext().prefs().getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)) {
                     args.getString(KEY_VIDEO_ID)?.toLongOrNull()?.let { id ->
                         getCurrentPosition()?.let { position ->
-                            viewModel.saveVideoPosition(id, position)
+                            val owner = vodOwner()?.also(::confirmVodOwner)
+                            viewModel.saveVideoPosition(id, position, owner)
                             if (viewModel.loaded.value && requireContext().isTelevision() &&
                                 TvResumeStore.supportsPlayer(requireContext().prefs())
                             ) {
@@ -5175,6 +5281,8 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
             VodResumePolicy.setRemoteBaselineSeconds(args, null)
         }
         VodResumePolicy.markReadSucceeded(args, accountId)
+        // The account read may finish after the source has already been accepted.
+        if (ownsVodSource()) vodOwner()?.let(::confirmVodOwner)
         if (remoteSeconds != null) {
             val existing = VodResumePolicy.getRemoteBaselineSeconds(args)
             if (existing == null || remoteSeconds > existing) {
@@ -5266,7 +5374,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         ) return
         seek(targetMs)
         args.getString(KEY_VIDEO_ID)?.toLongOrNull()?.let { id ->
-            viewModel.saveVideoPosition(id, targetMs)
+            viewModel.saveVideoPosition(id, targetMs, vodOwner())
         }
     }
 
@@ -5342,15 +5450,15 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         if (!isAdded || videoType != VIDEO) return
         val prefs = requireContext().prefs()
         if (!prefs.getBoolean(C.PLAYER_USE_VIDEOPOSITIONS, true)) return
-        if (!VodResumePolicy.isEligible(args)) return
+        if (!VodResumePolicy.isEligible(args) || !VodResumePolicy.syncStart(args)) return
         val videoId = args.getString(KEY_VIDEO_ID) ?: return
         val account = twitchVodResumeSync.snapshotAccount() ?: return
-        if (args.getBoolean(TvResumeStore.ARG_USE_CHECKPOINT) &&
-            args.getString(TvResumeStore.ARG_OWNER) != account.id
-        ) return
-        if (!TwitchVodResumeConsent(requireContext().tokenPrefs()).canWrite(account.id)) return
+        if (args.getString(TvResumeStore.ARG_OWNER) != account.id) return
+        val consent = TwitchVodResumeConsent(requireContext().tokenPrefs())
+        if (!consent.canWrite(account.id)) return
         val succeededRead = (viewModel.vodResumeReadState.value as? PlayerViewModel.VodResumeReadState.Succeeded)
             ?.takeIf { it.videoId == videoId && it.accountId == account.id }
+        if (vodOwner()?.takeIf { it.verified }?.accountId != account.id) return
         val durationMs = vodDurationMs(args)
         val isProcessing = VodResumePolicy.isProcessingVoD(args.getString(KEY_THUMBNAIL))
         val targetSeconds = VodResumePolicy.normalizeWriteSeconds(positionMs, durationMs, isProcessing)
@@ -5386,6 +5494,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         liveRewindDiscovery?.cancel()
         liveRewindDialog?.dismiss()
         clipDialog?.dismiss()
+        handoffDialog?.dismiss()
         titleDialog?.dismiss()
         with(binding) {
             isMaximized = false
@@ -5862,6 +5971,7 @@ abstract class PlayerFragment : BaseNetworkFragment(), RadioButtonDialogFragment
         liveRewindStartup?.cancel()
         liveRewindDialog?.dismiss()
         clipDialog?.dismiss()
+        handoffDialog?.dismiss()
         titleDialog?.dismiss()
         doubleTapChatSnapshot = null
         // A new view starts with sidebar chat; the chat fragment's view is already gone.
